@@ -147,6 +147,136 @@ function exhaust(hull, name, radius, length, offset, top, tip, opacity, phase) {
   return part(hull, name, new THREE.LatheGeometry(points, 32), material, 0, offset);
 }
 
+// The body is modelled nose-up (+Y), with the porthole facing +Z. Paired
+// inclined jets cancel lateral recoil during vertical and retro burns.
+function maneuverJets(hull,metal) {
+  const source = exhaust(hull,'rcs',.14,.94,0,0xe1ffff,0x369aff,1.25,1.7);
+  const ports = new THREE.InstancedMesh(new THREE.CylinderGeometry(.048,.064,.078,14),metal,8);
+  ports.name = 'maneuver-ports';
+  hull.add(ports);
+  const axis = new THREE.Vector3(0,-1,0), jets = [];
+  function add(channel,sign,x,y,z,dx,dy,dz) {
+    const plume = jets.length ? source.clone() : source;
+    plume.name = 'jet-'+channel+'-'+jets.length;
+    plume.position.set(x,y,z);
+    const direction = new THREE.Vector3(dx,dy,dz).normalize();
+    plume.quaternion.setFromUnitVectors(axis,direction);
+    plume.updateMatrix();
+    ports.setMatrixAt(jets.length,plume.matrix);
+    plume.position.addScaledVector(direction,.028);
+    if (plume !== source) hull.add(plume);
+    jets.push({channel,sign,plume});
+  }
+  for (const sign of [-1,1]) {
+    add('strafe',-sign,sign*.55,.14,.115,sign,0,0);
+    add('lift',-1,sign*.412,.245,.389,sign*.69,0,.72);
+    add('lift',1,sign*.412,.245,-.389,sign*.69,0,-.72);
+    add('retro',1,sign*.545,-.19,.153,sign*.32,1,.04);
+  }
+  const uniforms = source.material.uniforms;
+  uniforms.uFlamePower.value = .95;
+  return (t,state) => {
+    uniforms.uTime.value = t;
+    for (const {channel,sign,plume} of jets) {
+      const level = sign * (state[channel] ?? 0);
+      plume.visible = level > .015;
+      if (plume.visible) {
+        const size = Math.min(1,Math.sqrt(level));
+        plume.scale.set(.34+.29*size,.22+.53*size,.34+.29*size);
+      }
+    }
+  };
+}
+
+// In ship coordinates the cabin faces up (+Y). Three belly hardpoints open
+// into a broad stance. The lower struts slide into the sleeves on touchdown.
+function landingGear(parent,cream,coral,gold,metal) {
+  const gear = new THREE.Group();
+  gear.name = 'landing-gear';
+  parent.add(gear);
+  const batches = [];
+  function batch(name,geometry,material) {
+    const mesh = new THREE.InstancedMesh(geometry,material,3);
+    mesh.name = name;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    gear.add(mesh);
+    batches.push(mesh);
+    return mesh;
+  }
+  const rod = batch('pistons',new THREE.CylinderGeometry(.036,.043,1,12),metal);
+  const sleeve = batch('sleeves',new THREE.CylinderGeometry(.073,.06,1,16),cream);
+  const collar = batch('gear-collars',new THREE.CylinderGeometry(.079,.079,.072,16),gold);
+  const cushion = batch('shock-boots',new THREE.CylinderGeometry(.065,.116,.12,16),coral);
+  const feet = batch('footpads',new THREE.CylinderGeometry(.142,.16,.056,24),metal);
+  const trim = batch('pad-trim',new THREE.CylinderGeometry(.126,.14,.03,24),gold);
+  const shade = new THREE.CircleGeometry(1,36);
+  const tint = new Float32Array(shade.attributes.position.count*4);
+  for (let i=0;i<tint.length;i+=4) {
+    tint[i]=tint[i+1]=tint[i+2]=1;
+    tint[i+3]=i===0?1:0;
+  }
+  shade.setAttribute('color',new THREE.BufferAttribute(tint,4));
+  const shadow = part(gear,'contact-shadow',shade,new THREE.MeshBasicMaterial({
+    color:0x021525,vertexColors:true,transparent:true,depthWrite:false,
+  }));
+  shadow.rotation.x = -Math.PI/2;
+  shadow.scale.set(1.66,1.47,1);
+  const pose = new THREE.Object3D(), axis = new THREE.Vector3(0,1,0);
+  const root = new THREE.Vector3(), lower = new THREE.Vector3(), link = new THREE.Vector3();
+  function place(mesh,i,start,along,size,length=1) {
+    pose.position.copy(start).addScaledVector(link,along);
+    pose.scale.set(size,size*length,size);
+    pose.updateMatrix();
+    mesh.setMatrixAt(i,pose.matrix);
+  }
+  let last = 0, lastCompression = 0, onGround = false, changed = 0, from = 0;
+  return (t,state) => {
+    const extension = THREE.MathUtils.clamp(state.gear ?? 0,0,1);
+    gear.visible = extension > .001;
+    if (!gear.visible) {
+      onGround = false;
+      parent.position.y = last = lastCompression = from = 0;
+      return;
+    }
+    if (Boolean(state.landed) !== onGround) {
+      onGround = !onGround;
+      from = lastCompression;
+      changed = t;
+    }
+    // Closed-form damped response avoids frame-rate-dependent spring steps.
+    const dt = Math.max(0,t-changed), rest = onGround ? .14 : 0;
+    const compression = dt>1 ? rest : rest+(from-rest)*Math.exp(-9*dt)*(Math.cos(12*dt)+.75*Math.sin(12*dt));
+    if (extension === last && lastCompression === compression) return;
+    last = extension;
+    lastCompression = compression;
+    parent.position.y = -compression*extension;
+    const size = Math.min(1,extension*2.5);
+    const floor = -.28-.97*extension-parent.position.y;
+    shadow.position.set(0,floor-.03,.1);
+    shadow.material.opacity = extension**4*(.18+compression*1.8);
+    for (let i=0;i<3;i++) {
+      const side = i-1;
+      root.set(.32*side,-.28,side?-.2:.34);
+      lower.set(1.12*side,floor,side?-.5:1.19);
+      lower.x = THREE.MathUtils.lerp(root.x,lower.x,extension);
+      lower.z = THREE.MathUtils.lerp(root.z,lower.z,extension);
+      link.subVectors(lower,root);
+      const length = link.length();
+      pose.quaternion.setFromUnitVectors(axis,link.normalize());
+      place(rod,i,root,length*.5,size,length/size);
+      place(sleeve,i,root,length*.29,size,length*.58/size);
+      place(collar,i,root,length*.57,size);
+      pose.quaternion.identity();
+      link.copy(axis);
+      place(feet,i,lower,0,size);
+      place(trim,i,lower,.04*size,size);
+      place(cushion,i,lower,.107*size,size);
+    }
+    for (const batch of batches) batch.instanceMatrix.needsUpdate = true;
+  };
+}
+
 export function createRocket() {
   const root = new THREE.Group();
   root.name = 'astra';
@@ -216,9 +346,12 @@ export function createRocket() {
     vec(.185, -.74), vec(.235, -.885), vec(.268, -.885), vec(.285, -.855),
     vec(.275, -.8), vec(.22, -.69), vec(.19, -.66),
   ], 48);
-  part(hull, 'nozzle', nozzle, new THREE.MeshPhysicalMaterial({
+  const metal = new THREE.MeshPhysicalMaterial({
     color: 0x454e63, metalness: .62, roughness: .34, clearcoat: .25, clearcoatRoughness: .3,
-  }));
+  });
+  part(hull, 'nozzle', nozzle, metal);
+  const jets = maneuverJets(hull,metal);
+  const gear = landingGear(attitude,cream,coral,gold,metal);
   const ember = new THREE.MeshBasicMaterial({ color: 0xffc27a });
   part(hull, 'ember', new THREE.CircleGeometry(.215, 32), ember, 0, -.785).rotation.x = Math.PI / 2;
   const flames = [
@@ -234,10 +367,14 @@ export function createRocket() {
   nozzleAnchor.position.y = -.885;
   hull.add(nozzleAnchor);
 
-  function update(t, {throttle=0, cruise=0, angularVelocity, scan=false} = {}) {
+  function update(t, state = {}) {
+    const {throttle=0, cruise=0, angularVelocity, scan=false} = state;
+    jets(t,state);
+    gear(t,state);
     const pitch = angularVelocity?.[0] ?? 0, yaw = -(angularVelocity?.[1] ?? 0), roll = -(angularVelocity?.[2] ?? 0);
     // Cosmetic banking stays independent of the physics pose on root.
-    attitude.rotation.set(.045 * pitch, -.045 * yaw, -.13 * yaw - .08 * roll, 'YXZ');
+    const bank = 1-THREE.MathUtils.clamp(state.gear ?? 0,0,1);
+    attitude.rotation.set(.045 * pitch * bank, -.045 * yaw * bank, (-.13 * yaw - .08 * roll)*bank, 'YXZ');
     star.rotation.z = Math.sin(t * 2.1) * .25;
     star.position.y = Math.sin(t * 3) * .012;
     const pulse = scan ? .5 + .5 * Math.sin(t * 7) : 0;

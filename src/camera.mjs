@@ -6,9 +6,12 @@ export function createRig() {
   const chase = new T.PerspectiveCamera(39,1,.1,60);
   const ship = new T.Quaternion(), follow = new T.Quaternion(), swivel = new T.Quaternion();
   const relative = new T.Quaternion();
+  const direction = new T.Vector3(), turn = new T.Quaternion();
   const local = new T.Vector3(), angles = new T.Euler(0,0,0,'YXZ');
-  const base = new T.Vector3(1.55,13.85,7.15);
+  // Align the projected rocket axis with the nose reticle at rest.
+  const base = new T.Vector3(0,13.85,7.15);
   let pitch = 0, yaw = 0, zoom = 1, speed = 0, reset = true, cockpit = false, fov = 56;
+  let returning = false;
   function resize(width,height) {
     camera.aspect = chase.aspect = width / height;
     fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(.49/camera.aspect)),56,105);
@@ -19,7 +22,22 @@ export function createRig() {
   function center() {
     yaw = pitch = speed = 0;
     zoom = 1;
+    returning = false;
     reset = true;
+  }
+  // Sample the displayed view, including optical zoom and chase lag. Pointer
+  // drags instead use the orientation at pointer-down to avoid a feedback loop.
+  function ray(nx,ny,out = []) {
+    return direction.set(nx,ny,.5).applyMatrix4(camera.projectionMatrixInverse)
+      .normalize().applyQuaternion(camera.quaternion).toArray(out);
+  }
+  function dragRay(x,y,anchor,out = []) {
+    turn.setFromEuler(angles.set(T.MathUtils.clamp(y*zoom,-1.55,1.55),-x*zoom,0,'YXZ'));
+    return direction.set(0,0,-1).applyQuaternion(turn).applyQuaternion(anchor).toArray(out);
+  }
+  function recenter() {
+    yaw = Math.atan2(Math.sin(yaw),Math.cos(yaw));
+    returning = true;
   }
   function update(s, dt, dynamic, photo) {
     const damping = 1 - Math.exp(-dt*13);
@@ -29,6 +47,15 @@ export function createRig() {
     const fraction = dynamic && !photo ? Math.min(1,Math.hypot(...s.velocity)/flightConfig.cruiseSpeed) : 0;
     speed = reset || !dynamic || photo ? fraction : speed+(fraction-speed)*(1-Math.exp(-dt*4));
     reset = false;
+    if (returning && !photo) {
+      const decay = dynamic ? Math.exp(-12 * dt) : 0;
+      pitch *= decay;
+      yaw *= decay;
+      if (Math.abs(pitch)+Math.abs(yaw) < .001) {
+        pitch = yaw = 0;
+        returning = false;
+      }
+    }
     swivel.setFromEuler(angles.set(pitch,yaw,0,'YXZ'));
     camera.position.fromArray(s.position);
     camera.quaternion.copy(follow).multiply(swivel);
@@ -47,13 +74,13 @@ export function createRig() {
     local.set(0,0,-1).applyQuaternion(relative.invert());
     return local;
   }
-  return {camera,chase,resize,center,update,
+  return {camera,chase,resize,center,recenter,ray,dragRay,update,
     get swivel(){return swivel;},
     get cockpit(){return cockpit;},
     get zoom(){return zoom;},
     get looking(){return Math.abs(yaw)+Math.abs(pitch)>.001 || Math.abs(zoom-1)>.001;},
     changeView(){cockpit = !cockpit; center();},
-    look(x,y){yaw = (yaw+x*zoom)%(2*Math.PI); pitch = T.MathUtils.clamp(pitch+y*zoom,-1.5,1.5);},
+    look(x,y){returning = false; yaw = (yaw+x*zoom)%(2*Math.PI); pitch = T.MathUtils.clamp(pitch+y*zoom,-1.5,1.5);},
     magnify(scale){zoom = T.MathUtils.clamp(zoom*scale,.32,1.3);},
   };
 }

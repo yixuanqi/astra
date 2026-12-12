@@ -1,32 +1,51 @@
 // Pointer owners are independent. Losing a thrust contact must not cancel steering.
-const keys = new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyF',
-  'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
+const thrust = new Set(['KeyW','KeyS','KeyA','KeyD','KeyX','KeyZ','Space',
+  'ControlLeft','ControlRight','ShiftLeft','ShiftRight']);
+const keys = new Set([...thrust,'KeyQ','KeyE','KeyF','KeyG',
+  'ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
 export function createInput(canvas, pad, actions, mode) {
   const keyboard = new Set(), contacts = new Map(), look = new Map();
+  const target = [0,0,-1], tapRay = [0,0,-1], {rig} = actions;
   const held = Object.create(null);
-  let owner, dx = 0, dy = 0, span = 0, tapAt = -Infinity;
+  const doubleTapMs = 340;
+  let owner, dx = 0, dy = 0, span = 0, tapTimer, tapAt = -Infinity, tapX = 0, tapY = 0, aiming = false;
   const command = {};
   const on = code => keyboard.has(code) || held[code] > 0;
+  function clearAim() {
+    clearTimeout(tapTimer);
+    aiming = false;
+    command.aim = null;
+  }
+  function activate(key) {
+    if (thrust.has(key) && (key !== 'KeyZ' || command.mode === 'manual')) actions.override?.();
+    if (key.startsWith('Arrow')) clearAim();
+  }
   function release() {
+    clearAim();
+    tapAt = -Infinity;
     keyboard.clear();
     for (const button of contacts.values()) {
       button.classList.remove('pressed');
       held[button.dataset.key] = 0;
     }
     contacts.clear();
+    for (const point of look.values()) if (point.temporary) rig.recenter();
     look.clear();
     span = dx = dy = 0;
     owner = undefined;
     pad.firstElementChild.style.transform = '';
   }
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.metaKey || e.altKey || e.isComposing) return;
     if (keys.has(e.code)) {
       if (mode() === 'fly' && !(e.code === 'Space' && document.activeElement instanceof HTMLButtonElement)) {
         e.preventDefault();
-        if (!e.repeat) keyboard.add(e.code);
+        if (!e.repeat) {
+          activate(e.code);
+          keyboard.add(e.code);
+        }
       }
-    } else if (!e.repeat && actions.key(e.code)) e.preventDefault();
+    } else if (!e.ctrlKey && !e.repeat && actions.key(e.code)) e.preventDefault();
   });
   window.addEventListener('keyup', e => keyboard.delete(e.code));
   window.addEventListener('blur', release);
@@ -35,13 +54,30 @@ export function createInput(canvas, pad, actions, mode) {
     const it = look.values(), a = it.next().value, b = it.next().value;
     return Math.hypot(a.x-b.x,a.y-b.y);
   }
+  function pointRay(x,y,out) {
+    const r = canvas.getBoundingClientRect();
+    rig.ray(2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height,out);
+  }
+  function aim() {
+    aiming = true;
+    rig.recenter();
+    actions.aimed?.(target);
+  }
+  canvas.oncontextmenu = e => e.preventDefault();
   canvas.onpointerdown = e => {
-    if (mode() === 'paused' || e.button !== 0 || look.size >= 2) return;
+    if (mode() === 'paused' || (e.button !== 0 && e.button !== 2) || look.size >= 2) return;
+    clearTimeout(tapTimer);
+    const steering = mode() === 'fly' && e.button === 0 && e.pointerType !== 'touch';
+    const {width,height} = canvas.getBoundingClientRect();
     canvas.setPointerCapture(e.pointerId);
-    look.set(e.pointerId,{x:e.clientX,y:e.clientY,travel:0});
+    look.set(e.pointerId,{x:e.clientX,y:e.clientY,originX:e.clientX,originY:e.clientY,travel:0,
+      sensitivity:Math.min(.008,4.2/Math.min(width,height)),
+      anchor:steering ? rig.camera.quaternion.clone() : null,
+      temporary:mode() === 'fly' && e.button === 2});
     if (look.size === 2) {
       span = separation();
-      for (const point of look.values()) point.travel = Infinity;
+      tapAt = -Infinity;
+      for (const point of look.values()) { point.travel = Infinity; point.anchor = null; }
     }
   };
   canvas.onpointermove = e => {
@@ -55,19 +91,49 @@ export function createInput(canvas, pad, actions, mode) {
       const next = separation();
       if (next > 8 && span > 8) actions.zoom(span/next);
       span = next;
+    } else if (contact.anchor) {
+      if (contact.travel >= 4) {
+        rig.dragRay((e.clientX-contact.originX)*contact.sensitivity,
+          (contact.originY-e.clientY)*contact.sensitivity,contact.anchor,target);
+        aim();
+      }
     } else {
-      const sensitivity = Math.min(.008, 4.2 / Math.min(innerWidth,innerHeight));
-      actions.look(-x*sensitivity,-y*sensitivity);
+      actions.look(-x*contact.sensitivity,-y*contact.sensitivity);
     }
   };
-  canvas.onpointerup = e => {
-    if (look.get(e.pointerId)?.travel < 9 && e.pointerType === 'touch') {
-      if (e.timeStamp - tapAt < 340) { actions.doubleTap(); tapAt = -Infinity; }
-      else tapAt = e.timeStamp;
-    }
+  function endLook(e) {
+    if (look.get(e.pointerId)?.temporary) rig.recenter();
     look.delete(e.pointerId);
+  }
+  canvas.onpointerup = e => {
+    const point = look.get(e.pointerId);
+    if (point?.anchor && point.travel < 4 && mode() === 'fly' && !actions.clean?.()) {
+      pointRay(e.clientX,e.clientY,target);
+      aim();
+    } else if (point?.travel < 9 && e.pointerType === 'touch') {
+      if (e.timeStamp - tapAt < doubleTapMs && Math.hypot(e.clientX-tapX,e.clientY-tapY)<24) {
+        actions.doubleTap();
+        tapAt = -Infinity;
+      }
+      else {
+        tapAt = e.timeStamp;
+        tapX = e.clientX;
+        tapY = e.clientY;
+        if (mode() === 'fly' && !actions.clean?.()) {
+          // Preserve the ray that was visible at release. A second tap must
+          // recenter the camera without nudging the ship or detaching a plan.
+          pointRay(tapX,tapY,tapRay);
+          tapTimer = setTimeout(() => {
+            if (mode() !== 'fly' || actions.clean?.()) return;
+            for (let i=0;i<3;i++) target[i]=tapRay[i];
+            aim();
+          },doubleTapMs);
+        }
+      }
+    }
+    endLook(e);
   };
-  canvas.onpointercancel = canvas.onlostpointercapture = e => look.delete(e.pointerId);
+  canvas.onpointercancel = canvas.onlostpointercapture = endLook;
   canvas.addEventListener('wheel', e => {
     if (mode() === 'paused' || e.ctrlKey) return;
     e.preventDefault();
@@ -79,6 +145,7 @@ export function createInput(canvas, pad, actions, mode) {
     button.onpointerdown = e => {
       if (mode() !== 'fly' || e.button !== 0) return;
       e.preventDefault();
+      activate(key);
       button.setPointerCapture(e.pointerId);
       contacts.set(e.pointerId,button);
       held[key] = (held[key] ?? 0) + 1;
@@ -105,6 +172,7 @@ export function createInput(canvas, pad, actions, mode) {
     const stick = Math.max(0,(Math.min(1,length)-.11)/.89);
     const gain = stick*(.45+.55*stick)/Math.max(.001,length);
     dx = x*gain; dy = y*gain;
+    if (dx || dy) clearAim();
     pad.firstElementChild.style.transform = 'translate('+x*radius/scale+'px,'+y*radius/scale+'px)';
   }
   pad.onpointerdown = e => {
@@ -120,17 +188,26 @@ export function createInput(canvas, pad, actions, mode) {
     dx = dy = 0;
     pad.firstElementChild.style.transform = '';
   };
-  function read(assist) {
-    command.assist = assist;
-    command.brake = on('Space');
-    command.cruise = on('ShiftLeft') || on('ShiftRight');
-    command.throttle = command.brake ? 0 : Number(on('KeyW') || command.cruise) - Number(on('KeyS'));
-    if (on('KeyS') && command.cruise && !command.brake) command.throttle = -1;
-    command.yaw = Number(on('KeyD') || on('ArrowRight')) - Number(on('KeyA') || on('ArrowLeft')) + dx;
+  function read(pilotMode = 'guided') {
+    command.mode = pilotMode;
+    command.burn = on('KeyG');
+    command.brake = on('KeyX');
+    command.slow = !command.brake && on('KeyS');
+    const stop = command.brake || command.slow;
+    const reverse = pilotMode === 'manual' && on('KeyZ');
+    command.cruise = !stop && !reverse && (on('ShiftLeft') || on('ShiftRight'));
+    command.throttle = stop ? 0 : reverse ? -1 : Number(on('KeyW') || command.cruise);
+    command.strafe = stop ? 0 : Number(on('KeyD')) - Number(on('KeyA'));
+    command.lift = stop ? 0 : Number(on('Space')) - Number(on('ControlLeft') || on('ControlRight'));
+    command.yaw = Number(on('ArrowRight')) - Number(on('ArrowLeft')) + dx;
     command.pitch = Number(on('ArrowUp')) - Number(on('ArrowDown')) - dy;
+    if (command.yaw || command.pitch) clearAim();
+    command.aim = aiming ? target : null;
+    command.up = null;
+    command.maneuver = null;
     command.roll = Number(on('KeyE')) - Number(on('KeyQ'));
     command.scan = on('KeyF');
     return command;
   }
-  return {release,read};
+  return {release,read,clearAim};
 }
