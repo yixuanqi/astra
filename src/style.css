@@ -199,3 +199,128 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
   #chart{max-height:clamp(200px,calc(91dvh - 380px),39dvh)}
   #panel[data-section=atlas] #resume{margin-top:8px}
 }
+
+/* Piloting, the local orbit display and the maneuver planner. */
+#space { cursor:crosshair }
+#liftOff { position:absolute; left:var(--gap);bottom:calc(var(--bottom) + 116px);min-width:86px;border-radius:25px;color:var(--ice) }
+#hud:has(#liftOff:not([hidden])) #cruise { display:none }
+#hud #liftOff {left:auto;right:calc(var(--gap) + 78px);bottom:calc(var(--bottom) + 68px);min-width:50px;padding:0 8px}
+@media(max-width:510px){
+  #hud #liftOff {right:var(--gap);bottom:calc(var(--bottom) + 138px);min-width:68px}
+}
+#hud[data-plan]:not([data-plan=""]) #hint { opacity:0 }
+@media(max-width:970px) and (min-width:721px) {
+  #bearing {left:44%}
+  .scale {width:13vw}
+}
+#pilotLabel { color:#ffdb9f; font-size:11px; letter-spacing:.15em; min-height:32px; padding:0 9px; margin-bottom:5px; border-radius:18px; background:#08142bb0; border-color:#ffd38855 }
+#pilotLabel:after {content:""; border-right:1px solid; border-bottom:1px solid; width:4px; height:4px; transform:rotate(45deg) translateY(-2px) }
+#pilotLabel:hover {border-color:var(--gold)}
+#plan { color:#ffe0ac; border-color:#ffd38880 }
+#plan[aria-pressed=true]{ background:#65491e69; border-color:#ffe1ac }
+#aim.edge,#drift.edge { transform:translate(-50%,-50%) rotate(var(--angle)) }
+#aim.edge:after,#drift.edge:after { position:absolute; width:6px; height:6px; content:""; left:calc(100% + 3px); top:50%; border-top:1.6px solid; border-right:1.6px solid; transform:translateY(-50%) rotate(45deg); background:none }
+#sight { position:absolute; transform:translate(-50%,-50%) rotate(45deg); width:11px; height:11px; border:1.5px solid var(--gold); filter:drop-shadow(0 0 4px #100d01) }
+#drift { border-width:1.6px; width:18px; height:18px; color:var(--ice) }
+#drift:after { left:7px }
+#drift:before { content:""; position:absolute; top:7px; left:-6px; width:5px; height:1px; background:var(--ice); box-shadow:21px 0 var(--ice) }
+#approach { position:absolute; left:var(--gap); bottom:calc(var(--bottom) + 125px); font-size:12px; color:#d7f7ff; background:#041022a1; padding:6px 12px; border-radius:12px; font-variant-numeric:tabular-nums }
+#flightPlan { position:absolute; top:clamp(88px,18vh,185px); left:var(--gap); width:256px; border:1px solid #c3ebff45; border-radius:18px; padding:13px 15px 15px; background:linear-gradient(140deg,#081728df,#040c19bf); backdrop-filter:blur(14px); box-shadow:0 7px 27px #010b1a33; font-size:12px; font-variant-numeric:tabular-nums }
+.routeTitle,.burnRow,#orbitData,.readings div,#parameters,.commitRow,#routeSummary { display:flex; align-items:center; gap:8px }
+#routeName { font-size:15px; letter-spacing:.06em; font-weight:600 }
+#phase { margin-left:auto; color:var(--gold) }
+#fold { min-width:30px; min-height:30px; border:0; padding:0; font-size:18px }
+#orbitData { margin:7px 0 }
+#dial { width:116px; height:116px; margin-left:-4px }
+.readings { flex:1; line-height:2 }
+.readings div { justify-content:space-between; gap:0 }
+.readings span { color:#b8cfe3; letter-spacing:.08em }
+.readings output { font:14px ui-monospace,monospace }
+#prediction { border-top:1px solid var(--line); padding-top:8px; color:#fed795 }
+#prediction,#advice { white-space:nowrap; font-size:11.5px; line-height:1.85; text-align:center; letter-spacing:.01em }
+#flightPlan.stable #phase, #advice { color:var(--ice) }
+.burnRow { margin-top:10px; gap:5px }
+.burnRow button { flex:1; min-height:38px; padding:0 8px; white-space:nowrap }
+#burn, #orbitStart { background:#b2f2ed; color:#081928; font-weight:600; border:none }
+#burn { flex:2.6; min-width:105px; gap:4px }
+#burn kbd { color:inherit; background:none; border-color:#063e456b }
+#burn.lit,#burn.pressed { background:var(--gold); box-shadow:0 0 15px #ffdd7955 }
+#flightPlan.folded :is(#orbitData,#prediction,#advice){ display:none }
+#panel[data-section=planner] { width:min(480px,95vw); padding:24px 28px }
+#panel[data-section=planner] #resume { background:none; color:#ccdfef; margin-top:8px; font-weight:400 }
+#planner h1 { margin:3px 0 14px }
+#planner h2 { margin:0 0 6px; color:var(--gold); font-size:17px; font-weight:500 }
+.segments { display:flex; gap:5px; background:#07101e9c; border:1px solid #afddff26; padding:4px; border-radius:13px }
+.segments button { flex:1; padding:0 4px; font-size:13px; background:none; color:#b9ccdf; border-color:transparent; min-height:36px }
+.segments button:disabled { opacity:.42; cursor:default }
+.segments button[aria-pressed=true] { color:var(--ice); background:#17465180; border-color:#6fc6d375 }
+#routeSummary { padding:7px 0; font-size:12px; line-height:2.1; gap:18px; font-variant-numeric:tabular-nums; color:#ecf6ff }
+#preview { width:min(37vw,161px,25vh); height:auto; flex-shrink:0 }
+.keyline { color:#bed0dd; margin-top:4px; font-size:11px }
+.keyline i { display:inline-block; width:15px; border-top:2px solid #ffcb76; vertical-align:middle }
+.keyline i+i { border-top:2px dashed #83ecff }
+#parameters { margin-bottom:15px; font-size:13px; justify-content:space-between }
+#height { min-width:0; flex:1; accent-color:var(--ice); cursor:pointer }
+#heightLabel { color:var(--ice); display:inline-block; width:46px; font-variant-numeric:tabular-nums }
+#direction { min-height:34px; padding:0 10px }
+#modeHelp,#planHelp { color:#a8ece8; background:#38787524; padding:9px 13px; border-radius:10px; font-size:13px; line-height:1.7; min-height:55px; margin:10px 0 }
+.commitRow button { flex:1 }
+#guide dl { margin:14px 0; row-gap:6px }
+#guide dd { font-size:12px }
+#guide p { font-size:13px }
+@media(max-width:1000px) {
+  nav button span {display:none}
+  #plan,#map,#log {padding:0}
+}
+@media(pointer:coarse),(max-width:760px) {
+  #burn kbd {display:none}
+  #burn { min-width:78px; flex:1.5 }
+  #flightPlan { top:calc(4vh + 62px); left:auto; right:var(--gap); width:238px; padding:8px 11px 11px }
+  #pilotLabel { font-size:10px }
+  #approach { top:calc(4vh + 167px); bottom:auto }
+  #dial { width:92px; height:92px }
+  #orbitData { margin:2px 0 }
+  #hud:has(#flightPlan:not([hidden])) :is(#caution,#message) { top:46% }
+  #flightPlan .readings { line-height:1.7 }
+  #prediction { padding-top:5px }
+  #burn,#abort,#replan { min-height:40px }
+  #fold { min-width:32px; min-height:32px }
+  .burnRow { margin-top:6px }
+}
+@media(max-width:560px) {
+  #identity b { font-size:12px }
+  .logo { width:27px }
+  #flightPlan { width:min(228px,calc(100vw - 121px)) }
+  #panel[data-section=planner] { padding:18px 15px }
+  #routeSummary { gap:9px; font-size:11px }
+  .readings div { font-size:11px }
+  #routeName { font-size:13px }
+  #guide dl { grid-template-columns:auto 1fr auto 1fr; font-size:11px }
+  #guide dd { font-size:11px }
+  #phase,#advice,#prediction { font-size:10px }
+  .segments button { font-size:12px }
+}
+@media(max-width:365px) {
+  #flightPlan { width:200px }
+  #dial { width:78px;height:78px }
+  #prediction { font-size:9px }
+  #routeSummary { gap:6px }
+  #preview { width:31vw }
+  #routeName { letter-spacing:0 }
+  .burnRow button { padding:0 5px }
+  #parameters { gap:4px }
+}
+@media(max-height:590px) and (min-width:511px) {
+  #flightPlan { left:auto; right:var(--gap); top:58px; width:218px; padding:5px 9px 9px }
+  #orbitData,#prediction { display:none }
+  #advice { font-size:10px }
+  .burnRow { margin-top:4px }
+  #burn {min-width:80px}
+  #burn kbd {display:none}
+  #approach { top:164px; bottom:auto }
+  #hud:has(#flightPlan:not([hidden])) :is(#caution,#message) { top:51% }
+}
+@media(min-width:761px) and (max-height:680px) {
+  #flightPlan { top:84px }
+  #guide dl { row-gap:4px }
+}

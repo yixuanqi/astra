@@ -12,6 +12,7 @@ import {createAudio} from './audio.mjs';
 import {createInput} from './input.mjs';
 import {createJournal} from './journal.mjs';
 import {createChart} from './chart.mjs';
+import {createNavigation} from './navigation.mjs';
 import {instruments} from './instruments.mjs';
 
 const $ = id => document.getElementById(id);
@@ -52,7 +53,7 @@ function start() {
   rim.position.set(-4,1,-3);
   ship.add(rocket.root, key, rim, new THREE.HemisphereLight(0xf7fbff,0x939ec6,1.25));
 
-  const prefs = {assist:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,predict:false,sound:false};
+  const prefs = {motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,predict:false,sound:false};
   let last = 0, paused = false, photo = false, withShip = true, lost = false, disposed = false;
   let clean = false, dirty = true;
   const state = sim.snapshot();
@@ -61,7 +62,8 @@ function start() {
     menu();
     if (id) ui.tell(bodies.find(b=>b.id===id).name+'　已标记方向');
   });
-  world.scene.add(chart.course);
+  const navigation = createNavigation(bodies,state,ui,menu);
+  world.scene.add(chart.course,navigation.ring);
 
   function sync() {
     const pressed = (id,value)=>$(id).setAttribute('aria-pressed',String(value));
@@ -82,7 +84,7 @@ function start() {
   }
   function freeze() {
     input.release();
-    command = input.read(prefs.assist);
+    command = input.read(navigation.mode);
     last = 0;
     sound.pause(paused || photo || lost);
     sim.setPaused(paused || photo || lost);
@@ -100,7 +102,8 @@ function start() {
       return;
     }
     panel.dataset.section = section;
-    for (const name of ['book','guide','atlas']) $(name).hidden = name !== section;
+    for (const name of ['book','guide','atlas','planner']) $(name).hidden = name !== section;
+    navigation.show(section);
     if (section === 'book') chart.book(state);
     if (section === 'atlas') chart.map(state,ui.pin,prefs.predict);
     if (!panel.open) panel.showModal();
@@ -118,7 +121,7 @@ function start() {
     input.release();
     sync();
   }
-  function center() { rig.center(); dirty = true; }
+  function center() { input.clearAim(); navigation.follow(); rig.center(); dirty = true; }
   function view() { rig.changeView(); sync(); }
   function recover() {
     if (paused || photo) menu();
@@ -129,6 +132,7 @@ function start() {
   function resetFlight() {
     input.release();
     center();
+    navigation.stop(false);
     ui.tell('已返回初始航迹　·　日志已保留');
   }
   function zoom(value) { rig.magnify(value); dirty = true; }
@@ -141,6 +145,8 @@ function start() {
     else if (code === 'KeyP' && !paused) studio();
     else if (code === 'KeyC' && !paused) center();
     else if (photo) return false;
+    else if (code === 'KeyO') menu(paused?null:'planner');
+    else if (code === 'KeyJ' && !paused) navigation.stop();
     else if (code === 'KeyL') menu(paused?null:'book');
     else if (code === 'KeyM') menu(paused?null:'atlas');
     else if (paused) return false;
@@ -152,12 +158,13 @@ function start() {
     return true;
   }
   const input = createInput(canvas,$('stick'),{
+    rig,clean:()=>clean,override:navigation.takeover,aimed:navigation.detach,
     key:handleKey,zoom,look(x,y){rig.look(x,y); dirty = true;},doubleTap(){if (clean && !photo) hide(); else center();},
   },()=>lost || paused?'paused':photo?'photo':'fly');
   canvas.ondblclick = ()=>{if (clean && !photo) hide();};
   $('log').onclick = ()=>menu('book');
   $('map').onclick = ()=>menu('atlas');
-  $('pause').onclick = ()=>menu('guide');
+  $('pilotLabel').onclick = $('pause').onclick = ()=>menu('guide');
   $('resume').onclick = $('close').onclick = ()=>menu();
   panel.oncancel = e=>{e.preventDefault();menu();};
   $('view').onclick = view;
@@ -168,7 +175,6 @@ function start() {
   $('predict').onclick = prediction;
   $('detail').onclick = ()=>{quality.cycle();sync();};
   $('auto').onclick = ()=>{quality.toggle();sync();};
-  $('assist').onclick = ()=>{prefs.assist = !prefs.assist;sync();};
   $('motionToggle').onclick = ()=>{prefs.motion = !prefs.motion;sync();};
   $('sound').onclick = async()=>{
     try { prefs.sound = await sound.toggle(); sync(); }
@@ -215,11 +221,12 @@ function start() {
     ui.tell('图形已恢复　·　航迹已保留');
   });
 
-  let command = input.read(prefs.assist);
-  const commandAtTick = ()=>command;
+  let command = input.read(navigation.mode);
+  const commandAtTick = (_,s)=>navigation.control(s,command);
   function simulate(dt) {
-    command = input.read(prefs.assist);
+    command = input.read(navigation.mode);
     const count = state.records.length, recoveries = state.recoveries;
+    navigation.prepare(command);
     sim.advance(dt,commandAtTick);
     sim.snapshot(state);
     if (state.records.length>count) {
@@ -230,7 +237,7 @@ function start() {
     }
     if (recoveries !== state.recoveries) {
       resetFlight();
-      command = input.read(prefs.assist);
+      command = input.read(navigation.mode);
     }
     journal.sample(state);
   }
@@ -238,11 +245,13 @@ function start() {
     dirty = false;
     state.time = state.tick/flightConfig.stepHz;
     const nose = rig.update(state,dt,prefs.motion,photo);
-    rocket.root.position.y = prefs.motion ? .034*Math.sin(state.time*1.9):0;
+    state.gear = navigation.gear();
+    rocket.root.position.y = prefs.motion && !state.landed ? .034*(1-state.gear)*Math.sin(state.time*1.9):0;
     state.scan = command.scan;
     rocket.update(state.time,state);
     world.update(state.time,state,quality.tier,prefs.motion);
-    chart.forecast(state,prefs.predict && !photo && !clean);
+    navigation.draw(!photo && !clean,prefs.predict);
+    chart.forecast(state,prefs.predict && !photo && !clean && !state.landed);
     if (metrics) renderer.info.reset();
     renderer.clear();
     sky.render(renderer,rig.camera,state.time,hole,quality.tier);
@@ -253,7 +262,7 @@ function start() {
     } else if (rig.cockpit) cabin.render(renderer,rig,state);
     else renderer.render(ship,rig.chase);
     if (!photo) {
-      ui.update(state,command,nose,prefs.predict);
+      ui.update(state,command,nose,navigation.safeBody);
       sound.update(state,rig.camera);
     }
     if (metrics) {
@@ -280,7 +289,7 @@ function start() {
     if (e.persisted) return;
     disposed = true;
     chart.course.removeFromParent();
-    chart.dispose(); cabin.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
+    navigation.dispose(); chart.dispose(); cabin.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
     sound.dispose(); renderer.dispose();
   });
   quality.resize();

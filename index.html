@@ -30,6 +30,9 @@
         <button id="photo" title="摄影模式 (P)" aria-label="摄影模式">
           <svg viewBox="0 0 24 24"><path d="M3 7H7L9 4H15L17 7H21V20H3Z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
+        <button id="plan" title="轨道与着陆 (O)" aria-label="轨道与着陆" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><ellipse cx="12" cy="12" rx="12" ry="5" transform="rotate(-38 12 12)"/><path d="M18 3h3v3"/></svg><span>机动</span>
+        </button>
         <button id="map" title="星图 (M)" aria-label="星图">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16 7L14 14L7 17L10 10Z"/></svg><span>星图</span>
         </button>
@@ -43,11 +46,33 @@
     </header>
     <div id="aim" class="reticle" aria-hidden="true"><i></i></div>
     <div id="drift" hidden></div>
+    <div id="sight" hidden></div>
+    <div id="approach" hidden></div>
+    <section id="flightPlan" hidden aria-label="机动仪表">
+      <div class="routeTitle"><span id="routeName"></span><span id="phase"></span>
+        <button id="fold" aria-label="收起机动仪表" aria-expanded="true">−</button></div>
+      <div id="orbitData">
+        <canvas id="dial" width="300" height="300" aria-label="目标轨道与预计航迹"></canvas>
+        <div class="readings">
+          <div><span>高度</span><output id="altitude"></output></div>
+          <div><span>升降</span><output id="vertical"></output></div>
+          <div><span>横速</span><output id="lateral"></output></div>
+          <div><span id="extraLabel">圆速</span><output id="extra"></output></div>
+        </div>
+      </div>
+      <div id="prediction"></div>
+      <div id="advice"></div>
+      <div class="burnRow">
+        <button id="burn" data-key="KeyG">按住点火 <kbd>G</kbd></button>
+        <button id="replan">调整</button>
+        <button id="abort" title="结束机动 (J)">结束</button>
+      </div>
+    </section>
     <div id="markers"></div>
     <div id="caution" role="status"></div>
     <div id="message" role="status"></div>
     <section id="telemetry" aria-label="飞行状态">
-      <small id="motion">惯性滑行</small>
+      <button id="pilotLabel" title="切换驾驶方式 (Esc)"></button><small id="motion">惯性滑行</small>
       <div><strong id="speed">0.00</strong> <span>u/s</span></div>
       <div id="bar"><i></i></div>
     </section>
@@ -56,15 +81,16 @@
       <span><span id="target">倾斜碎星带</span><small id="distance"></small></span>
       <span id="action">按住扫描</span><kbd>F</kbd><i></i>
     </button>
-    <aside id="hint"><div><kbd>W</kbd><kbd>S</kbd> 推进与逆推　<kbd>A</kbd><kbd>D</kbd> 转向</div>
-    <div><kbd>Shift</kbd> 巡航　<kbd>空格</kbd> 制动　拖动环视</div></aside>
+    <aside id="hint"><div>点击转向　右键环视　<kbd>W</kbd> 推进　<kbd>S</kbd> 减速</div>
+    <div><kbd>Shift</kbd> 巡航　<kbd>X</kbd> 急停　<kbd>O</kbd> 入轨与着陆</div></aside>
     <button id="center" aria-label="回正视角">回正视角 <kbd>C</kbd></button>
     <section id="touch" aria-label="触控驾驶">
       <div id="stick" aria-label="拖动转向和俯仰"><i></i></div>
       <button id="boost" data-key="KeyW">推进</button>
       <button id="cruise" data-key="ShiftLeft">巡航</button>
-      <button id="brake" data-key="Space">制动</button>
-      <button id="reverse" data-key="KeyS">逆推</button>
+      <button id="brake" data-key="KeyX">制动</button>
+      <button id="liftOff" data-key="Space" hidden>升空</button>
+      <button id="reverse" data-key="KeyS">减速</button>
     </section>
   </main>
   <section id="studio" hidden aria-label="摄影模式">
@@ -87,21 +113,51 @@
       <p>点选天体可单独标记方向，再选一次取消。ΔY 表示相对高度。</p>
       <div id="objects"></div>
     </section>
+    <section id="planner">
+      <small>ASTRA　/　MANEUVER</small><h1>轨道与着陆</h1>
+      <div id="destinations" class="segments" role="group" aria-label="机动目标"></div>
+      <div id="routeSummary">
+        <canvas id="preview" width="400" height="400" aria-label="预览机动轨道"></canvas>
+        <div><h2 id="routeType"></h2><div id="distanceInfo"></div><div id="apsides"></div><div id="speedInfo"></div>
+          <div class="keyline"><i></i> 滑行预测　<i></i> 目标轨道</div>
+        </div>
+      </div>
+      <div id="parameters">
+        <label for="height">轨道高度 <output id="heightLabel"></output></label>
+        <input type="range" id="height" min="1" max="12" step=".5" value="4">
+        <button id="direction" aria-label="更换轨道方向">顺行 ↻</button>
+      </div>
+      <div id="missionModes"></div>
+      <p id="planHelp"></p>
+      <div class="commitRow">
+        <button id="orbitStart"></button><button id="landStart"></button>
+      </div>
+    </section>
     <section id="guide">
       <small>ASTRA　/　FLIGHT</small><h1>飞行已暂停</h1>
-      <p>松开推力后，飞船会沿原来的速度滑行。转动船头，再推进，才能改变航迹。按住巡航加速，制动可消除侧滑。拖动环视，滚轮或双指变焦。隐藏仪表后按 H 或双击画面恢复。</p>
+      <div id="guideModes">
+        <div class="segments" id="modes" role="group" aria-label="驾驶方式">
+          <button id="modeExplore" data-mode="explore">智能</button>
+          <button id="modeGuided" data-mode="guided">引导</button>
+          <button id="modeManual" data-mode="manual">手动</button>
+        </div>
+      </div>
+      <p id="modeHelp"></p>
+      <p>点击星空转向，白色准星指向船头，青色圆环标记实际飞行方向。松开推进保留惯性。手机可用左摇杆，轻点转向，拖动环视，双指变焦。</p>
       <dl>
-        <dt>W / S</dt><dd>推进 / 逆推</dd><dt>A / D</dt><dd>左右转向</dd>
-        <dt>↑ / ↓</dt><dd>抬头 / 低头</dd><dt>Q / E</dt><dd>左右滚转</dd>
-        <dt>拖动 / C</dt><dd>环视 / 回正</dd><dt>N / H</dt><dd>星标 / 隐藏仪表</dd>
-        <dt>Shift</dt><dd>按住巡航</dd><dt>空格</dt><dd>全向制动</dd>
+        <dt>W / S</dt><dd>推进 / 减速</dd><dt>A / D</dt><dd>左右平移</dd>
+        <dt>方向键</dt><dd>转向与俯仰</dd><dt>Q / E</dt><dd>左右滚转</dd>
+        <dt>空格 / Ctrl</dt><dd>上升 / 下降</dd><dt>X / Z</dt><dd>急停 / 手动逆推</dd>
+        <dt>右键 / C</dt><dd>环视 / 回正</dd><dt>Shift</dt><dd>按住巡航</dd>
+        <dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
         <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>M / T</dt><dd>星图 / 预测</dd>
         <dt>按住 F</dt><dd>扫描船首附近</dd><dt>L</dt><dd>观测日志</dd>
+        <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
       </dl>
       <div class="options">
         <button id="nav" aria-pressed="false">星标</button>
         <button id="detail">画质</button>
-        <button id="assist" aria-pressed="true">驾驶辅助</button>
+        <button id="planFromMenu">轨道与着陆</button>
         <button id="motionToggle" aria-pressed="true">镜头动态</button>
         <button id="sound" aria-pressed="false">座舱音效</button>
         <button id="predict" aria-pressed="false">滑行预测 · 8 秒</button>

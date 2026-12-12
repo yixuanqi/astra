@@ -49,7 +49,7 @@ export function createAudio(bodies) {
   }
   function update(state, camera) {
     if (!enabled || paused) return;
-    const t = ctx.currentTime, push = Math.abs(state.throttle), speed = Math.hypot(...state.velocity);
+    const t = ctx.currentTime, push = Math.min(1,Math.max(Math.abs(state.throttle), Math.hypot(...state.engine)/8)), speed = Math.hypot(...state.velocity);
     engine.hz.setTargetAtTime(39+28*push+speed*1.6,t,.09);
     engine.level.setTargetAtTime(.015+.095*push,t,.06);
     air.gain.setTargetAtTime(.12*push+.004*speed+(state.braking ? .15 : 0),t,.08);

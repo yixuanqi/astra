@@ -62,22 +62,35 @@ export function instruments(bodies,rig) {
     }
   }
   function tell(text) { write('message',text); expires = performance.now()+2850; }
-  function project(node,local,enabled) {
-    node.hidden = !enabled || local.z>=0;
+  function project(node,local,enabled,edge = false) {
+    node.hidden = !enabled || (!edge && local.z>=0);
     if (node.hidden) return;
+    const behind = local.z>=0;
+    local.z = -Math.max(.0001,Math.abs(local.z));
     local.applyMatrix4(camera.projectionMatrix);
-    node.hidden = Math.abs(local.x)>.95 || Math.abs(local.y)>.9;
+    const radius = Math.max(Math.abs(local.x)/.9,Math.abs(local.y)/.69);
+    const outside = behind || radius>1;
+    node.hidden = !edge && outside;
+    node.classList.toggle('edge',outside);
+    if (outside && edge) {
+      if (radius<.0001) {local.x=0;local.y=-.69;}
+      else local.multiplyScalar(1/radius);
+      node.style.setProperty('--angle',Math.atan2(-local.y*innerHeight,local.x*innerWidth)+'rad');
+    }
     node.style.left = (1+local.x)*50+'%';
     node.style.top = (1-local.y)*50+'%';
   }
-  function update(s,command,nose,predict) {
+  function update(s,command,nose,safeBody) {
     const speed = velocity.fromArray(s.velocity).length(), focus = byId.get(s.focusId);
     const known = focus && s.discoveries.includes(focus.id);
     const degrees = Math.round(T.MathUtils.radToDeg(Math.atan2(s.forward[0],-s.forward[2])));
     write('heading',String((degrees+360)%360).padStart(3,'0')+'°');
     write('speed',speed.toFixed(2));
     $('bar').firstElementChild.style.width = Math.min(100,speed/flightConfig.cruiseSpeed*100)+'%';
-    write('motion',s.braking?'全向制动':s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
+    write('motion',s.landed?'已着陆':s.braking?'全向制动':s.slowing?'精细减速':
+      s.piloting?(command.mode==='explore'?'自动机动':'引导点火'):s.approachId?'接近辅助':
+      s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':
+      command.lift?'垂直推进':command.strafe?'侧向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
     $('center').hidden = !rig.looking;
     write('target',focus?.name ?? '搜索信号');
     write('distance',focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u' : '朝向附近天体');
@@ -92,15 +105,20 @@ export function instruments(bodies,rig) {
       const gap = v.length()-b.radius, closing = v.normalize().dot(velocity);
       const stop = closing*closing/(2*flightConfig.brakeAccel);
       const miss = (gap+b.radius)*Math.sqrt(Math.max(0,1-(closing/Math.max(.001,speed))**2));
-      if (gap<3 || (closing>0 && miss<b.radius+3 && gap<stop+closing*.9+2))
+      if (b.id===safeBody || s.landed || (command.maneuver?.id===b.id && s.piloting && closing*closing/20 < gap)) continue;
+      if ((gap<3 && closing>.12) || (closing>0 && miss<b.radius+3 && gap<stop+closing*.9+2))
         warning = b.name+'　距边界 '+gap.toFixed(1)+' u　注意避让';
     }
     write('caution',warning);
     if (pin || all) locate();
-    project($('aim'),nose,!rig.looking);
-    project($('drift'),v.copy(velocity).transformDirection(camera.matrixWorldInverse),predict && speed>.01);
+    project($('aim'),nose,true,true);
+    project($('drift'),v.copy(velocity).transformDirection(camera.matrixWorldInverse),speed>.01,true);
+    if (command.aim && !command.maneuver) {
+      project($('sight'),v.fromArray(command.aim).transformDirection(camera.matrixWorldInverse),v.z>-.9998);
+    } else $('sight').hidden = true;
     if (!flown && s.throttle) flown = true;
     if (flown && s.tick>600) data.taught = 'true';
+    data.yaw = degrees; data.lift = command.lift; data.strafe = command.strafe;
     data.tick = s.tick; data.throttle = command.throttle;
     data.x = s.position[0]; data.y = s.position[1]; data.z = s.position[2];
     data.recoveries = s.recoveries; data.focus = s.focusId ?? '';
