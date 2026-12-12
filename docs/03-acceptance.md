@@ -36,7 +36,13 @@ npm run verify
 
 `.github/workflows/astra.yml` 在 push、pull request 或手动触发时运行。打开 [ASTRA verification](https://github.com/yixuanqi/astra/actions/workflows/astra.yml)，核对提交 SHA。四个 Ubuntu 24.04 任务各自执行 npm ci、源码和单元检查、静态及离线构建，安装 Chromium 与中文字体后运行各自的套件。
 
-即使某个任务失败也会尝试归档该任务的报告、日志与截图。四份证据分别为 `astra-browser`、`astra-journey`、`astra-visual` 和 `astra-performance`。全部成功后 package 再生成 `astra-dist` 和 `astra-offline`。均保留 14 天，工作流只有读取权限，不部署站点。
+即使某个任务失败也会尝试归档该任务的报告、日志与截图。四份证据分别为 `astra-browser`、`astra-journey`、`astra-visual` 和 `astra-performance`。全部成功后 package 再生成 `astra-dist` 和 `astra-offline`。以上六份归档均保留 14 天。
+
+### 公网发布
+
+独立仓库的 Pages 发布源为 GitHub Actions。推送到 `main` 或在该分支手动运行工作流时，`package` 从同一份 `dist/` 生成 Pages 发布包。只有 `deploy` 作业获得 Pages 写入和身份令牌权限。部署串行执行，发布前核对 `main` 最新提交，跳过已过时的构建。拉取请求、其他分支和测试未通过的版本不会发布。
+
+发布后，用未登录的浏览器打开[游戏地址](https://yixuanqi.github.io/astra/)，确认入口、样式、模块与 Three.js 从 `/astra/` 正常加载。检查小火箭与吸积盘画面、键盘推进和触控推进。
 
 ## 数值回归
 

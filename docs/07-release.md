@@ -2,7 +2,7 @@
 
 2026-12-12，独立仓库 `yixuanqi/astra` 的 main 分支。开发起点为 [94180f5](https://github.com/yixuanqi/astra/commit/94180f5)，驾驶、星域与浏览器回归见 [d5477db](https://github.com/yixuanqi/astra/commit/d5477db)，机位与捕获回归见 [ad06299](https://github.com/yixuanqi/astra/commit/ad06299)，分辨率调节见 [56f8525](https://github.com/yixuanqi/astra/commit/56f8525) 和 [7ebe9de](https://github.com/yixuanqi/astra/commit/7ebe9de)。
 
-[首次四组 CI 验证](https://github.com/yixuanqi/astra/actions/runs/48929744552)已通过，包括两个构建包。后续提交的最终状态和附件见 [main 工作流](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain)。仅做验证和归档，未部署。
+[首次四组 CI 验证](https://github.com/yixuanqi/astra/actions/runs/48929744552)已通过，包括两个构建包。后续提交的最终状态和附件见 [main 工作流](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain)。首轮验收时仅做验证和归档。后续启用了 [GitHub Pages 在线游玩](https://yixuanqi.github.io/astra/)，发布条件见[验收说明](03-acceptance.md)。
 
 ## 同一时刻的画面
 
