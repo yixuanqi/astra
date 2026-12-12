@@ -12,9 +12,9 @@
 
 ## 去找一颗远星
 
-按 **M** 打开星图。点图上的星群可以看局部，点下方名称可标记单个天体。按 **B** 或点「对准」转动船首，按住 **Shift** 巡航。高速时提前约 300 u 准备按 **X** 制动。转向不会立刻改变航迹，滑行中可以重新对准。按 **N** 查看全部星标。
+按 **M** 打开星图。点图上的星群可以看局部，点下方名称可标记单个天体。按 **B** 或点「对准」转动船首，按住 **Shift** 巡航。最高巡航速度为 32 u/s。在空旷处从极速按 **X** 到停稳需要约 39.4 u。预警会把引力、朝向和反应时间计入判断，接近目标时请留出余量。转向不会立刻改变航迹，滑行中可以重新对准。按 **N** 查看全部星标。
 
-从静夜流浪星的极光下起飞，或者贴着织环星的环隙穿行。低速掠过沧蓝星海面会扬起水花，横向滑行时按空格即可升空。遇到撞击、黑洞捕获或深层超压，系统会先验证附近航迹再恢复。松手后重新操作即可继续，按 **R** 仍可返回起点。
+从静夜流浪星的极光下起飞，或者贴着织环星的环隙穿行。低速掠过沧蓝星海面会扬起水花，横向滑行时按空格即可升空。遇到撞击、黑洞捕获或深层超压，系统会先验证附近航迹再恢复。松手后重新操作即可继续。按 **Esc** 可查看并返回经验证的安全点，按 **R** 仍可返回起点。
 
 ## 第一次绕着行星飞
 
@@ -37,7 +37,7 @@
 
 白色准星指向船头，青色圆圈标出实际速度方向。转向后再推进，航迹才会跟着弯。手机轻点转向，单指拖动环视，双指捏合变焦，也可以同时用左侧摇杆和右侧推力按钮。双击星空回正或恢复隐藏的仪表。暂停面板可切换驾驶方式、镜头动态、画质和座舱音效。
 
-[星域与环境](docs/11-v040-world.md) · [接触和恢复](docs/12-v040-recovery.md) · [v0.4.0 验收](docs/13-v040-acceptance.md) · [驾驶与探索](docs/01-game.md) · [架构](docs/02-plan.md) · [光学原理](docs/06-optics.md) · [驾驶重构与实测画面](docs/09-flight-report.md) · [v0.2.0 回顾](docs/07-release.md)
+[星域与环境](docs/11-v040-world.md) · [接触和恢复](docs/12-v040-recovery.md) · [验收矩阵](docs/13-v040-acceptance.md) · [B1 实测与已知限制](docs/14-v040-results.md) · [驾驶与探索](docs/01-game.md) · [架构](docs/02-plan.md) · [光学原理](docs/06-optics.md) · [驾驶重构与实测画面](docs/09-flight-report.md) · [v0.2.0 回顾](docs/07-release.md)
 
 ## 开发与验证
 
@@ -55,9 +55,9 @@ npx playwright install chromium
 npm run verify
 ```
 
-`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。详见[验收清单](docs/03-acceptance.md)与[开发指南](AGENTS.md)。
+`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
 
-[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行六组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
+[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行九组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
 
 ## 范围与来源
 
