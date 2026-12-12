@@ -34,7 +34,25 @@ async function click(id) {
 async function capture(name) {
   const s=report.scenes[name]=await state();
   console.log(name,s.tick,s.plan,s.mode,s.altitude,s.orbit,s.stable);
-  await page.screenshot({path:join(output,name+'.png')});
+  const png = await page.screenshot({path:join(output,name+'.png')});
+  if (name==='landscape' || name==='phone-compact') {
+    // Sample the unobstructed world beside the ship, not the DOM instruments.
+    const fraction = await page.evaluate(async data=>{
+      const img=new Image();
+      img.src='data:image/png;base64,'+data;
+      await img.decode();
+      const c=document.createElement('canvas');
+      c.width=48;c.height=24;
+      const ctx=c.getContext('2d');
+      ctx.drawImage(img,.27*img.width,.45*img.height,.16*img.width,.22*img.height,0,0,48,24);
+      const pixels=ctx.getImageData(0,0,48,24).data;
+      let lit=0;
+      for (let i=0;i<pixels.length;i+=4) if (pixels[i+2]>42) lit++;
+      return lit/(48*24);
+    },png.toString('base64'));
+    s.worldVisible=fraction;
+    assert.ok(fraction>.6,name+' WebGL canvas blank during orientation change');
+  }
   assert.deepEqual(report.errors,[]);
   return s;
 }
@@ -191,7 +209,9 @@ async function touch() {
   assert.equal(lifted.landed,''); assert.equal(lifted.plan,''); assert.ok(lifted.speed>.4);
   await click('plan');await click('orbitStart');await frames();
   await click('fold');await capture('phone-compact');
-  await page.setViewportSize({width:844,height:390});await frames();
+  await page.setViewportSize({width:844,height:390});
+  await page.waitForFunction(()=>innerWidth===844 && innerHeight===390);
+  await frames();
   await capture('landscape');await button('burn');await button('boost');await click('abort');
   await page.close();
 }

@@ -55,7 +55,7 @@ function start() {
 
   const prefs = {motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,predict:false,sound:false};
   let last = 0, paused = false, photo = false, withShip = true, lost = false, disposed = false;
-  let clean = false, dirty = true;
+  let clean = false, dirty = true, resizePending = false;
   const state = sim.snapshot();
   const chart = createChart(bodies,journal,sim,id=>{
     ui.select(id);
@@ -199,7 +199,9 @@ function start() {
   window.addEventListener('pointerup',e=>{
     if (!paused && e.target instanceof HTMLButtonElement) e.target.blur();
   });
-  window.addEventListener('resize',()=>{quality.resize();dirty = true;});
+  // Resizing a WebGL drawing buffer clears it. Do it in the frame that
+  // repaints, so a late resize event cannot present a blank canvas.
+  window.addEventListener('resize',()=>{resizePending = dirty = true;});
   document.addEventListener('visibilitychange',()=>{
     last = 0;
     input.release();
@@ -243,6 +245,7 @@ function start() {
   }
   function draw(dt) {
     dirty = false;
+    if (resizePending) { quality.resize(); resizePending = false; }
     state.time = state.tick/flightConfig.stepHz;
     const nose = rig.update(state,dt,prefs.motion,photo);
     state.gear = navigation.gear();
