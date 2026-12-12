@@ -210,6 +210,27 @@ async function recovery() {
   await capture('temporary-log');
   await page.close();
   await open(640,360,()=>{
+    // Init scripts run on reload too. Corrupt only the original save.
+    if (localStorage.getItem('astra:aurora:1') !== null) return;
+    localStorage.setItem('astra:aurora:1','{"records":');
+    localStorage.setItem('astra:trail:1','null');
+  });
+  await fly('f',10);
+  await press('l');
+  assert.equal(await page.locator('#entries article').count(),1);
+  const salvaged=await page.evaluate(()=>({
+    backup:localStorage.getItem('astra:aurora:1:damaged'),
+    trail:localStorage.getItem('astra:trail:1:damaged'),
+    log:JSON.parse(localStorage.getItem('astra:aurora:1')),
+  }));
+  assert.equal(salvaged.backup,'{"records":');
+  assert.equal(salvaged.trail,'null');
+  assert.equal(salvaged.log[0].id,'belt');
+  assert.equal(salvaged.log[0].version,'0.4.0');
+  await page.reload();await fly(null,2);
+  assert.equal((await state()).discoveries,'belt');
+  await page.close();
+  await open(640,360,()=>{
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(type,...args){return type==='webgl2'?null:get.call(this,type,...args);};
   });

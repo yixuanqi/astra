@@ -56,7 +56,7 @@ export function createAudio(bodies) {
     const contact=state.contact;
     const age=contact ? state.time-contact.tick/flightConfig.stepHz : Infinity;
     const splash=contact && contact.kind!=='manual' ? Math.exp(-age*5) : 0;
-    const noise=.1*e.atmosphere+.2*e.cloud+.21*e.ring+.09*e.belt+.14*e.stream+.12*friction;
+    const noise=.1*e.atmosphere+.2*e.cloud+.21*state.peaks.ring+.12*state.peaks.pressure+.09*e.belt+.14*e.stream+.12*friction;
     engine.hz.setTargetAtTime(39+28*push+speed*1.6,t,.09);
     engine.level.setTargetAtTime(.015+.095*push,t,.06);
     air.gain.setTargetAtTime(.12*push+.002*speed+noise+.35*splash+(state.braking ? .15 : 0),t,.08);

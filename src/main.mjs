@@ -135,10 +135,6 @@ function start() {
     center();
     navigation.stop(false);
     ui.recovered(state);
-    if (state.contact?.kind==='capture' && prefs.motion) {
-      // Lose the video carrier briefly, without freezing controls or simulation.
-      canvas.animate([{opacity:.04},{opacity:.14,offset:.26},{opacity:1}],{duration:850});
-    }
   }
   function zoom(value) { rig.magnify(value); dirty = true; }
   function markers() { ui.markers(); sync(); }
@@ -180,8 +176,8 @@ function start() {
   $('center').onclick = center;
   $('nav').onclick = markers;
   $('predict').onclick = prediction;
-  $('detail').onclick = ()=>{quality.cycle();sync();};
-  $('auto').onclick = ()=>{quality.toggle();sync();};
+  $('detail').onclick = ()=>{quality.cycle();resizePending=true;sync();};
+  $('auto').onclick = ()=>{quality.toggle();resizePending=true;sync();};
   $('motionToggle').onclick = ()=>{prefs.motion = !prefs.motion;sync();};
   $('sound').onclick = async()=>{
     try { prefs.sound = await sound.toggle(); sync(); }
@@ -254,6 +250,12 @@ function start() {
     dirty = false;
     if (resizePending) { quality.resize(); resizePending = false; }
     state.time = state.tick/flightConfig.stepHz;
+    // Tie carrier loss to simulation time so pausing, photography and
+    // resuming don't consume the transition in the background.
+    const age = state.contact?.kind==='capture' ? (state.tick-state.contact.tick)/flightConfig.stepHz : Infinity;
+    if (age<.85 && prefs.motion && !photo) {
+      canvas.style.opacity = .04+.96*THREE.MathUtils.smoothstep(age,.09,.85);
+    } else if (canvas.style.opacity) canvas.style.opacity = '';
     const nose = rig.update(state,dt,prefs.motion,photo);
     state.gear = navigation.gear();
     rocket.root.position.y = prefs.motion && !state.landed ? .034*(1-state.gear)*Math.sin(state.time*1.9):0;

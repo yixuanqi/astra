@@ -1,6 +1,6 @@
 // Right-handed body axes, forward = local -Z. Camera inputs never enter the
 // integrator. Reuse vectors in the tick loop, detach them at the API boundary.
-import {flightConfig,recoveryConfig} from './tuning.mjs';
+import {flightConfig,recoveryConfig,mediumConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
 import {createEnvironment} from './environment.mjs';
 import {createGravity,createPilot} from './orbit.mjs';
@@ -126,6 +126,7 @@ export function createFlightSession(options = {}) {
   const turnGain = -Math.expm1(-turnResponse * dt);
   const throttleGain = -Math.expm1(-throttleResponse * dt);
   const cruiseGain = -Math.expm1(-cruiseResponse * dt);
+  const peakDecay = dt/mediumConfig.peakSeconds;
   const scanTicks = Math.max(1, Math.ceil(scanSeconds * stepHz));
   const bodies = (options.bodies ?? []).map(b => ({...b, position: [...b.position]}));
   const tuning = {...flightConfig, ...options};
@@ -161,6 +162,7 @@ export function createFlightSession(options = {}) {
     copy(spawn.quaternion,s.quaternion);
     s.locked=false;
     s.coastUntil=s.tick;
+    s.peaks={pressure:0,ring:0};
     s.history=rescue.history();
     release(s);
     rescue.sample(s);
@@ -182,6 +184,12 @@ export function createFlightSession(options = {}) {
   function kick(s,begin) {
     const p = s.position, v = s.velocity;
     medium.sample(p,(begin ? s.tick-1 : s.tick)*dt,forces,v);
+    // Hold brief crossings for the HUD and sound only. Ballistic forecasts
+    // use scratch states without sensors and cannot affect the current ship.
+    if (begin && s.peaks) {
+      s.peaks.pressure=Math.max(forces.pressure,s.peaks.pressure-peakDecay);
+      s.peaks.ring=Math.max(forces.ring,s.peaks.ring-peakDecay);
+    }
     if (begin && forces.drag) scale(v,Math.exp(-forces.drag*halfStep));
     gravity(p,acceleration);
     acceleration[0]+=forces.ax;
@@ -356,6 +364,7 @@ export function createFlightSession(options = {}) {
       s.velocity.fill(0);
       return;
     }
+    if (event.kind==='pressure') s.peaks.pressure=1;
     event.source=rescue.restore(s,hit,radial);
     release(s);
     s.recoveries++;
@@ -422,6 +431,9 @@ export function createFlightSession(options = {}) {
     out.sliding = s.sliding;
     out.contact = s.contact ? {...s.contact} : null;
     out.environment = medium.sample(s.position,s.tick*dt,out.environment,s.velocity);
+    out.peaks ??= {};
+    out.peaks.pressure = Math.max(s.peaks.pressure,out.environment.pressure);
+    out.peaks.ring = Math.max(s.peaks.ring,out.environment.ring);
     out.safeSamples = s.history.count;
     out.oldestSafeTick = rescue.oldest(s.history);
     out.focusId = s.focusId;

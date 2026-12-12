@@ -51,6 +51,38 @@ test('a ring crossing has lanes and gaps, dissipates at speed, and leads to a de
   assert.ok(field.sample(level('rings',.6),0).pressure<.2);
 });
 
+test('sub-frame pressure and ring peaks survive display batching without altering local conditions',()=>{
+  const b=at('rings'), up=V(b.axis).normalize(), radial=up.clone().cross(y).normalize();
+  const lane=radial.multiplyScalar(b.radius*(b.rings[0]+.3*(b.rings[1]-b.rings[0])));
+  for(const h of [1.01,1.24,1.5,2,2.37,2.51,3,3.9,4.6,6.3,8,9.1]) {
+    for(const hz of [10,30,60,120]) {
+      const gas=createFlightSession({...flightConfig,bodies,position:level('rings',h),velocity:[0,0,-76]});
+      const ring=createFlightSession({...flightConfig,bodies,position:offset(b,lane.clone().addScaledVector(up,h)),
+        velocity:up.clone().multiplyScalar(-76).toArray()});
+      const original=gas.snapshot(), expected=gas.predict(.2);
+      gas.trajectory(new Float64Array(48),.2);
+      assert.deepEqual(gas.snapshot(),original);
+      let peak=0;
+      for(let i=0;i<hz/5;i++) {
+        gas.advance(1/hz);
+        ring.advance(1/hz);
+        peak=Math.max(peak,ring.snapshot().peaks.ring);
+      }
+      const s=gas.snapshot(), r=ring.snapshot();
+      assert.deepEqual(s,expected);
+      assert.equal(s.contact.kind,'pressure');
+      assert.equal(s.environment.pressure,0);
+      assert.ok(s.peaks.pressure>.5);
+      assert.equal(r.environment.ring,0);
+      assert.ok(peak>.015, 'missed ring at '+h+' u / '+hz+' Hz');
+      gas.advance(.5);
+      assert.equal(gas.snapshot().peaks.pressure,0);
+      ring.recover();
+      assert.equal(ring.snapshot().peaks.ring,0);
+    }
+  }
+});
+
 test('pulse period, obliquity and force follow the rotating magnetic pole in 3D',()=>{
   const b=at('pulse');
   const align=new Quaternion().setFromUnitVectors(y,V(b.axis).normalize());

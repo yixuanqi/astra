@@ -182,6 +182,43 @@ async function localOrbit() {
   await page.close();
 }
 
+// Depart the pad vertically, translate, ease down onto the water with
+// lateral momentum, then lift clear. Entire replay uses visible controls.
+async function skimming() {
+  await open();
+  await click('plan');await click('landStart');await frames();
+  await page.keyboard.down('g');
+  let cloud=false;
+  for(let i=0;i<85;i++) {
+    await frames();
+    if (!cloud && (await state()).field==='cloud') {
+      await capture('cloud-transit');
+      cloud=true;
+    }
+  }
+  await page.keyboard.up('g');
+  assert.ok(cloud);
+  assert.equal((await state()).landed,'blue');
+  await key('j');
+  await page.keyboard.down('Space');
+  await page.clock.fastForward(50);
+  await page.keyboard.up('Space');
+  await frames(5,'d');await frames(2,'Control');await frames(3);
+  const splash=await capture('skimming');
+  assert.equal(splash.sliding,'blue');
+  assert.equal(splash.contact,'skim');
+  assert.ok(+splash.tangentSpeed>1.5 && +splash.normalSpeed<=.55);
+  await frames(4);
+  assert.ok((await state()).speed<splash.speed);
+  await frames(4,'Space');
+  const lift=await capture('depart-water');
+  assert.equal(lift.sliding,'');
+  assert.equal(lift.landed,'');
+  assert.equal(lift.recoveries,'0');
+  assert.ok(lift.speed>1);
+  await page.close();
+}
+
 async function touch() {
   await open(true);await click('plan');await capture('phone-planner');
   await click('orbitStart');await frames(2);
@@ -222,6 +259,7 @@ try {
   browser=await launchBrowser({hardware});
   await open();await steer();await page.close();
   await open();await orbit();await alternatives();await touch();
+  await skimming();
   if (hardware) await localOrbit();
   assert.deepEqual(report.errors,[]);
   report.passed=true;

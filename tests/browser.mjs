@@ -285,6 +285,33 @@ async function alternateRoute() {
   await fly('f',10);
   assert.equal((await state('blackHole')).discoveries,'blue,hole');
   await capture('approach');
+  // Deliberately continue into the shadow while holding power. Data and
+  // the simulation clock survive loss of carrier and local recovery.
+  await page.keyboard.down('w');
+  let tidal=false;
+  for(let i=0;i<55;i++) {
+    await fly(null,1);
+    const s=await state();
+    if(s.recoveries==='1') break;
+    if(!tidal && s.field==='tide' && Number(s.signal)<.7) {
+      tidal=true;
+      await capture('tidal');
+    }
+  }
+  const rescue=await state('capture');
+  assert.ok(tidal);
+  assert.equal(rescue.contact,'capture');
+  assert.equal(rescue.contactSource,'trail');
+  assert.equal(rescue.throttle,0);
+  assert.equal(rescue.discoveries,'blue,hole');
+  assert.ok(await page.locator('#space').evaluate(el=>Number(getComputedStyle(el).opacity)<.15));
+  await capture('signal-loss');
+  await fly(null,15);
+  assert.equal((await state()).recoveries,'1');
+  assert.equal((await state()).throttle,0);
+  await page.keyboard.up('w');
+  assert.equal(await page.locator('#space').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await capture('reconnected');
   await page.keyboard.press('r');
   await fly('f',10);
   assert.equal((await state('beltLast')).discoveries,'blue,hole,belt');

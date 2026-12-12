@@ -76,8 +76,8 @@ export function instruments(bodies,rig) {
       const {body,div,arrow,name} = item;
       const selected = body.id === pin;
       div.hidden = !all && !selected;
-      if (div.hidden) continue;
       div.classList.toggle('pinned',selected);
+      if (div.hidden) continue;
       v.fromArray(body.position);
       const distance = v.distanceTo(camera.position);
       const covered = firstContact(eye,body.position,bodies,body,null,false);
@@ -95,6 +95,11 @@ export function instruments(bodies,rig) {
         beacon.style.top = (1-v.y)*50+'%';
         beacon.classList.toggle('occluded',!!covered);
       }
+      // The warning already gives name, range to contact and closing
+      // speed. Keep the precise reticle, or just an arrow if off-screen.
+      const duplicate = selected && alert.body===body;
+      name.hidden = duplicate;
+      if (duplicate && !beacon.hidden) div.hidden = true;
       if (outside) {
         const radius = Math.max(Math.abs(v.x)/.88,Math.abs(v.y)/.62);
         if (radius<1e-6) v.y = -.62;
@@ -157,15 +162,16 @@ export function instruments(bodies,rig) {
     if (e.kind==='hard') tell('硬接触　·　下沉 '+e.normalSpeed.toFixed(1)+' u/s');
     if (e.kind==='land') tell(body.name+(water?'　·　平稳溅落':'　·　冰面着陆'));
   }
-  function environment(field) {
+  function environment(field,peaks) {
     const gauge = $('environment');
     // One compact readout, with hazards taking priority over ambient effects.
-    const key = field && fieldOrder.find(k=>field[k]>.015);
+    const key = field && fieldOrder.find(k=>(peaks?.[k] ?? field[k])>.015);
+    const level = key ? peaks?.[key] ?? field[key] : 0;
     gauge.hidden = !key;
     data.field = key ?? '';
-    data.level = key ? field[key].toFixed(3) : '';
+    data.level = key ? level.toFixed(3) : '';
     if (!key) return;
-    const value = Math.round(field[key]*100)+'%';
+    const value = Math.round(level*100)+'%';
     write('medium',fields[key]);
     write('level',value);
     gauge.style.setProperty('--level',value);
@@ -190,7 +196,7 @@ export function instruments(bodies,rig) {
   }
   function update(s,command,nose,safeBody) {
     reportContact(s);
-    environment(s.environment);
+    environment(s.environment,s.peaks);
     data.sliding = s.sliding ?? '';
     const speed = velocity.fromArray(s.velocity).length(), focus = byId.get(s.focusId);
     const known = focus && s.discoveries.includes(focus.id);

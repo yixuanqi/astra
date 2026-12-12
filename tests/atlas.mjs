@@ -159,7 +159,53 @@ async function touch() {
   await page.locator('[data-body="rings"]').tap();
   await frames();
   assert.equal((await read()).pin,'');
+  await touchRecovery();
   await page.close();
+}
+
+async function touchRecovery() {
+  await page.locator('#map').tap();
+  await page.locator('[data-body="blue"]').tap();
+  await page.locator('#align').tap();
+  await frames(23);
+  assert.equal((await read()).focus,'blue');
+  const cdp = await page.context().newCDPSession(page);
+  const boost = page.locator('#boost'), rect = await boost.boundingBox();
+  const finger = {id:4,x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+  const touchEvent = (type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+  await touchEvent('touchStart',finger);
+  await frames(2);
+  assert.equal((await read()).throttle,'1');
+  assert.equal(await page.locator('#boost.pressed').count(),1);
+  for (let i=0;i<50 && (await read()).danger!=='true';i++) await frames();
+  const warning = await read();
+  assert.equal(warning.threat,'blue');
+  assert.ok(Number(warning.brakeMargin)>0,'warning arrived too late to brake');
+  assert.ok(await page.locator('#caution').isVisible());
+  assert.ok(await page.locator('#beacon').isVisible(),'target reticle lost on approach');
+  assert.ok(await page.locator('#markers .pinned span').isHidden(),'duplicate range covers the warning');
+  await capture('touch-warning');
+  for (let i=0;i<35 && (await read()).recoveries==='0';i++) await frames();
+  const rescued = await read();
+  assert.equal(rescued.recoveries,'1');
+  assert.equal(rescued.contact,'impact');
+  assert.equal(rescued.contactBody,'blue');
+  assert.equal(rescued.throttle,'0');
+  assert.equal(await page.locator('.pressed').count(),0);
+  // Keep the original contact alive across the recovery and move it in
+  // the button. Only a fresh press should be able to light the engine.
+  await touchEvent('touchMove',{...finger,x:finger.x+4});
+  await frames(10);
+  assert.equal((await read()).throttle,'0');
+  assert.equal((await read()).recoveries,'1');
+  await touchEvent('touchEnd');
+  await capture('touch-recovered');
+  await touchEvent('touchStart',finger);
+  await frames(2);
+  assert.equal((await read()).throttle,'1');
+  await touchEvent('touchCancel');
+  await frames();
+  assert.equal((await read()).throttle,'0');
 }
 
 try {
@@ -170,7 +216,7 @@ try {
   await touch();
   assert.deepEqual(report.errors,[]);
   report.passed=true;
-  console.log('PASS delayed braking, dual-scale chart, free steering, sustained key through recovery and offline touch');
+  console.log('PASS delayed braking, dual-scale chart, free steering and held key and touch through recovery');
 } catch (error) {
   report.failure=error.stack;
   if (page && !page.isClosed()) await capture('failure').catch(()=>{});
