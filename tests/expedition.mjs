@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+import {startServer} from '../tools/serve.mjs';
+import {launchBrowser} from './launch.mjs';
+
+const hardware = process.argv.includes('--hardware');
+const output = fileURLToPath(new URL('../reports/browser/expedition'+(hardware?'-native':'')+'/',import.meta.url));
+mkdirSync(output,{recursive:true});
+const report = {passed:false,errors:[],scenes:{},routes:[]};
+const {url,server} = await startServer();
+let browser,page;
+async function open(width,height,init) {
+  page = await browser.newPage({viewport:{width,height}});
+  page.setDefaultTimeout(45_000);
+  page.on('pageerror',e=>report.errors.push(e.stack));
+  page.on('console',m=>{if(m.type()==='error'||/GL_INVALID_|shader error/i.test(m.text())) report.errors.push(m.text());});
+  page.on('requestfailed',r=>report.errors.push(r.url()));
+  if(init) await page.addInitScript(init);
+  await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
+  await page.goto(url+'astra/?quality='+(hardware?'high':'low'));
+  await fly(null,2);
+}
+const state = ()=>page.locator('#hud').evaluate(h=>({...h.dataset,speed:Number(document.querySelector('#speed').textContent)}));
+const press = key=>page.keyboard.press(key);
+const click = id=>page.locator('#'+id).evaluate(el=>el.click());
+async function fly(key,frames) {
+  if(key) await page.keyboard.down(key);
+  for(let i=0;i<frames;i++) await page.clock.fastForward(100);
+  if(key) await page.keyboard.up(key);
+}
+async function capture(name) {
+  report.scenes[name] = await state();
+  await page.screenshot({path:join(output,name+'.png')});
+  console.log(name,report.scenes[name].tick,report.scenes[name].view,report.scenes[name].discoveries);
+}
+async function views() {
+  await open(1366,768);
+  report.renderer = await page.evaluate(()=>{
+    const gl = document.querySelector('#space').getContext('webgl2');
+    return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+  });
+  assert.equal((await state()).view,'chase');
+  await capture('departure');
+  await press('v'); await fly(null,2);
+  assert.equal((await state()).view,'cockpit');
+  await capture('cockpit');
+  await page.mouse.move(683,384); await page.mouse.down(); await page.mouse.move(769,422); await page.mouse.up();
+  await fly(null,2);
+  assert.equal((await state()).view,'look');
+  await capture('cockpit-look');
+  await press('c'); await fly(null,1); assert.equal((await state()).view,'cockpit');
+  await press('v'); await fly(null,2); assert.equal((await state()).view,'chase');
+  await press('h'); await fly(null,1);
+  assert.ok(await page.locator('#hud').isHidden());
+  await capture('clean');
+  await press('h'); await press('t'); await press('m'); await fly(null,1);
+  assert.equal(await page.locator('#objects button').count(),9);
+  await capture('chart');
+  await page.locator('#objects button').nth(3).evaluate(b=>b.click());
+  await fly(null,1);
+  assert.ok(await page.locator('#markers .pinned').isVisible());
+  assert.match(await page.locator('#markers .pinned').innerText(),/织环/);
+  await press('n'); await fly(null,1); await capture('markers');
+  assert.equal(await page.locator('#markers div:visible').count(),9);
+  await press('n'); await press('p'); await click('shipToggle'); await click('zoomIn'); await fly(null,2);
+  const frozen = await state();
+  const download = page.waitForEvent('download');
+  await click('shutter');
+  const file = join(output,'photo.png');
+  await (await download).saveAs(file);
+  const png = readFileSync(file);
+  assert.equal(png.toString('ascii',1,4),'PNG');
+  assert.ok(png.length>20000);
+  assert.equal(await page.locator('#space').evaluate(c=>c.width),png.readUInt32BE(16));
+  await fly(null,5);
+  assert.equal((await state()).tick,frozen.tick);
+  await press('p'); await fly(null,1);
+  await press('Escape'); await click('detail'); await click('auto'); await click('resume');
+  await fly(null,2);
+  assert.equal((await state()).quality,hardware?'low':'high');
+  await capture('quality-switched');
+  await page.close();
+}
+
+async function routes() {
+  for (const route of [
+    {keys:[['f',10],['w',18],['f',10],['Space',8],['a',9],['f',10]],ids:'belt,hole,blue'},
+    {keys:[['a',5],['f',10],['d',5],['w',18],['f',10],['Space',8],['ArrowDown',5],['f',10]],ids:'blue,hole,belt'},
+    {keys:[['d',5],['ArrowUp',2],[null,5],['Shift',56],['Space',26],['f',10]],ids:'rings'},
+  ]) {
+    await open(hardware?1280:640,hardware?720:360);
+    for(const [key,n] of route.keys) {
+      if(key==='Shift') {
+        await fly(key,29); await capture('cruise'); await fly(key,n-29);
+      } else await fly(key,n);
+    }
+    await capture(route.ids.replaceAll(',','-'));
+    const end = await state();
+    report.routes.push({...route,end});
+    assert.equal(end.recoveries,'0');
+    assert.equal(end.discoveries,route.ids);
+    if(route.ids==='rings') {
+      assert.ok(end.speed<.1);
+      await press('m');await capture('trail');
+    }
+    await page.close();
+  }
+}
+
+async function recovery() {
+  await open(800,500,()=>localStorage.setItem('astra:aurora:1',JSON.stringify([
+    {id:'blue',tick:91,position:[-1,0,1],version:'0.1.0'},null,{id:'hole',tick:2,position:['x']},
+  ])));
+  await fly('f',5); await fly(null,1); await fly('f',4);
+  assert.equal((await state()).discoveries,'blue');
+  await fly('f',5);
+  assert.equal((await state()).discoveries,'blue,belt');
+  const before = await state();
+  await page.evaluate(()=>{
+    const gl = document.querySelector('#space').getContext('webgl2');
+    window.loss = gl.getExtension('WEBGL_lose_context');
+    window.loss.loseContext();
+  });
+  await page.locator('#boot').waitFor({state:'visible'});
+  await capture('context-lost');
+  await page.evaluate(()=>window.loss.restoreContext());
+  await page.locator('#panel').waitFor({state:'visible'});
+  await click('resume'); await fly(null,1);
+  assert.equal((await state()).tick,before.tick);
+  assert.equal((await state()).discoveries,'blue,belt');
+  await fly('w',6);
+  assert.ok((await state()).speed > before.speed);
+  await capture('context-restored');
+  await page.close();
+  await open(640,360,()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('denied');}}));
+  await fly('f',10); await press('r'); await fly(null,1); await press('l');
+  assert.match(await page.locator('#storage').innerText(),/不可用/);
+  assert.equal(await page.locator('#entries article').count(),1);
+  await capture('temporary-log');
+  await page.close();
+  await open(640,360,()=>{
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type,...args){return type==='webgl2'?null:get.call(this,type,...args);};
+  });
+  assert.match(await page.locator('#boot').innerText(),/WebGL 2/);
+  assert.ok(await page.locator('#boot button').isVisible());
+  await page.close();
+}
+try {
+  browser = await launchBrowser({hardware});
+  await views(); await routes(); await recovery();
+  assert.deepEqual(report.errors,[]);
+  report.passed = true;
+  console.log('PASS views, photo, continuous routes, context and storage recovery');
+} catch(e) {
+  report.failure = e.stack;
+  if(page && !page.isClosed()) await capture('failure').catch(()=>{});
+  console.error(report.errors);
+  throw e;
+} finally {
+  writeFileSync(join(output,'report.json'),JSON.stringify(report,null,2));
+  await browser?.close(); server.close();
+}

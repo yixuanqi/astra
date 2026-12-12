@@ -23,7 +23,16 @@
         <div><b>ASTRA</b><small>星 海 漫 游</small></div>
       </div>
       <div id="bearing"><span id="heading">000°</span><div class="scale"></div></div>
-      <nav>
+      <nav aria-label="飞行工具">
+        <button id="view" title="切换视角 (V)" aria-label="切换视角" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M2 13Q12-3 22 13Q12 27 2 13Z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+        </button>
+        <button id="photo" title="摄影模式 (P)" aria-label="摄影模式">
+          <svg viewBox="0 0 24 24"><path d="M3 7H7L9 4H15L17 7H21V20H3Z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button id="map" title="星图 (M)" aria-label="星图">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16 7L14 14L7 17L10 10Z"/></svg><span>星图</span>
+        </button>
         <button id="log" aria-label="观测日志" title="观测日志 (L)">
           <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg><span>日志</span>
         </button>
@@ -32,8 +41,9 @@
         </button>
       </nav>
     </header>
-    <div class="reticle" aria-hidden="true"><i></i></div>
-    <div id="markers" hidden></div>
+    <div id="aim" class="reticle" aria-hidden="true"><i></i></div>
+    <div id="drift" hidden></div>
+    <div id="markers"></div>
     <div id="caution" role="status"></div>
     <div id="message" role="status"></div>
     <section id="telemetry" aria-label="飞行状态">
@@ -47,15 +57,22 @@
       <span id="action">按住扫描</span><kbd>F</kbd><i></i>
     </button>
     <aside id="hint"><div><kbd>W</kbd><kbd>S</kbd> 推进与逆推　<kbd>A</kbd><kbd>D</kbd> 转向</div>
-    <div><kbd>↑</kbd><kbd>↓</kbd> 俯仰　拖动环视　<kbd>N</kbd> 星标</div></aside>
+    <div><kbd>Shift</kbd> 巡航　<kbd>空格</kbd> 制动　拖动环视</div></aside>
     <button id="center" aria-label="回正视角">回正视角 <kbd>C</kbd></button>
     <section id="touch" aria-label="触控驾驶">
       <div id="stick" aria-label="拖动转向和俯仰"><i></i></div>
       <button id="boost" data-key="KeyW">推进</button>
+      <button id="cruise" data-key="ShiftLeft">巡航</button>
+      <button id="brake" data-key="Space">制动</button>
       <button id="reverse" data-key="KeyS">逆推</button>
     </section>
   </main>
-  <button id="show" hidden>显示仪表</button>
+  <section id="studio" hidden aria-label="摄影模式">
+    <small>摄影　·　拖动环视　滚轮或双指变焦</small>
+    <div><button id="shipToggle" aria-pressed="true">火箭</button>
+      <button id="zoomOut" aria-label="缩小">−</button><button id="zoomIn" aria-label="放大">＋</button>
+      <button id="shutter">保存 PNG</button><button id="leave">返回</button></div>
+  </section>
   <dialog id="panel">
     <button id="close" aria-label="继续飞行">×</button>
     <section id="book">
@@ -63,19 +80,32 @@
       <p id="storage"></p>
       <div id="entries"></div>
     </section>
+    <section id="atlas">
+      <small>ASTRA　/　STAR CHART</small><h1>星图</h1>
+      <canvas id="chart" width="1240" height="840" aria-label="俯视航迹"></canvas>
+      <div id="legend"></div>
+      <p>点选天体可单独标记方向，再选一次取消。ΔY 表示相对高度。</p>
+      <div id="objects"></div>
+    </section>
     <section id="guide">
       <small>ASTRA　/　FLIGHT</small><h1>飞行已暂停</h1>
-      <p>松开推力后，飞船会沿原来的速度滑行。转动船头，再推进，才能改变航迹。打开星标可寻找远处的天体。</p>
+      <p>松开推力后，飞船会沿原来的速度滑行。转动船头，再推进，才能改变航迹。按住巡航加速，制动可消除侧滑。拖动环视，滚轮或双指变焦。隐藏仪表后按 H 或双击画面恢复。</p>
       <dl>
         <dt>W / S</dt><dd>推进 / 逆推</dd><dt>A / D</dt><dd>左右转向</dd>
         <dt>↑ / ↓</dt><dd>抬头 / 低头</dd><dt>Q / E</dt><dd>左右滚转</dd>
         <dt>拖动 / C</dt><dd>环视 / 回正</dd><dt>N / H</dt><dd>星标 / 隐藏仪表</dd>
+        <dt>Shift</dt><dd>按住巡航</dd><dt>空格</dt><dd>全向制动</dd>
+        <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>M / T</dt><dd>星图 / 预测</dd>
         <dt>按住 F</dt><dd>扫描船首附近</dd><dt>L</dt><dd>观测日志</dd>
       </dl>
       <div class="options">
         <button id="nav" aria-pressed="false">星标</button>
         <button id="detail">画质</button>
-        <button id="sound" aria-pressed="false">提示音</button>
+        <button id="assist" aria-pressed="true">驾驶辅助</button>
+        <button id="motionToggle" aria-pressed="true">镜头动态</button>
+        <button id="sound" aria-pressed="false">座舱音效</button>
+        <button id="predict" aria-pressed="false">滑行预测 · 8 秒</button>
+        <button id="auto" aria-pressed="true">自适应分辨率</button>
         <button id="hide">隐藏仪表</button>
       </div>
       <button id="return">返回初始航迹　R</button>

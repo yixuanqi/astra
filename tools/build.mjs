@@ -9,7 +9,9 @@ export const dist = join(root, 'dist');
 // the archived HTML, repository metadata, test fixtures or browser reports.
 const assets = new Map([
   ...['index.html', 'src/style.css', 'src/main.mjs', 'src/flight.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
-    'src/world.mjs', 'src/phenomena.mjs', 'src/rocket.mjs', 'src/sky.mjs'].map(path => [path, path]),
+    'src/world.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
+    'src/instruments.mjs', 'src/audio.mjs', 'src/journal.mjs', 'src/chart.mjs',
+    'src/rocket.mjs', 'src/sky.mjs'].map(path => [path, path]),
   ['vendor/three.module.min.js', 'node_modules/three/build/three.module.min.js'],
   ['vendor/LICENSE', 'node_modules/three/LICENSE'],
 ]);
