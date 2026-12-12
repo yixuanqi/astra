@@ -28,6 +28,7 @@ npm run verify
 
 | 命令 | 额外验证与输出 |
 |---|---|
+| `npm run test:music` | 实飞四首主题，检查原始输出、关闭时零请求、暂停、摄影、分项音量、离线与损坏音频降级 |
 | `npm run test:journey` | expedition 检查舱内、摄影、连续飞行、旧存档、存储受限和上下文恢复。controls 通过 CDP 发送多指事件并检查后台冻结、音频节点与开关 |
 | `npm run test:visual` | optics、scenery 和 surface 用真实渲染模块与固定机位验证图像、遮挡、地平线、近地细节、程序与资源释放。定位截图与驾驶证据分开记录 |
 | `npm run test:piloting` | [机动驾驶回放](../tests/piloting.mjs) 验证鼠标驾驶、平移、断火、环绕、降落、再起飞、智能接管、手动和离线触控。核对 `piloting/report.json` 和同目录截图 |

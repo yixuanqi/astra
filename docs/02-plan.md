@@ -39,7 +39,7 @@ npm run dev
 | [画质](../src/quality.mjs) | 管理像素预算和自动缩放。精细与流畅档使用不同的光路、云层和粒子采样量。 |
 | [仪表](../src/instruments.mjs)、[入口](../index.html) 与 [样式](../src/style.css) | 以相机投影显示船首、速度方向和星标，用接近速度与制动能力估计边界警告。 |
 | [日志](../src/journal.mjs) 与 [星图](../src/chart.mjs) | 持久化首次发现和有限航迹。星图使用 XZ 俯视投影，另列相对高度。 |
-| [声音](../src/audio.mjs) | 玩家首次开启时创建 Web Audio 图，合成引擎、舱内底音、发现提示与天体方向信号。 |
+| [声音](../src/audio.mjs) | 玩家开启后建立 Web Audio 图，分别混合动态配乐、机械和环境音。相机与模拟状态驱动[配乐场景和资源调度](16-adaptive-music.md)。 |
 
 ### 飞行和预测
 
