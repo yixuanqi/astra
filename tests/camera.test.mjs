@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {resolutionGovernor} from '../src/quality.mjs';
 import assert from 'node:assert/strict';
 import {createRig,createCabin} from '../src/camera.mjs';
 import {createFlightSession} from '../src/flight.mjs';
@@ -26,7 +27,6 @@ test('look, magnification, cockpit and follow never feed back into flight',()=>{
   assert.deepEqual(rig.camera.quaternion.toArray(),turn.quaternion);
   createCabin().dispose();
 });
-import {resolutionGovernor} from '../src/quality.mjs';
 test('resolution cuts under sustained load, requires stable recovery and backs off after a failed trial',()=>{
   const g = resolutionGovernor(16,.62);
   function frames(n,ms) {
@@ -46,4 +46,8 @@ test('resolution cuts under sustained load, requires stable recovery and backs o
   assert.equal(frames(600,30),.62);
   g.reset();
   assert.equal(g.sample(16),1);
+  // About 52 FPS on a nominal 60 Hz device should trigger a reduction.
+  const desktop = resolutionGovernor(1000/60,.62);
+  for (let i=0;i<94;i++) desktop.sample(19);
+  assert.equal(desktop.sample(19),.88);
 });

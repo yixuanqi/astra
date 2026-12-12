@@ -12,7 +12,9 @@ export function resolutionGovernor(target,minimum) {
     if (elapsed < windowMs || frames < 12) return scale;
     const mean = elapsed/frames;
     elapsed = frames = 0;
-    if (mean > target*1.2) {
+    // A 20% tolerance let a 60 Hz display sit at 50–52 FPS for many
+    // seconds. Intervene earlier while keeping a separate recovery band.
+    if (mean > target*1.10) {
       if (trial) recovery = Math.min(16,recovery*2);
       trial = false;
       stable = 0;
