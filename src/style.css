@@ -742,7 +742,8 @@ dialog button{touch-action:manipulation}
   border-color:#ffda853b;box-shadow:inset 3px 0 #ffd385}
 #titleNav button[aria-current=true]:after {opacity:1}
 #titleAnchor{margin-left:auto;font-size:.72em;letter-spacing:.03em;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#titleNav #continueFlight:after{margin-left:0}
+#titleNav #continueFlight{white-space:nowrap}
+#titleNav #continueFlight:after{margin-left:0;flex-shrink:0}
 #titleTools {position:absolute;display:flex;align-items:center;gap:14px;
   bottom:max(4.8vh,env(safe-area-inset-bottom),24px);right:max(4.4vw,env(safe-area-inset-right),22px)}
 #titleTools button{color:#e3eef8;background:#04112380;min-height:41px;font-size:14px;
@@ -773,6 +774,9 @@ dialog button{touch-action:manipulation}
   #titleTools{bottom:max(12px,env(safe-area-inset-bottom));right:max(3vw,env(safe-area-inset-right));gap:7px}
   #titleTools button{font-size:12px;min-height:36px;padding:0 10px;gap:6px}
 }
-@media(max-width:560px) and (max-height:615px){#openingSlate{bottom:65px}}
-@media(max-height:360px){#openingSlate{bottom:6vh}#opening h1{margin-bottom:3vh}}
+@media(max-width:560px) and (max-height:615px){
+  #openingSlate{bottom:65px}
+  #titleNav button{min-height:44px}
+}
+@media(max-height:360px){#openingSlate{bottom:6vh}#opening h1{margin-bottom:3vh}#titleNav button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){#titleNav button{transition:none}}

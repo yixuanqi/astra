@@ -107,7 +107,10 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     const aspect=w/h;
     camera.aspect=aspect;
     camera.fov=lerp(lerp(61,53,glide)+small*15,rig.camera.fov,u);
-    camera.rotation.set(lerp(.06,-.15,glide)+.004*Math.sin(idle*.18),
+    // The extra resume row raises the title on short portrait screens.
+    // Keep the lens above the lettering while preserving the planet's limb.
+    const clearance=portraitMode && anchor ? .115*(1-smooth(h,568,740)) : 0;
+    camera.rotation.set(lerp(.06,-.15-clearance,glide)+.004*Math.sin(idle*.18),
       lerp(.14,portraitMode?-.75:-.56,glide)+.006*Math.sin(idle*.13),
       lerp(-.19,.075,glide),'YXZ');
     const x=lerp(.54,.81-small*.03,glide)+.003*Math.sin(idle*.29);

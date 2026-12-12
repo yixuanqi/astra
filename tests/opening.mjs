@@ -95,6 +95,7 @@ async function menu() {
 }
 async function controls(name) {
   const ids=['startFlight','titleSettings','titleLog','replayIntro','titleSound'];
+  if (await page.locator('#continueFlight').isVisible()) ids.push('continueFlight');
   const boxes=report.controls[name]=await page.evaluate(ids=>ids.map(id=>{
     const el=document.getElementById(id);
     const {left,right,top,bottom,width,height}=el.getBoundingClientRect();
@@ -145,6 +146,13 @@ async function resumeSavedFlight() {
   await resume.waitFor();
   assert.equal(await resume.getAttribute('aria-current'),'true');
   assert.ok((await page.locator('#titleAnchor').innerText()).trim());
+  // A saved flight adds a whole menu row. Leave room for the lens above
+  // the wordmark even on a small phone with four menu items.
+  await page.setViewportSize({width:320,height:568});
+  await controls('compact-resume');
+  const mark=await page.locator('#wordmark').boundingBox();
+  assert.ok(mark.y>568*.38 && mark.x>=0 && mark.x+mark.width<=320);
+  await page.setViewportSize({width:1280,height:720});
   for (const [key,id] of [['ArrowDown','startFlight'],['ArrowUp','continueFlight']]) {
     await page.keyboard.press(key);
     assert.equal(await page.evaluate(()=>document.activeElement.id),id);
