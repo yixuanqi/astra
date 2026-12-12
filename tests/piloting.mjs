@@ -298,27 +298,53 @@ async function touch() {
   await open(true);await click('plan');await capture('phone-planner');
   await click('orbitStart');await frames(2);
   const cdp=await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('burn')]});
+  // The CDP command can return before Chromium delivers pointercancel.
+  // Synchronize against the trusted DOM event, without ticking the simulation.
+  const events=report.touchEvents=[];
+  async function dispatch(type,id='burn') {
+    const event={touchStart:'pointerdown',touchCancel:'pointercancel',touchEnd:'pointerup'}[type];
+    const touchPoints=type==='touchStart'?[await button(id)]:[];
+    const tick=(await state()).tick;
+    await page.evaluate(event=>{
+      window.touchReceipt=new Promise(resolve=>document.addEventListener(event,e=>{
+        resolve({id:e.target.closest('button')?.id,type:e.type,trusted:e.isTrusted,
+          tick:document.querySelector('#hud').dataset.tick,pointer:e.pointerType});
+      },{once:true,capture:true}));
+    },event);
+    await cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+    let timer;
+    try {
+      const receipt=await Promise.race([page.evaluate(()=>window.touchReceipt),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('missing '+event)),15000);})]);
+      events.push(receipt);
+      assert.deepEqual(receipt,{id,type:event,trusted:true,tick,pointer:'touch'});
+      assert.equal(await page.locator('#'+id).evaluate(b=>b.classList.contains('pressed')),type==='touchStart');
+    } finally {clearTimeout(timer);}
+  }
+  await dispatch('touchStart');
   await frames(7);
   assert.equal((await state()).piloting,'true');
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await dispatch('touchCancel');
   await frames(1);
-  assert.equal((await state()).piloting,'false');
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('burn')]});
+  const cancelled=await state();
+  assert.equal(cancelled.piloting,'false');
+  assert.equal(+cancelled.tick,+events.at(-1).tick+12);
+  assert.equal(+cancelled.accel,0);
+  await dispatch('touchStart');
   await stabilize(112);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await dispatch('touchEnd');
   await frames(2);
   const s=await capture('phone-orbit');assert.equal(s.stable,'true');assert.equal(s.recoveries,'0');
   await click('replan');await click('landStart');await frames(1);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('burn')]});
+  await dispatch('touchStart');
   await frames(58);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await dispatch('touchEnd');
   await frames(2);
   const onGround=await capture('phone-landed');
   assert.equal(onGround.landed,'blue');assert.equal(onGround.paused,'false');
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('liftOff')]});
+  await dispatch('touchStart','liftOff');
   await frames(3);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await dispatch('touchEnd','liftOff');
   await frames(1);
   const lifted = await state();
   assert.equal(lifted.landed,''); assert.equal(lifted.plan,''); assert.ok(lifted.speed>.4);
