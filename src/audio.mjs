@@ -2,7 +2,7 @@
 import {flightConfig} from './tuning.mjs';
 import {Vector3} from 'three';
 export function createAudio(bodies) {
-  let ctx, master, engine, air, source, pan, enabled = false, paused = false;
+  let ctx, master, engine, motor, air, source, pan, enabled = false, paused = false;
   // Count the graph owned by the game, excluding the device's destination.
   const live = new Set();
   function track(node) { live.add(node); return node; }
@@ -28,6 +28,7 @@ export function createAudio(bodies) {
     pan.connect(master);
     source = tone(220,0,'sine',pan);
     engine = tone(42,0,'triangle');
+    motor = tone(130,0,'triangle');
     const buffer = ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
     const noise = buffer.getChannelData(0);
     for (let i=0;i<noise.length;i++) noise[i] = Math.random()*2-1;
@@ -52,7 +53,7 @@ export function createAudio(bodies) {
     mute();
     return enabled;
   }
-  function update(state, camera) {
+  function update(state, camera, rover) {
     if (!enabled || paused) return;
     const t = ctx.currentTime, push = Math.min(1,Math.max(Math.abs(state.throttle), Math.hypot(...state.engine)/8)), speed = Math.hypot(...state.velocity);
     const e=state.environment;
@@ -63,7 +64,17 @@ export function createAudio(bodies) {
     const noise=.1*e.atmosphere+.2*e.cloud+.21*state.peaks.ring+.12*state.peaks.pressure+.09*e.belt+.14*e.stream+.12*friction;
     engine.hz.setTargetAtTime(39+28*push+speed*1.6,t,.09);
     engine.level.setTargetAtTime(.015+.095*push,t,.06);
-    air.gain.setTargetAtTime(.12*push+.002*speed+noise+.35*splash+(state.braking ? .15 : 0),t,.08);
+    // The reversible actuator whir follows the same fixed-tick stroke as
+    // the hatch. No timed audio callbacks can outlive a pause or a skip.
+    const u=rover?.transfer??0;
+    const bell=(x,r)=>Math.max(0,1-((u-x)/r)**2);
+    const lid=bell(.128,.08)+bell(.906,.073), rail=bell(.215,.053)+bell(.807,.054);
+    const latch=bell(.046,.016)+bell(.978,.015);
+    const wheels=rover?Math.min(1,Math.abs(rover.speed)*9):0;
+    motor.hz.setTargetAtTime(118+61*lid+106*rail+95*wheels-52*latch,t,.027);
+    motor.level.setTargetAtTime(.033*lid+.029*rail+.013*wheels+.08*latch,t,.018);
+    const servo=.035*lid+.06*rail+.134*latch+(rover?.water ? .07 : .018)*wheels;
+    air.gain.setTargetAtTime(.12*push+.002*speed+noise+.35*splash+servo+(state.braking ? .15 : 0),t,.05);
     let best = 0, target;
     for (const b of bodies) {
       if (!(b.audioRange || b.scanRange)) continue;

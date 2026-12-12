@@ -11,7 +11,7 @@ const assets = new Map([
   ...['index.html', 'src/style.css', 'src/main.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
     'src/world.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
     'src/instruments.mjs', 'src/audio.mjs', 'src/journal.mjs', 'src/chart.mjs',
-    'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/ground.mjs', 'src/buggy.mjs', 'src/terrain.mjs', 'src/landforms.mjs',
+    'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/ground.mjs', 'src/bay.mjs', 'src/buggy.mjs', 'src/terrain.mjs', 'src/landforms.mjs',
     'src/rocket.mjs', 'src/sky.mjs'].map(path => [path, path]),
   ['vendor/three.module.min.js', 'node_modules/three/build/three.module.min.js'],
   ['vendor/LICENSE', 'node_modules/three/LICENSE'],

@@ -1,9 +1,11 @@
 import * as T from 'three';
 import {terrainHeight} from './landforms.mjs';
 
-const V=T.Vector3;
 const tau=2*Math.PI;
 const unit=.01;
+const {smoothstep,lerp}=T.MathUtils;
+const axleSpacing=1.018;
+const pulse=(x,start,peak,end)=>smoothstep(x,start,peak)*(1-smoothstep(x,peak,end));
 
 // The axle centres, tyres and camera all use the surface frame (+Y up,
 // -Z driving direction). Roll comes from integrated arc length, not time.
@@ -16,6 +18,8 @@ export function createBuggy(){
   const enamel=paint(0xfff5de),coral=paint(0xff5143),gold=paint(0xf3b94e,.6,.28);
   const ink=paint(0x111e34,.21,.61),rim=paint(0x48546a,.4,.44),glass=paint(0x142950,.52,.17);
   const lamp=new T.MeshBasicMaterial({color:0xfff2ae}),led=new T.MeshBasicMaterial({color:0x94ffff});
+  const beaconLight=lamp.clone();
+  const dark=new T.Color(0x253345),warm=lamp.color.clone(),cool=led.color.clone();
   const ball=new T.SphereGeometry(1,28,18);
   function part(parent,shape,material,x=0,y=0,z=0){
     const obj=new T.Mesh(shape,material);
@@ -52,17 +56,17 @@ export function createBuggy(){
   post(mast,gold,0,.48,0,.052,.96);
   post(mast,ink,0,.2,0,.096,.44);
   oval(mast,coral,0,1.03,0,.18,.18,.18);
-  const beacon=oval(mast,lamp,0,1.14,0,.106,.12,.106);
+  const beacon=oval(mast,beaconLight,0,1.14,0,.106,.12,.106);
   const head=new T.Group();
-  head.position.set(.38,1.28,.5);body.add(head);
-  post(head,rim,0,.49,0,.095,.92);
-  oval(head,enamel,0,1,0,.48,.292,.306);
-  oval(head,ink,0,1,-.113,.432,.229,.288);
+  head.position.set(.38,2.28,.5);body.add(head);
+  const column=post(body,rim,.38,1.77,.5,.095,.92);
+  oval(head,enamel,0,0,0,.48,.292,.306);
+  oval(head,ink,0,0,-.113,.432,.229,.288);
   // The rear of the optical pod carries a recessed instrument and a gold
   // lens, visible while driving away from the camera.
-  oval(head,glass,0,1,.226,.317,.183,.118);
-  round(head,gold,0,1,.329,.106,.024);
-  oval(head,led,0,1,.348,.077,.077,.021);
+  oval(head,glass,0,0,.226,.317,.183,.118);
+  round(head,gold,0,0,.329,.106,.024);
+  oval(head,led,0,0,.348,.077,.077,.021);
   const wheels=[],grousers=new T.BoxGeometry(.375,.067,.104),axle=new T.Group();
   axle.rotation.z=Math.PI/2;
   axle.add(new T.Mesh(new T.CylinderGeometry(.422,.422,.356,28),ink));
@@ -79,20 +83,25 @@ export function createBuggy(){
   hub.rotation.z=Math.PI/2;
   const cap=post(wheel,gold,0,0,0,.16,.398);cap.rotation.z=Math.PI/2;
   bar(wheel,ink,0,.045,0,.412,.106,.047);
-  const skids=new T.Group();
+  const skids=new T.Group(),links=[];
+  const strut=new T.BoxGeometry(.172,.158,1);
   frame.add(skids);
   for(const side of [-1,1]){
     oval(body,led,side*.36,1.47,-1.238,.087,.139,.052);
     oval(body,ink,side*.741,.962,1.06,.198,.147,.12);
     oval(body,lamp,side*.74,.964,1.135,.15,.09,.084);
-    oval(head,led,side*.183,1,-.371,.079,.083,.055);
+    oval(head,led,side*.183,0,-.371,.079,.083,.055);
     oval(skids,coral,side*1.04,.195,0,.364,.297,1.837);
     oval(skids,enamel,side*1.044,.256,0,.371,.228,1.756);
     oval(skids,gold,side*1.044,.277,1.669,.188,.152,.22);
-    bar(bogies,rim,side*.935,.63,0,.172,.158,2.28);
+    for(let i=0;i<2;i++){
+      const link=part(bogies,strut,rim,side*.935,.63,(i-.5)*axleSpacing);
+      links.push({link,i});
+    }
     for(const z of [-1,0,1]){
       const mount=new T.Group();
-      mount.position.set(side*1.066,.45,z*1.018);
+      mount.name='suspension-'+side+'-'+z;
+      mount.position.set(side*1.066,.45,z*axleSpacing);
       bogies.add(mount);
       const tyre=wheels.length?wheel.clone():wheel;
       mount.add(tyre);
@@ -117,23 +126,70 @@ export function createBuggy(){
     depthWrite:false,color:0x020710,opacity:.94}),0,.009,0);
   shade.rotation.x=-Math.PI/2;shade.scale.set(1.85,2.12,1);
 
-  function update(s,time,motion){
+  function update(s,time,motion,ride){
     const water=s.id==='blue',speed=Math.min(1,Math.abs(s.speed)/.23);
-    const roll=motion?speed:0,phase=s.progress;
+    // The same extension coordinate runs backwards during retrieval. Never
+    // integrate a second clock here: a pause or reversal must keep this pose.
+    const transfer=s.phase==='deploy'||s.phase==='dock';
+    const travel=transfer?s.range:.09;
+    const t=transfer?(s.transfer??s.deployment):1;
+    const angle=ride?.wheel??s.wheel;
+    const lift=ride?.axles;
+    const clear=smoothstep(travel,.039,.061);
+    const ground=smoothstep(travel,.083,.089);
+    const roll=motion&&!transfer?speed:0,phase=s.progress;
     const action=phase>0?Math.min(1,phase*9):0;
-    const rise=terrainHeight(s.id,s.normal);
-    body.position.y=rise/unit*.46+roll*(.024*Math.sin(s.wheel*1.5)+.008*Math.sin(s.wheel*4));
+    // Each contact at the ramp toe loads the spring on that axle. Only
+    // the sprung mass pitches; tyre centres remain on the measured profile.
+    const front=motion?pulse(travel,.060,.064,.070):0;
+    const middle=motion?pulse(travel,.070,.074,.079):0;
+    const rear=motion?pulse(travel,.080,.084,.088):0;
+    const settle=motion?pulse(t,.65,.72,.83):0;
+    const rise=terrainHeight(s.id,s.normal)*ground;
+    body.position.y=rise/unit*.46+roll*(.024*Math.sin(angle*1.5)+.008*Math.sin(angle*4))
+      -.046*(front+middle+rear)+(water?.045:.019)*settle;
     body.rotation.z=-roll*s.turn*.084;
-    body.rotation.x=roll*.031*Math.cos(s.wheel)-(motion?s.bump*.14:0);
-    skids.visible=water;
-    bogies.position.y=water?.146:0;
+    body.rotation.x=roll*.031*Math.cos(angle)-(motion?s.bump*.14:0)+.042*(rear-front);
+    // Opening the side packs precedes lowering the floats. The wheels
+    // only retract when the rear axle is clear of the deck.
+    const inflate=water?smoothstep(travel,.063,.083):0;
+    const launch=water?smoothstep(travel,.073,.088):0;
+    skids.visible=inflate>0;
+    skids.scale.set(lerp(.57,1,inflate),lerp(.12,1,launch),lerp(.52,1,inflate));
+    skids.position.y=.47*(1-launch);
+    bogies.position.y=water?.146*ground:0;
+    shade.material.opacity=.94*ground*(1-(ride?.bay??0));
+    shade.visible=shade.material.opacity>0;
     for(const {mount,tyre,z} of wheels){
+      mount.position.y=.45+(lift?.[z+1]??0)/unit;
       mount.rotation.y=s.turn*z*.28;
-      tyre.rotation.x=-s.wheel;
+      tyre.rotation.x=-angle;
     }
-    head.rotation.y=phase?1.6+.26*Math.sin(time*5):-.19-s.turn*.65;
-    mast.rotation.z=-.19+.044*roll*Math.sin(s.wheel*2);
-    beacon.material=phase?led:lamp;
+    for(const {link,i} of links){
+      const a=(lift?.[i]??0)/unit,b=(lift?.[i+1]??0)/unit;
+      link.position.y=.63+(a+b)*.5;
+      link.rotation.x=-Math.atan2(b-a,axleSpacing);
+      link.scale.z=Math.hypot(axleSpacing,b-a)+.115;
+    }
+    // The pod telescopes out of its well once the rear bumper has cleared
+    // the door. The mast folds aft independently of the optical swivel.
+    const antenna=smoothstep(travel,.042,.075);
+    const swivel=motion?pulse(t,.53,.65,.78)-.68*pulse(t,.69,.8,.94):0;
+    column.scale.y=lerp(.34,1,clear);
+    column.position.y=1.31+.46*column.scale.y;
+    head.position.y=1.36+.92*column.scale.y;
+    head.rotation.order='YXZ';
+    head.rotation.x=-.29*(1-clear)+.12*settle;
+    head.rotation.y=phase?1.6+(motion?.26*Math.sin(time*5):0):(-.19-s.turn*.65)*clear+.84*swivel;
+    mast.rotation.x=.93*(1-antenna);
+    mast.scale.y=lerp(.77,1,antenna);
+    mast.rotation.z=lerp(.13,-.19,antenna)+.044*roll*Math.sin(angle*2)-.07*settle;
+    const power=smoothstep(t,.15,.34);
+    const signal=motion?pulse(t,.55,.63,.71)+pulse(t,.74,.81,.91):0;
+    lamp.color.lerpColors(dark,warm,power);
+    led.color.lerpColors(dark,cool,power);
+    beaconLight.color.lerpColors(lamp.color,led.color,phase?1:signal);
+    beacon.scale.set(.106,.12,.106).multiplyScalar(1+.34*signal);
     boom.visible=halo.visible=!!phase;
     boom.rotation.y=(1-action)*1.72;
     drill.scale.y=.5+action*.86;drill.position.y=-.41*drill.scale.y;

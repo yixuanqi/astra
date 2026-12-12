@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {flightConfig,recoveryConfig} from './tuning.mjs';
+import {createBay,onRamp} from './bay.mjs';
+import {recoveryConfig} from './tuning.mjs';
 import {stance} from './rocket.mjs';
 import {surfaceHeading} from './rover.mjs';
 import {createBuggy} from './buggy.mjs';
@@ -54,7 +55,9 @@ function createTracks() {
   }
   function step(r,body) {
     if(!r){reset();return;}
-    if(prev>r.tick)reset();
+    if(r.phase==='recall' && r.fade===1){reset();return;}
+    // Elevated wheels leave no tyre prints beneath the ramp.
+    if(onRamp(r) && r.range<.084){prev=-1;return;}
     if(prev<0 || Math.abs(r.distance-prev)>.005){
       const n=stamp.fromArray(r.normal);
       if(prev>=0 && last.distanceTo(n)*body.radius>=.004){
@@ -142,18 +145,8 @@ export function createGroundStage(bodies,rocket,ship){
   const sun=new T.DirectionalLight(0xffead2,2.6),rim=new T.DirectionalLight(0x95d9ff,1.62);
   const fill=new T.HemisphereLight(0xfffaff,0x7f94bd,1.6);
   scene.add(terrain.root,tracks.mesh,car.root,sun,rim,fill);
-  const ramp=new T.Group(),rubber=new T.MeshStandardMaterial({color:0x344254,roughness:.65});
-  const rail=new T.MeshStandardMaterial({color:0xfbc773,metalness:.4});
-  const plate=new T.BoxGeometry(1,1,1);
-  function panel(x,z,w,l,mat) {
-    const p=new T.Mesh(plate,mat);
-    p.scale.set(w,.00075,l);p.position.set(x,mat===rail?.00048:0,z);ramp.add(p);
-  }
-  panel(0,0,.027,.055,rubber);
-  for(const side of [-1,1])panel(side*.013,0,.001,.055,rail);
-  for(let i=-3;i<=3;i++)panel(0,i*.006,.009,.0009,rail);
-  const imprint=landingPrint();
-  scene.add(ramp,imprint);
+  const bay=createBay(rocket),imprint=landingPrint();
+  scene.add(bay.root,imprint);
   const root=rocket.root, normal=new V(),up=new V(),home=new V(),center=new V();
   const right=new V(),back=new V(),dir=new V(),look=new V(),offset=new V(),tmp=new V();
   const base=new Q(),view=new Q(),q=new Q(),m=new T.Matrix4(),h=[],n=[],homeN=[];
@@ -164,7 +157,7 @@ export function createGroundStage(bodies,rocket,ship){
     return out.setFromRotationMatrix(m.makeBasis(right,normal,back));
   }
   function reset(){
-    tracks.reset();
+    tracks.reset();bay.hide();
     if(shared){
       ship.add(root);
       root.position.set(0,0,0);root.scale.setScalar(1);root.quaternion.identity();root.visible=true;
@@ -197,7 +190,8 @@ export function createGroundStage(bodies,rocket,ship){
       if(shared)reset();
       active=true;
       root.position.set(0,0,0);
-      car.root.visible=ramp.visible=imprint.visible=false;
+      car.root.visible=imprint.visible=false;
+      bay.hide();
       return;
     }
     // At the upper boundary the world pose matches the flight overlay's
@@ -208,7 +202,7 @@ export function createGroundStage(bodies,rocket,ship){
     root.scale.setScalar(scale);
     root.visible=show;
     s.groundWeight=weight;
-    surfaceHeading(homeN,s.forward,h);
+    surfaceHeading(homeN,r?.bay??s.forward,h);
     surfaceFrame(home,h,base);
     q.copy(rig.chase.quaternion).invert().premultiply(camera.quaternion);
     root.quaternion.copy(q).slerp(base,weight);
@@ -226,34 +220,48 @@ export function createGroundStage(bodies,rocket,ship){
       imprint.material.uniforms.opacity.value=1;
     }
     car.root.visible=!!r && show;
-    ramp.visible=!!r && show && r.phase==='deploy';
+    bay.root.position.copy(center).addScaledVector(home,body.radius);
+    bay.root.quaternion.copy(base);
+    const ride=bay.update(r,body.radius,s.landed,show);
     if(r) {
       surfaceFrame(normal,r.forward,car.root.quaternion);
       car.root.position.copy(center).addScaledVector(normal,body.radius);
-      car.update(r,s.time,motion);
-      if(ramp.visible){
-        ramp.quaternion.copy(base);
-        ramp.position.copy(center).addScaledVector(home,body.radius+.00054);
-        ramp.translateZ(-.048);ramp.scale.z=1-smoothstep(r.deployment,.53,1);
+      if(ride) {
+        car.root.position.addScaledVector(home,ride.up);
+        car.root.rotateX(ride.pitch);
       }
+      car.update(r,s.time,motion,ride);
     }
-    // Orbit the active vehicle in the local tangent frame. Following the
-    // transported forward vector avoids flipping the camera at the poles.
-    const roll=r?smoothstep(Math.min(r.tick/flightConfig.stepHz,1),0,1):0;
-    const narrow=smoothstep(1/camera.aspect,.95,2);
-    const cameraRange=lerp(.237,.108+.019*narrow,roll);
-    const height=lerp(.012,.011,roll);
+    // One reversible tracking shot. Start at the parked view, see into
+    // the aft hatch, truck alongside the axles, end at the driving view.
+    // User look/zoom remain live, even with the simulation frozen.
+    const loading=onRamp(r), t=loading?r.transfer:r?1:0;
+    const reveal=smoothstep(t,0,.342), chase=smoothstep(t,.733,1);
+    const narrow=smoothstep(1/camera.aspect,.92,2.05);
+    const pan=lerp(chase,smoothstep(t,.847,1),narrow);
+    const travel=loading?r.deployment:0;
+    const close=r?1-smoothstep(r.range,.102,.20):0;
+    const side=motion?lerp(2.29,1.954,travel):1.64;
+    const yaw=rig.yaw+lerp(lerp(.36,side,reveal),1.31*close,chase);
+    const down=clamp(lerp(lerp(.245,.268,reveal),.311,chase)-rig.pitch,.055,1.35);
+    const wide=.131+.082*narrow+.025*travel;
+    const cameraRange=lerp(lerp(.237,wide,reveal),.108+.019*narrow+.044*close,pan);
     const fov=lerp(camera.fov,(53+15*narrow)*Math.max(.66,rig.zoom),weight);
-    const arc=r?(1-smoothstep(r.distance,.059,.24))*(1-smoothstep(r.tick/flightConfig.stepHz,1.3,2.6)):0;
-    const yaw=rig.yaw+(r?lerp(.36,1.81,roll)*arc:.36);
-    const down=clamp(.245+roll*.066-rig.pitch,.055,1.35);
-    view.copy(r?car.root.quaternion:base);
+    view.copy(base);
+    if(r) {
+      surfaceFrame(normal,r.forward,q);
+      view.slerp(q,chase);
+    }
     view.multiply(q.setFromAxisAngle(Y,yaw)).multiply(q.setFromAxisAngle(X,-down));
     camera.quaternion.slerp(view,weight);
-    look.copy(root.position);
-    if(r)look.lerp(tmp.copy(car.root.position).addScaledVector(normal,.011),roll);
-    look.addScaledVector(normal,height);
-    if(r && arc)look.addScaledVector(tmp.copy(root.position).sub(car.root.position),arc*roll*lerp(.24,.02,narrow));
+    look.copy(root.position).addScaledVector(home,.012);
+    if(r) {
+      tmp.copy(bay.root.position).addScaledVector(home,lerp(.029,.024,travel))
+        .addScaledVector(dir.fromArray(r.bay),lerp(.026,.053-.009*narrow,travel));
+      look.lerp(tmp,reveal);
+      look.lerp(tmp.copy(car.root.position).addScaledVector(normal,.022),pan);
+      look.addScaledVector(dir,-.017*close*pan);
+    }
     if(weight<1){
       // Interpolate around the hull, never through it on a steep descent.
       look.lerp(root.position,1-weight);
@@ -265,11 +273,11 @@ export function createGroundStage(bodies,rocket,ship){
     camera.updateProjectionMatrix();
     // A player looking back through the launcher should still see the car.
     // Only cut away the nearby fuselage when it would mask that sight line.
-    if(r && roll===1 && r.range<.18){
+    if(r && !loading && r.range<.18){
       dir.subVectors(camera.position,car.root.position);
       tmp.subVectors(root.position,car.root.position);
       const t=clamp(tmp.dot(dir)/dir.lengthSq(),0,1);
-      if(tmp.addScaledVector(dir,-t).length()<.041 && t>.05)root.visible=imprint.visible=false;
+      if(tmp.addScaledVector(dir,-t).length()<.041 && t>.05)root.visible=imprint.visible=bay.root.visible=false;
     }
     up.copy(normal);
     right.copy(X).applyQuaternion(camera.quaternion);
@@ -280,8 +288,8 @@ export function createGroundStage(bodies,rocket,ship){
     fill.intensity=sea?1.49:1.82;
   }
   function dispose(){
-    reset();car.dispose();tracks.dispose();terrain.dispose();
-    for(const r of [plate,rail,rubber,imprint.geometry,imprint.material,sun,rim,fill])r.dispose();
+    reset();bay.dispose();car.dispose();tracks.dispose();terrain.dispose();
+    for(const r of [imprint.geometry,imprint.material,sun,rim,fill])r.dispose();
     scene.clear();
   }
   return {update,reset,dispose,scene,step(r){tracks.step(r,planets.find(b=>b.id===r?.id));},

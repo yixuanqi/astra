@@ -65,7 +65,7 @@ function start() {
   const rover = createRover(bodies);
   const survey = createSurveyMap(rover);
   const parked = Object.freeze({throttle:0,strafe:0,lift:0,scan:false});
-  const roverUI = createRoverUI(rover,{deploy,recall,reset:dock,book:()=>menu('book')});
+  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book')});
   const chart = createChart(bodies,journal,sim,id=>{
     ui.select(id);
     menu();
@@ -92,12 +92,19 @@ function start() {
   function recall() {
     if (!rover.state || lost || paused || photo) return;
     release();
-    rig.center();
+    rig.recenter();
+    ui.tell('');
     rover.recall();
   }
   function dock() {
+    if (lost || paused || photo || !rover.dock()) return;
     release();
-    rover.reset();
+    ui.tell('');
+    rig.recenter();
+    roverUI.update(state);
+  }
+  function finishDock() {
+    release();
     ground.reset();
     roverUI.update(state);
     rig.center();
@@ -306,7 +313,7 @@ function start() {
       // Keep the parked capsule, journal and sky running on the same clock.
       // Even a held scan or accelerator must never drive both vehicles.
       const controls=roverUI.read(command);
-      const start=state.tick, seq=rover.state.sampleSeq;
+      const start=state.tick, seq=rover.state.sampleSeq, phase=rover.state.phase;
       sim.advance(dt);
       const end=sim.snapshot(state).tick;
       for(let i=start;i<end && rover.state;i++){
@@ -314,7 +321,8 @@ function start() {
         ground.step(vehicle);
         survey.record(vehicle);
       }
-      if(!rover.state) dock();
+      if(!rover.state) finishDock();
+      else if(phase!==rover.state.phase && (phase==='deploy' || rover.state.phase==='dock')) release();
       else if(rover.state.sampleSeq!==seq) {
         ui.tell('已采集　'+rover.samples.at(-1).material+(rover.persistent?'':'　·　仅本次保留'));
         sound.chime();
@@ -359,7 +367,9 @@ function start() {
     // Tie carrier loss to simulation time so pausing, photography and
     // resuming don't consume the transition in the background.
     const age = state.contact?.kind==='capture' ? (state.tick-state.contact.tick)/flightConfig.stepHz : Infinity;
-    if (age<.5 && interrupted!==state.eventSeq && prefs.motion && !photo) {
+    if (rover.state?.fade>0) {
+      canvas.style.opacity = 1-rover.state.fade;
+    } else if (age<.5 && interrupted!==state.eventSeq && prefs.motion && !photo) {
       canvas.style.opacity = .04+.96*THREE.MathUtils.smoothstep(age,.09,.5);
     } else if (canvas.style.opacity) canvas.style.opacity = '';
     const nose = rig.update(state,dt,prefs.motion,photo);
@@ -392,7 +402,7 @@ function start() {
     if (!photo) {
       ui.update(state,rover.state?parked:command,nose,navigation.safeBody);
       roverUI.update(state,command);
-      sound.update(state,rig.camera);
+      sound.update(state,rig.camera,rover.state);
     }
     if (metrics) {
       hud.dataset.groundedView=ground.shared;

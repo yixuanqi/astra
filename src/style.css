@@ -563,3 +563,34 @@ dialog button{touch-action:manipulation}
   #roverScan {left:46%;min-width:120px}
   #hud.roving #message {max-width:24vw}
 }
+
+/* One compact bay readout below the tools. Panel and track follow the
+   vehicle's simulated phase, including reversals and paused photography. */
+#hud.transferring :is(#touch,#roverKeys,#roverReadings,#roverCompass,#roverRecall,#roverScan,#message) {display:none}
+#hud.transferring #roverHome {
+  --accent:var(--ice);
+  display:flex;align-items:center;gap:16px;min-width:0;width:min(322px,calc(100vw - 2 * var(--gap)));
+  padding:7px 8px 7px 14px;border-radius:16px;background:linear-gradient(120deg,#0e263aeb,#060e1fda)
+}
+#hud[data-rover-phase=deploy] #roverHome {--accent:var(--gold)}
+#roverBay {display:flex;gap:10px;align-items:center;flex:1;min-width:0}
+#roverBay svg {width:24px;height:24px;color:var(--accent);flex-shrink:0}
+#hud:not([data-rover-phase=deploy]) #roverBay path:last-child {transform-origin:12px 16.5px;transform:rotate(180deg)}
+#roverBay>div {flex:1}
+#roverBay [role=status] {display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:8px;white-space:nowrap}
+#roverStage {color:var(--accent);font-size:12px}
+#roverTrack {height:3px;margin-top:6px;border-radius:2px;background:#acc9df35;overflow:hidden}
+#roverTrack i {display:block;height:100%;background:var(--accent);transform-origin:left}
+#hud.transferring #roverTrips {margin:0}
+#hud.transferring #roverDock {width:auto;min-width:70px;min-height:40px;padding:0 12px;border-radius:11px}
+#roverDock>* {pointer-events:none}
+@media(max-height:500px) {
+  #hud.transferring #roverHome {width:min(282px,calc(100vw - 2 * var(--gap)));gap:10px;padding:4px 5px 4px 11px}
+  #hud.transferring #roverDock {min-width:60px;padding:0 10px}
+}
+@media(max-width:365px) {
+  #hud.transferring #roverHome {gap:10px;padding-left:11px}
+  #roverBay {gap:6px}
+  #roverBay [role=status] {font-size:12px}
+  #hud.transferring #roverDock {min-width:60px}
+}

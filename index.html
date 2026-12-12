@@ -109,6 +109,16 @@
         </button>
       </div>
       <div id="roverHome">
+        <div id="roverBay" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 8V4h18v4M6 8h12"/>
+            <path d="M12 12v9m-4-4 4 4 4-4"/>
+          </svg>
+          <div>
+            <div role="status"><span id="roverTrip"></span><span id="roverStage"></span></div>
+            <div id="roverTrack" role="progressbar" aria-labelledby="roverTrip"><i></i></div>
+          </div>
+        </div>
         <div id="roverCompass">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="16" cy="16" r="15"/>
@@ -118,7 +128,7 @@
         </div>
         <div id="roverTrips">
           <button id="roverRecall" title="自动返航，随时可接管 (Y)">自动返航 <kbd>Y</kbd></button>
-          <button id="roverDock" title="收回探测车，立即回舱 (E)">立即回舱 <kbd>E</kbd></button>
+          <button id="roverDock" title="快速回舱 (E)"><span>快速回舱</span> <kbd>E</kbd></button>
         </div>
       </div>
       <button id="roverScan" data-key="KeyF" aria-label="按住两秒采集样本">
@@ -200,10 +210,11 @@
           <dt>W / S</dt><dd>前进 / 倒车</dd><dt>A / D</dt><dd>转向</dd>
           <dt>Shift</dt><dd>加速</dd><dt>X</dt><dd>制动</dd>
           <dt>按住 F</dt><dd>采集样本</dd><dt>L</dt><dd>观测日志</dd>
-          <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>立即回舱</dd>
+          <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>
           <dt>P</dt><dd>摄影</dd><dt>C</dt><dd>回正视角</dd>
         </dl>
         <p>方向键和摇杆也能驾驶。拖动环视，滚轮或双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
+        <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。</p>
       </div>
       <div id="guideModes">
         <div class="segments" id="modes" role="group" aria-label="驾驶方式">

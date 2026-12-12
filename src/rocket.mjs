@@ -267,7 +267,8 @@ function landingGear(parent,cream,coral,gold,metal) {
     pads.material.opacity = .94*level;
     for (let i=0;i<3;i++) {
       const side = i-1;
-      root.set(.32*side,-.28,side?-.2:.34);
+      // Open enough room between the sleeves for both wheel tracks.
+      root.set((.32+.15*extension)*side,-.28,side?-.2:.34);
       lower.set(footprint*side,floor,side?-.5:stance.radius);
       lower.x = THREE.MathUtils.lerp(root.x,lower.x,extension);
       lower.z = THREE.MathUtils.lerp(root.z,lower.z,extension);
@@ -320,7 +321,21 @@ export function createRocket() {
   const belly = new THREE.CubicBezierCurve(
     vec(.275, -.68), vec(.615, -.57), vec(.598, .0467), vec(r, y),
   );
-  part(hull, 'hull', new THREE.LatheGeometry([vec(0, -.68), ...belly.getPoints(30)], 64), cream);
+  const profile=[vec(0,-.68),...belly.getPoints(30)];
+  const shell=part(hull,'hull',new THREE.LatheGeometry(profile,64),cream);
+  // Remove just the aft sector between the cargo sill and the gold collar.
+  // Keep both immutable index buffers, including the original flight mesh.
+  const skin=shell.geometry, cut=skin.clone(), panels=[];
+  for(let i=0;i<64;i++) for(let j=0;j<profile.length-1;j++) {
+    if(i>=22 && i<42 && profile[j].y>-.41) continue;
+    const start=6*(i*(profile.length-1)+j);
+    panels.push(...skin.index.array.subarray(start,start+6));
+  }
+  cut.setIndex(panels);
+  const lining=part(hull,'cargo-lining',cut,new THREE.MeshStandardMaterial({
+    color:0x172942,roughness:.78,side:THREE.BackSide,
+  }));
+  lining.visible=false;
   const dome = [];
   for (let i = 0; i <= 24; ++i) {
     const a = seam + i / 24 * (Math.PI / 2 - seam);
@@ -354,8 +369,20 @@ export function createRocket() {
   const fin = new THREE.ExtrudeGeometry(finShape, {
     depth: .044, bevelThickness: .082, bevelSize: .07, bevelSegments: 7, curveSegments: 14,
   }).translate(0, 0, -.022);
+  const hinge=new THREE.Group();
+  hinge.name='aft-hinge';
+  hinge.position.set(0,.42,-.605);
+  hull.add(hinge);
   for (let i = 0; i < 3; ++i) {
-    part(hull, 'fin', fin, coral).rotation.y = Math.PI / 2 + i * TAU / 3;
+    const wing=part(i?hull:hinge,'fin',fin,coral);
+    if(!i) wing.position.copy(hinge.position).negate();
+    wing.rotation.y = Math.PI / 2 + i * TAU / 3;
+  }
+  const aft=hinge.children[0];
+  function hatch(open) {
+    lining.visible=open>0;
+    shell.geometry=open>0?cut:skin;
+    hinge.rotation.x=open;
   }
 
   const nozzle = new THREE.LatheGeometry([
@@ -387,6 +414,11 @@ export function createRocket() {
     const {throttle=0, cruise=0, angularVelocity, scan=false} = state;
     jets(t,state);
     gear(t,state);
+    // Fold the aft stabiliser against the outside of its carrier. Restoring
+    // the flight transform preserves the original silhouette on take-off.
+    const folded=THREE.MathUtils.smoothstep(state.groundWeight??0,.1,.99)*THREE.MathUtils.smoothstep(state.gear??0,.1,.99);
+    aft.position.set(0,-.42+.327*folded,.605-.603*folded);
+    aft.scale.set(1-.651*folded,1-.266*folded,1);
     // Keep the original flying attitude out in space. As the legs extend
     // the tail rotates between them, independently of the pilot's aim.
     hull.rotation.x = ((state.groundWeight ?? 0)-1)*Math.PI/2;
@@ -417,7 +449,7 @@ export function createRocket() {
   }
 
   function dispose() {
-    const resources = new Set();
+    const resources = new Set([cut,skin]);
     root.traverse(object => {
       if (object.isMesh) {
         resources.add(object.geometry);
@@ -431,5 +463,5 @@ export function createRocket() {
   }
 
   update(0);
-  return { root, nozzleAnchor, update, dispose };
+  return { root, nozzleAnchor, update, hatch, dispose };
 }
