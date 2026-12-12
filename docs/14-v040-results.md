@@ -2,7 +2,7 @@
 
 [驾驶指南](01-game.md) · [架构](02-plan.md) · [原始方案](10-v040-execution.md) · [回归矩阵](13-v040-acceptance.md) · [本分支工作流和附件](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Afeature%2Fv0.4.0)
 
-2026-12-12。验证范围是独立仓库的 `feature/v0.4.0`。本次只授权开发分支，线上入口保留已发布版。每次推送以对应提交的 Actions 结果为准。运行详情的 Artifacts 中有各套原始日志和截图，打包作业依赖所有验证成功。
+本文记录 2026-12-12 在 `feature/v0.4.0` 上进行的 B1 验证。后续[探测车与采样](15-surface-survey.md)更新至 [`ee662e6`](https://github.com/yixuanqi/astra/commit/ee662e6300ef7694797ae5859835e10ee1886d80)，[十组验证与打包均通过](https://github.com/yixuanqi/astra/actions/runs/48970339057)。发布状态和对应的构建附件见 [main 工作流](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain)。每次运行的 Artifacts 中有各套原始日志和截图。
 
 ## 基线与版本边界
 

@@ -1,6 +1,6 @@
 # ASTRA · 星海漫游　v0.4.0
 
-**[在线游玩已发布版](https://yixuanqi.github.io/astra/)**　v0.4.0 位于开发分支。可从[本分支的验证记录](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Afeature%2Fv0.4.0)下载离线版，用支持 WebGL 2 的浏览器打开。
+**[在线游玩 ASTRA](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。九个观测对象共享同一片连续空间，扫描全部可跳过。
 
@@ -63,7 +63,7 @@ npm run verify
 
 `npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
 
-[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行九组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
+[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
 
 ## 范围与来源
 
