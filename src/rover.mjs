@@ -4,13 +4,30 @@ import {eachFormation} from './landforms.mjs';
 // All lengths in u, speeds in u/s. A rover consumes exactly one flight tick
 // per step, independently of the camera, render quality and display rate.
 export const roverConfig=Object.freeze({
-  spawnRange:.032, rolloutRange:.09, clearance:.04, dockRange:.043,
-  footprint:.013, lookAhead:.34, wheelRadius:.0045, rolloutSeconds:1, scanSeconds:2, sampleSpacing:.2, sampleLimit:96,
+  transferSeconds:4.2, travelStart:.28, travelEnd:.74, rolloutRange:.09,
+  clearance:.04, quickRange:.45, fadeSeconds:.6,
+  footprint:.013, lookAhead:.34, wheelRadius:.0045, scanSeconds:2, sampleSpacing:.2, sampleLimit:96,
   speed:.23, boost:.60, reverse:.65, brake:1.2, turnRate:2.15,
   waterAccel:.42, iceAccel:.32, waterDrag:.27, iceDrag:.095,
 });
 const cfg=roverConfig, hz=flightConfig.stepHz, dt=1/hz, degrees=180/Math.PI;
+const transferTicks=Math.round(cfg.transferSeconds*hz), fadeTicks=Math.round(cfg.fadeSeconds*hz);
 const key='astra:specimens:1';
+
+// Integral of smoothstep velocity over each 15% ramp. The central 70%
+// rolls at a constant speed. At either end both speed and acceleration
+// vanish, so reversing the bay animation can reuse the same position.
+export function transferTravel(t) {
+  if(t<=cfg.travelStart) return 0;
+  if(t>=cfg.travelEnd) return 1;
+  const u=(t-cfg.travelStart)/(cfg.travelEnd-cfg.travelStart), ramp=.15;
+  const x=Math.min(u,1-u)/ramp;
+  if(x<1) {
+    const arc=ramp*x*x*x*(1-.5*x)/(1-ramp);
+    return u<.5?arc:1-arc;
+  }
+  return (u-.5*ramp)/(1-ramp);
+}
 const clamp=x=>Math.max(-1,Math.min(1,x));
 const input=x=>Number.isFinite(x)?clamp(x):0;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -235,7 +252,9 @@ export function createRover(bodies,storage=()=>localStorage) {
   const specimens=createCollection(index,storage);
   let s=null, radius=0, scanTicks=0, sequence=0;
   let obstacle=null, avoidanceSide=0, lastImpact=-Infinity;
-  const centre=[0,0,0], tangent=[0,0,0];
+  const centre=[0,0,0], tangent=[0,0,0], stage=[], stageForward=[];
+  let transferTick=0, fadeTick=0, held=0, skipDock=false;
+  const axisMask=cmd=>(cmd.drive?1:0)|(cmd.turn?2:0)|(cmd.brake?4:0)|(cmd.boost?8:0)|(cmd.scan?16:0);
   function readSite() {
     surfaceRegion(s.id,s.normal,s);
     const existing=specimens.find(s.id,s.normal);
@@ -252,47 +271,100 @@ export function createRover(bodies,storage=()=>localStorage) {
     lastImpact=-Infinity;
     normalize(home);
     const forward=surfaceHeading(home,ship.forward);
-    s={id:body.id,phase:'deploy',home,normal:home.slice(),forward,right:normalize(cross(forward,home)),
+    transferTick=fadeTick=held=0;
+    skipDock=false;
+    s={id:body.id,phase:'deploy',home,bay:forward.slice(),normal:home.slice(),forward,right:normalize(cross(forward,home)),
       tick:0,departureTick:ship.tick ?? 0,speed:0,turn:0,wheel:0,distance:0,range:0,bearing:0,
-      deployment:0,progress:0,sampled:false,sampleKey:null,sampleSeq:sequence,
+      deployment:0,transfer:0,fade:0,recallProgress:0,aligning:false,
+      progress:0,sampled:false,sampleKey:null,sampleSeq:sequence,
       contact:null,bump:0,avoiding:false};
-    roll(s,cfg.spawnRange,radius);
-    s.distance=s.wheel=0;
-    homeVector(s,radius);
+    railPose(cfg.rolloutRange,stage,stageForward);
     readSite();
     return true;
   }
+  function railPose(distance,n,f) {
+    const c=Math.cos(distance/radius), d=Math.sin(distance/radius);
+    for(let j=0;j<3;j++) {
+      n[j]=s.home[j]*c+s.bay[j]*d;
+      f[j]=s.bay[j]*c-s.home[j]*d;
+    }
+  }
+  function rail(distance) {
+    railPose(distance,s.normal,s.forward);
+    normalize(cross(s.forward,s.normal,s.right));
+    s.range=distance;
+    s.bearing=distance>0?180:0;
+  }
+  function beginDock() {
+    s.phase='dock';
+    s.speed=s.turn=0;
+    s.aligning=s.avoiding=false;
+    s.progress=scanTicks=0;
+  }
   function recall() {
-    if(!s) return false;
+    if(!s || s.phase==='dock' || s.phase==='recall') return false;
+    if(s.phase==='deploy') {beginDock();return true;}
+    if(s.phase==='return') return true;
+    obstacle=null;
     s.phase='return';
     s.progress=scanTicks=0;
+    return true;
+  }
+  function dock() {
+    if(!s) return false;
+    if(s.phase==='dock' || s.phase==='recall') {skipDock=true;return true;}
+    if(s.phase==='deploy' || (s.phase==='drive' && s.range<=cfg.quickRange)) return recall();
+    fadeTick=0;
+    s.phase='recall';
+    s.aligning=s.avoiding=false;
+    s.speed=s.turn=s.progress=scanTicks=0;
     return true;
   }
   function reset() {
     s=null;
     scanTicks=0;
   }
-  function rollout() {
-    const t=Math.min(1,s.tick/(hz*cfg.rolloutSeconds));
-    const blend=t*t*(3-2*t);
-    const arc=(blend-s.deployment)*(cfg.rolloutRange-cfg.spawnRange);
-    s.deployment=blend;
-    roll(s,arc,radius);
+  function transfer(command) {
+    transferTick=Math.max(0,transferTick+(s.phase==='deploy'?1:-1));
+    s.transfer=transferTick/transferTicks;
+    const travel=transferTravel(s.transfer);
+    const arc=(travel-s.deployment)*cfg.rolloutRange;
+    rail(travel*cfg.rolloutRange);
+    s.deployment=travel;
+    s.distance+=Math.abs(arc);
+    s.wheel+=arc/cfg.wheelRadius;
     s.speed=arc/dt;
-    if(t===1) {s.phase='drive';s.speed=0;}
+    if(transferTick===0) reset();
+    else if(transferTick===transferTicks) {
+      s.phase='drive';
+      held=axisMask(command);
+    }
   }
-  // Look down the shortest great circle toward home. When a formation
-  // blocks that arc, aim just outside its nearer tangent. Retain the chosen
-  // side through the pass to avoid oscillating across a head-on obstacle.
-  function returnHeading() {
-    const desired=s.bearing/degrees, a=Math.cos(desired), b=Math.sin(desired);
-    const sweep=Math.min(cfg.lookAhead,s.range)/radius;
+  function quickRecall() {
+    // Scene cut at full black. A 0.2 s plateau spans at least two frames
+    // even when advance is capped to 0.1 s per display update.
+    s.recallProgress=++fadeTick/fadeTicks;
+    const t=Math.min(1,3*Math.min(s.recallProgress,1-s.recallProgress));
+    s.fade=t*t*(3-2*t);
+    if(fadeTick===fadeTicks/2) {
+      rail(cfg.rolloutRange);
+      s.contact=null;
+      s.bump=0;
+    }
+    if(fadeTick===fadeTicks) beginDock();
+  }
+  // Aim at the staging point in front of the bay. Treat the rocket as
+  // an obstacle until stopped and aligned. Lock the tangent side as the
+  // rover approaches a landmark so a head-on approach cannot oscillate.
+  function returnHeading(desired,distance) {
+    const a=Math.cos(desired), b=Math.sin(desired);
+    const sweep=Math.min(cfg.lookAhead,distance)/radius;
     let nearest=Infinity, centreBearing=0, width=0, selected=null, side=0;
-    eachFormation(index.get(s.id),s.normal,s.home,cfg.lookAhead,(x,y,z,size,id,kind)=>{
+    function check(x,y,z,size,id,kind) {
       centre[0]=x;centre[1]=y;centre[2]=z;
       const f=dot(s.forward,centre), r=dot(s.right,centre);
       const ahead=a*f+b*r, lateral=a*r-b*f;
-      const inflated=(size+cfg.footprint+.007)/radius;
+      const inflated=(id===-1?cfg.clearance+.012:size+cfg.footprint+.007)/radius;
       const hit=entry(dot(s.normal,centre),ahead,Math.cos(inflated),sweep);
       if(hit>=nearest) return;
       nearest=hit;
@@ -300,7 +372,9 @@ export function createRover(bodies,storage=()=>localStorage) {
       side=lateral>0?-1:1;
       centreBearing=Math.atan2(r,f);
       width=Math.asin(clamp(Math.sin(inflated)/Math.hypot(f,r)))+.025;
-    });
+    }
+    if(s.range<=cfg.lookAhead+.06) check(...s.home,0,-1,0);
+    eachFormation(index.get(s.id),s.normal,s.home,cfg.lookAhead,check);
     if(obstacle!==selected) {obstacle=selected;avoidanceSide=side;}
     s.avoiding=selected!==null;
     if(!s.avoiding) return desired;
@@ -347,10 +421,30 @@ export function createRover(bodies,storage=()=>localStorage) {
     const rate=cfg.turnRate*(1-.4*Math.abs(s.speed)/cfg.boost);
     let target=drive*(boost?cfg.boost:cfg.speed)*(drive<0?cfg.reverse:1);
     if(s.phase==='return') {
-      const error=returnHeading();
+      const side=dot(s.right,stage),ahead=dot(s.forward,stage);
+      const transverse=Math.hypot(side,ahead);
+      const distance=radius*Math.atan2(transverse,dot(s.normal,stage));
+      if(distance<1e-10 && Math.abs(s.speed)<=cfg.brake*dt) {
+        // The final pivot takes place on the ground. Only the rail
+        // transfer itself is allowed into the rocket exclusion cap.
+        s.aligning=true;
+        s.speed=0;
+        const yaw=Math.atan2(dot(s.right,stageForward),dot(s.forward,stageForward));
+        s.turn=clamp(yaw/(rate*dt));
+        steer(s,s.turn*rate*dt);
+        if(Math.abs(yaw)<=rate*dt) {
+          rail(cfg.rolloutRange);
+          beginDock();
+        }
+        return;
+      }
+      const desired=transverse<1e-12?0:Math.atan2(side,ahead);
+      const error=returnHeading(desired,distance);
       turn=clamp(error/(rate*dt));
-      const stopping=Math.sqrt(2*cfg.brake*Math.max(0,s.range-cfg.clearance));
-      target=Math.abs(error)<.08 ? Math.min(s.avoiding?.38:cfg.boost,stopping) : 0;
+      // Leave a margin for discrete braking. Limit the final rolling
+      // step to exactly the remaining great-circle distance.
+      const stopping=Math.sqrt(1.7*cfg.brake*distance);
+      target=Math.abs(error)<.08 ? Math.min(s.avoiding ? .38 : cfg.boost,stopping,distance/dt) : 0;
       brake=target<Math.abs(s.speed);
     }
     s.turn=turn;
@@ -375,19 +469,29 @@ export function createRover(bodies,storage=()=>localStorage) {
   }
   function step(command={}) {
     if(!s) return null;
+    if(skipDock) {reset();return null;}
     s.tick++;
     s.bump=Math.max(0,s.bump-4*dt);
     s.avoiding=false;
-    const drive=input(command.drive), turn=input(command.turn);
-    if(s.phase==='return' && (drive || turn || command.brake || command.scan)) s.phase='drive';
-    if(s.phase==='deploy') rollout();
-    else move(drive,turn,!!command.brake,!!command.boost);
-    homeVector(s,radius);
-    if(s.phase==='return' && s.range<=cfg.dockRange) {reset();return null;}
-    readSite();
-    collect(command.scan && s.phase==='drive');
+    if(s.phase==='deploy' || s.phase==='dock') transfer(command);
+    else if(s.phase==='recall') quickRecall();
+    else {
+      held&=axisMask(command);
+      const drive=held&1?0:input(command.drive),turn=held&2?0:input(command.turn);
+      const brake=!(held&4) && command.brake,boost=!(held&8) && command.boost,scan=!(held&16) && command.scan;
+      if(s.phase==='return' && (drive || turn || brake || scan)) {
+        s.phase='drive';
+        s.aligning=false;
+      }
+      move(drive,turn,brake,boost);
+      if(s.phase!=='dock') homeVector(s,radius);
+      readSite();
+      collect(scan && s.phase==='drive');
+      return s;
+    }
+    if(s) readSite();
     return s;
   }
-  return {deploy,step,recall,reset,
+  return {deploy,step,recall,dock,reset,
     get state(){return s;},get samples(){return specimens.samples;},get persistent(){return specimens.persistent;}};
 }
