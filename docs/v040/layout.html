@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASTRA · 星域尺度对照</title>
+<style>
+body{color:#e8f2ff;background:#050d1c;font:15px/1.65 system-ui;max-width:900px;margin:2em auto;padding:0 1rem}
+h1{font-size:clamp(21px,4vw,32px);margin:.5em 0}label{display:flex;align-items:center;gap:1em}
+input{accent-color:#8be8dd;flex:1;max-width:440px}svg{width:100%;background:#0a182b;border:1px solid #284361;margin-top:1rem;border-radius:12px}
+button{font:inherit;border-radius:8px;padding:.4em .68em;color:inherit;background:#13243b;border:1px solid #324867;cursor:pointer;margin:.2em}
+button[aria-pressed=true]{background:#a0ede7;color:#08242b}small{color:#b0cce4}output{color:#84f1d7}
+</style>
+<h1>ASTRA　星域尺度对照</h1>
+<p>拖动滑块，观察天体组整体平移。组内距离保持不变。XZ 俯视图，上方是 −Z。重建布局的坐标来自本版目录，起点在十字中心。</p>
+<label>v0.3.0 <input aria-label="布局过渡" type="range" min="0" max="100" value="100"> v0.4.0</label>
+<svg viewBox="0 0 800 470" role="img" aria-label="九个观测点及六组相对位置"></svg>
+<div id="list"></div>
+<p><output></output></p>
+<small>单位为游戏长度 u。预估时间假定从静止沿直线出发，使用 11 u/s² 推进和 13 u/s² 制动，限速 76 u/s，忽略转向、引力、发动机响应和遮挡。游戏内以实际仪表为准。</small>
+<script>
+const start={"blue":[-20,2,-31],"belt":[0,-4.5,-21],"hole":[13,3,-53],"rings":[111,42,-152],"pulse":[-108,24,68],"veil":[-153,36,138],"dawn":[191,82,63],"dusk":[215,86,47],"drift":[8,-104,-96]};
+const end={"blue":[-20,2,-31],"belt":[0,-4.5,-21],"hole":[208,48,-848],"rings":[888,336,-1216],"pulse":[-1080,240,680],"veil":[-1125,252,750],"dawn":[1528,656,504],"dusk":[1552,660,488],"drift":[64,-832,-768]};
+const names=['沧蓝星','碎星带','暮光黑洞','织环星','弦音脉冲星','绯纱星云','双曦 · 绛','双曦 · 霜','静夜流浪星'];
+const ids=Object.keys(end), colors=['#86dafa','#86dafa','#ffca77','#ffdfac','#ade4ef','#ade4ef','#fa9c94','#fa9c94','#93ecbc'];
+const svg=document.querySelector('svg'), slider=document.querySelector('input'), buttons=[];
+let selected=3;
+function draw(){
+  const t=slider.value/100;
+  const scale=0.142;
+  let art='<defs><pattern id="grid" width="71" height="71" x="308" y="266" patternUnits="userSpaceOnUse"><path d="M71 0H0V71" stroke="#284361" fill="none"/></pattern></defs><path fill="url(#grid)" d="M0 0H800V470H0Z"/><path stroke="#c3d3fe" d="M308 258v16m-8-8h16"/><text x="14" y="28" fill="#93accc">500 u / 格</text>';
+  ids.forEach((id,i)=>{
+    const p=end[id].map((v,j)=>start[id][j]*(1-t)+v*t);
+    const x=308+p[0]*scale, y=266+p[2]*scale;
+    const focus=i===selected;
+    art+='<circle fill="'+colors[i]+'" cx="'+x+'" cy="'+y+'" r="'+(focus?7:3.5)+'"/>';
+    buttons[i].setAttribute('aria-pressed',String(focus));
+    if(!focus)return;
+    const d=Math.hypot(...p), vmax=Math.min(76,Math.sqrt(2*d/(1/11+1/13)));
+    const sec=d/vmax+vmax*(1/11+1/13)/2;
+    document.querySelector('output').textContent=names[i]+'　XYZ ('+p.map(x=>x.toFixed(1)).join(', ')+')　距起点 '+d.toFixed(1)+' u　理想航时 '+sec.toFixed(1)+' 秒';
+    art+='<path d="M308 266L'+x+' '+y+'" stroke="'+colors[i]+'" stroke-dasharray="4 5"/><text x="'+(x+12)+'" y="'+(y-9)+'" font-size="18" fill="'+colors[i]+'">'+names[i]+'</text>';
+  });
+  svg.innerHTML=art;
+}
+names.forEach((name,i)=>{
+  const item=document.createElement('button');
+  item.textContent=name;item.onclick=()=>{selected=i;draw()};
+  buttons.push(item);document.querySelector('#list').append(item);
+});
+slider.oninput=draw;draw();
+</script>
+</html>
