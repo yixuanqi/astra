@@ -12,11 +12,11 @@ jobs:
   verify:
     # Full Chromium supports the isolated target used by the lifecycle test.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        suite: [browser, journey, visual, piloting, performance]
+        suite: [browser, journey, atlas, visual, piloting, performance]
     steps:
       - uses: actions/checkout@v6
         with:

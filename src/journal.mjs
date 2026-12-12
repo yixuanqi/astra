@@ -28,7 +28,7 @@ export function createJournal(bodies, storage = () => localStorage) {
     try {
       merge(read(key));
       merge(current);
-      storage().setItem(key,JSON.stringify([...index.values()].map(r=>({version:'0.3.0',...r}))));
+      storage().setItem(key,JSON.stringify([...index.values()].map(r=>({version:'0.4.0',...r}))));
       persistent = true;
     } catch { persistent = false; }
   }

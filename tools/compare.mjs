@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {launchBrowser} from '../tests/launch.mjs';
 import {startServer} from './serve.mjs';
-const base = '94180f5dd00db2c02e780523b967d40d64825af9';
+const base = '7d0c891654d615c7f2f8ee62293f994643963114';
 const root = fileURLToPath(new URL('../',import.meta.url)), out = join(root,'reports/comparison');
 mkdirSync(out,{recursive:true});
 const {server,url} = await startServer();

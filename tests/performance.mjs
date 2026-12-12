@@ -5,6 +5,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {cpus, release} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {point} from './itineraries.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {startServer} from '../tools/serve.mjs';
 import {launchBrowser} from './launch.mjs';
@@ -22,7 +23,7 @@ const report = {
   passed:false, node:process.version, os:process.platform, release:release(), cpu:cpus()[0]?.model,
   viewport, deviceScaleFactor:1, mobileEmulation:mobile, hardwareRequested:hardware,
   durationMs:duration, postGcGrowthBudgetBytes:heapBudget,
-  scope:'Two real-time Chromium rAF traces. Backend comes from WebGL, not launch flags. ' +
+  scope:'Three real-time Chromium rAF traces. Backend comes from WebGL, not launch flags. ' +
     'Touch emulation is not a physical device. Resource counts do not measure VRAM. ' +
     'The simulation can advance less than wall time on slow frames.',
   scenes:[], errors:[],
@@ -112,6 +113,23 @@ function collect(milliseconds) {
   });
 }
 
+// Use actual pilot actions, including closed-loop braking from HUD telemetry.
+// Permit a few frames for browser dispatch, targeting ~55 u at rest.
+async function approachDisk(page) {
+  await point(page,'hole');
+  const tick=await page.locator('#hud').evaluate(el=>+el.dataset.tick);
+  await page.waitForFunction(t=>+document.querySelector('#hud').dataset.tick>=t,tick+240);
+  await page.keyboard.down('Shift');
+  await page.waitForFunction(()=>+document.querySelector('#hud').dataset.range<286);
+  await page.keyboard.up('Shift');
+  await page.keyboard.down('x');
+  await page.waitForFunction(()=>+document.querySelector('#speed').textContent<.01);
+  await page.keyboard.up('x');
+  const range=await page.locator('#hud').evaluate(el=>+el.dataset.range);
+  assert.ok(range>38 && range<70,'disk warm-up ended at '+range);
+  return 'M, hole, B, Shift, X to rest at '+range+' u';
+}
+
 async function measure(browser, url, scene) {
   const page = await browser.newPage({viewport, isMobile:mobile, hasTouch:mobile, deviceScaleFactor:1});
   const cdp = await page.context().newCDPSession(page);
@@ -141,7 +159,8 @@ async function measure(browser, url, scene) {
     trace.backend = backend(trace.graphics.renderer);
     assert.equal(trace.graphics.error, 0);
     assert.deepEqual(report.errors, []);
-    trace.input = scene === 'far' ? await leaveSystem(page, cdp) : 'initial coast towards disk';
+    trace.input = scene === 'far' ? await leaveSystem(page, cdp) :
+      scene === 'disk' ? await approachDisk(page) : 'initial coast towards the belt';
     const tick = await page.evaluate(() => Number(document.querySelector('#hud').dataset.tick));
     await page.waitForFunction(target => Number(document.querySelector('#hud').dataset.tick) >= target,
       tick + 2 * flightConfig.stepHz);
@@ -183,7 +202,7 @@ let browser;
 try {
   browser = await launchBrowser({hardware});
   report.browser = browser.version();
-  for (const scene of ['near','far']) await measure(browser, url, scene);
+  for (const scene of ['near','far','disk']) await measure(browser, url, scene);
   report.passed = true;
   console.log('PASS performance and resource traces', file);
 } catch (error) {

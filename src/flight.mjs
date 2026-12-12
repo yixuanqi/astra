@@ -160,6 +160,7 @@ export function createFlightSession(options = {}) {
     copy(spawn.velocity,s.velocity);
     copy(spawn.quaternion,s.quaternion);
     s.locked=false;
+    s.coastUntil=s.tick;
     s.history=rescue.history();
     release(s);
     rescue.sample(s);
@@ -315,8 +316,11 @@ export function createFlightSession(options = {}) {
         s.departure = origin.id;
       } else s.departure = null;
       if (ground) {
-        if (dot(s.engine,radial) <= (ground.mu || 0)/(radius*radius) &&
-            !(s.sliding && lengthSq(s.velocity)>=recoveryConfig.skimSpeed**2)) {
+        // At the release speed, lift the skids only when the free path
+        // curves away from the surface, even under an inward command.
+        const speedSq=lengthSq(s.velocity);
+        const lift=s.sliding && speedSq>=recoveryConfig.skimSpeed**2 ? speedSq/radius : 0;
+        if (dot(s.engine,radial)+lift <= (ground.mu || 0)/(radius*radius)) {
           if (s.sliding) {
             slide(s,ground,radial,dt,tuning);
             return;
@@ -347,7 +351,6 @@ export function createFlightSession(options = {}) {
       if (event.kind==='hard') {
         s.recoveries++;
         event.source='surface';
-        s.locked=true;
       }
       s.landed=hit.id;
       s.velocity.fill(0);
@@ -356,7 +359,6 @@ export function createFlightSession(options = {}) {
     event.source=rescue.restore(s,hit,radial);
     release(s);
     s.recoveries++;
-    s.locked=true;
   }
 
   function step(s, command) {
@@ -365,17 +367,23 @@ export function createFlightSession(options = {}) {
     // Require neutral power before rearming, including the automatic pilot.
     // All accumulated ticks still advance through gravity and coast.
     if (s.locked) {
-      if (command.throttle || command.cruise || command.strafe || command.lift ||
-          command.brake || command.slow || command.burn || command.maneuver) command=neutral;
-      else s.locked=false;
+      s.locked=!!(command.throttle || command.cruise || command.strafe || command.lift ||
+        command.brake || command.slow || command.burn || command.maneuver);
     }
+    if (s.locked || s.tick<s.coastUntil) command=neutral;
     const assisted = command.mode ? command.mode !== 'manual' : command.assist ?? assist;
     steer(s, command, turnRate, assisted ? turnGain : 1, dt, tuning);
     engines(s,command,assisted);
     const recoveries = s.recoveries;
     drive(s,command);
     rescue.sample(s);
-    if (recoveries !== s.recoveries) return;
+    if (recoveries !== s.recoveries) {
+      // Use simulation ticks, not callback count, so a cut and relight
+      // within the same display frame behaves identically across rates.
+      s.locked=true;
+      s.coastUntil=s.tick+Math.ceil(stepHz*tuning.frameLimit);
+      return;
+    }
     s.strafe = input(dot(s.engine,s.right)/tuning.strafeAccel);
     s.lift = input(dot(s.engine,s.up)/tuning.strafeAccel);
 
@@ -449,9 +457,15 @@ export function createFlightSession(options = {}) {
         coast.tick++;
         if (coast.sliding) {
           const b=byId.get(coast.sliding);
-          outward(coast.position,b);
-          slide(coast,b,radial,dt,tuning);
-          if (coast.landed) return i;
+          const r=outward(coast.position,b);
+          const speedSq=lengthSq(coast.velocity);
+          if (speedSq>=recoveryConfig.skimSpeed**2 && speedSq*r>(b.mu || 0)) {
+            coast.sliding=null;
+            if (move(coast,b)) return i;
+          } else {
+            slide(coast,b,radial,dt,tuning);
+            if (coast.landed) return i;
+          }
         } else if (move(coast)) return i;
         ++tick;
       }

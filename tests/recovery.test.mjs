@@ -94,6 +94,24 @@ test('one .1 s frame, two crossed bodies, one recovery, no automatic re-ignition
   for (const key of ['position','velocity','quaternion','engine']) assert.deepEqual(reset[key],start[key]);
 });
 
+test('a one-tick neutral after the collision cannot re-ignite within a display frame',()=>{
+  const play=hz=>{
+    const sim=createFlightSession({
+      bodies:[{id:'core',position:[0,0,-5],radius:1}],velocity:[0,0,-1200],thrustAccel:1e6,
+    });
+    const input=k=>k===1 ? {} : {throttle:1,roll:1};
+    for (let i=0;i<hz/10;i++) sim.advance(1/hz,input);
+    const s=sim.snapshot();
+    assert.equal(s.tick,12);
+    assert.equal(s.recoveries,1);
+    assert.deepEqual(s.engine,[0,0,0]);
+    assert.deepEqual(s.angularVelocity,[0,0,0]);
+    return s;
+  };
+  const s=play(120);
+  for (const hz of [10,30,60]) assert.deepEqual(play(hz),s);
+});
+
 test('soft landing, hard contact on the struts and high-speed rescue remain distinct',()=>{
   for (const body of [ice,ocean]) {
     for (const [speed,kind] of [[.2,'land'],[.65,'hard'],[2,'hard'],[4,'impact'],[75,'impact']]) {
@@ -158,6 +176,28 @@ test('tangential contact follows the sphere, water dissipates faster than ice, l
     assert.equal(fast.snapshot().contact.kind,'impact');
   }
   assert.ok(speeds[1]>3*speeds[0]);
+});
+
+test('repeated unpowered returns after short lift burns settle on the same body without rescue',()=>{
+  for (const b of [ocean,ice]) {
+    const sim=surface(b,[-.2,0,0]);
+    sim.advance(dt);
+    for (let i=0;i<4;i++) {
+      const previous=sim.snapshot();
+      assert.equal(previous.landed,b.id);
+      sim.advance(.05,()=>({lift:1,mode:'manual'}));
+      assert.equal(sim.snapshot().landed,null);
+      sim.advance(dt);
+      assert.deepEqual(sim.snapshot().engine,[0,0,0]);
+      sim.advance(8);
+      const end=sim.snapshot();
+      assert.equal(end.landed,b.id);
+      assert.equal(end.contact.kind,'land');
+      assert.ok(end.contact.tick>previous.contact.tick);
+      assert.equal(end.recoveries,0);
+      assert.deepEqual(end.records,[record]);
+    }
+  }
 });
 
 test('120-second trail wraps exactly, predictions and paused time never mutate it',()=>{
