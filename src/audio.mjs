@@ -1,0 +1,86 @@
+// Ship sounds and instrument sonification. No audio context until a user gesture.
+import {Vector3} from 'three';
+export function createAudio(bodies) {
+  let ctx, master, engine, air, source, pan, enabled = false, paused = false;
+  const relative = new Vector3(), right = new Vector3();
+  function tone(hz, level, type = 'sine', destination = master) {
+    const oscillator = ctx.createOscillator(), volume = ctx.createGain();
+    oscillator.frequency.value = hz;
+    oscillator.type = type;
+    volume.gain.value = level;
+    oscillator.connect(volume).connect(destination);
+    oscillator.start();
+    return {hz:oscillator.frequency, level:volume.gain};
+  }
+  function initialize() {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(ctx.destination);
+    // Slow beating creates a quiet cabin bed.
+    tone(110,.018); tone(110.16,.014); tone(164.81,.009);
+    pan = ctx.createStereoPanner();
+    pan.connect(master);
+    source = tone(220,0,'sine',pan);
+    engine = tone(42,0,'triangle');
+    const buffer = ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+    const noise = buffer.getChannelData(0);
+    for (let i=0;i<noise.length;i++) noise[i] = Math.random()*2-1;
+    const loop = ctx.createBufferSource(), filter = ctx.createBiquadFilter();
+    loop.buffer = buffer;
+    loop.loop = true;
+    filter.frequency.value = 650;
+    air = ctx.createGain();
+    air.gain.value = 0;
+    loop.connect(filter).connect(air).connect(master);
+    loop.start();
+  }
+  function mute() {
+    if (!ctx) return;
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(enabled && !paused ? .66 : 0, ctx.currentTime, .022);
+  }
+  async function toggle() {
+    if (!ctx) initialize();
+    if (ctx.state === 'suspended') await ctx.resume();
+    enabled = !enabled;
+    mute();
+    return enabled;
+  }
+  function update(state, camera) {
+    if (!enabled || paused) return;
+    const t = ctx.currentTime, push = Math.abs(state.throttle), speed = Math.hypot(...state.velocity);
+    engine.hz.setTargetAtTime(39+28*push+speed*1.6,t,.09);
+    engine.level.setTargetAtTime(.015+.095*push,t,.06);
+    air.gain.setTargetAtTime(.12*push+.004*speed+(state.braking ? .15 : 0),t,.08);
+    let best = 0, target;
+    for (const b of bodies) {
+      if (!b.mu) continue;
+      const distance = relative.fromArray(b.position).distanceTo(camera.position);
+      const strength = Math.min(1,(b.scanRange / distance)**2);
+      if (strength > best) { best = strength; target = b; }
+    }
+    if (!target) return;
+    right.set(1,0,0).applyQuaternion(camera.quaternion);
+    const direction = relative.fromArray(target.position).sub(camera.position).normalize();
+    pan.pan.setTargetAtTime(direction.dot(right),t,.07);
+    const pulse = target.period ? .2+.8*Math.pow(.5+.5*Math.cos(state.time*4*Math.PI/target.period),8) : 1;
+    source.hz.setTargetAtTime(target.period ? 440 : target.kind === 'lens' ? 55 : 220,t,.3);
+    source.level.setTargetAtTime(.042*best*pulse,t,.075);
+  }
+  function chime() {
+    if (!enabled) return;
+    for (const [i,hz] of [523.25,784,1046.5].entries()) {
+      const time = ctx.currentTime+i*.12;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0,time);
+      gain.gain.linearRampToValueAtTime(.045,time+.025);
+      gain.gain.exponentialRampToValueAtTime(.0001,time+.8);
+      osc.connect(gain).connect(master);
+      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+      osc.start(time); osc.stop(time+.82);
+    }
+  }
+  return {toggle,update,chime, pause(value) { paused = value; mute(); }, dispose() { ctx?.close(); }};
+}

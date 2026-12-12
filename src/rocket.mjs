@@ -234,7 +234,8 @@ export function createRocket() {
   nozzleAnchor.position.y = -.885;
   hull.add(nozzleAnchor);
 
-  function update(t, { throttle = 0, pitch = 0, yaw = 0, roll = 0, scan = false } = {}) {
+  function update(t, {throttle=0, cruise=0, angularVelocity, scan=false} = {}) {
+    const pitch = angularVelocity?.[0] ?? 0, yaw = -(angularVelocity?.[1] ?? 0), roll = -(angularVelocity?.[2] ?? 0);
     // Cosmetic banking stays independent of the physics pose on root.
     attitude.rotation.set(.045 * pitch, -.045 * yaw, -.13 * yaw - .08 * roll, 'YXZ');
     star.rotation.z = Math.sin(t * 2.1) * .25;
@@ -251,9 +252,11 @@ export function createRocket() {
       const u = flame.material.uniforms;
       u.uTime.value = t;
       u.uFlamePower.value = power;
-      u.uFlameStretch.value = (.33 + power * 1.03) * (flame === flames[0] ? 1 : .95);
+      u.uFlameStretch.value = (.33 + power * (1.12 + .63*cruise + .05*Math.sin(t*22))) * (flame === flames[0] ? 1 : .95);
     }
-    light.intensity = .38 * power * flicker;
+    light.intensity = (.38 + .24*cruise) * power * flicker;
+    flames[0].material.uniforms.uColorTop.value.setRGB(1-.72*cruise,.42+.26*cruise,.13+.87*cruise);
+    flames[0].material.uniforms.uColorTip.value.setRGB(.89-.78*cruise,.10+.29*cruise,.08+.92*cruise);
     ember.color.setRGB(.035 + power * .965, .025 + power * .875, .036 + power * .6);
   }
 

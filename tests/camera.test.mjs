@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRig,createCabin} from '../src/camera.mjs';
+import {createFlightSession} from '../src/flight.mjs';
+test('look, magnification, cockpit and follow never feed back into flight',()=>{
+  const rig = createRig(), sim = createFlightSession();
+  rig.resize(1366,768);
+  const s = sim.snapshot();
+  rig.update(s,0,true);
+  rig.look(1,.5);
+  rig.magnify(.4);
+  rig.update(s,.016,true);
+  assert.ok(rig.looking && rig.camera.fov<30);
+  rig.changeView();
+  assert.ok(rig.cockpit && !rig.looking);
+  rig.update(s,.016,true);
+  assert.deepEqual(s,sim.snapshot());
+  assert.ok(rig.camera.quaternion.equals(rig.camera.quaternion.clone().identity()));
+  rig.changeView();
+  rig.update(s,0,true);
+  sim.advance(.4,()=>({yaw:1}));
+  const turn = sim.snapshot();
+  rig.update(turn,.016,true);
+  assert.ok(Math.abs(rig.camera.quaternion.y)<Math.abs(turn.quaternion[1]));
+  rig.update(turn,.016,false);
+  assert.deepEqual(rig.camera.quaternion.toArray(),turn.quaternion);
+  createCabin().dispose();
+});
