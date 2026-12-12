@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createFlightSession} from '../src/flight.mjs';
-import {bodies} from '../src/catalog.mjs';
+import {legacyBodies} from './fixtures.mjs';
+import {bodies as current} from '../src/catalog.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {createGravity,createOrbitComputer,createPilot,createTracking,orbitLimits} from '../src/orbit.mjs';
 
+for (const [layout,bodies] of [['A',legacyBodies],['B1',current]]) {
 const session = () => createFlightSession({...flightConfig,bodies});
 const period = (r,mu) => 2*Math.PI*Math.sqrt(r**3/mu);
 const close = (a,b,tol=1e-8) => assert.ok(Math.abs(a-b)<tol,a+' vs '+b);
@@ -15,16 +17,9 @@ const computer = createOrbitComputer(bodies);
 const guided = {mode:'guided',maneuver:plan,burn:true};
 const auto = {mode:'explore',maneuver:plan};
 
-// Keep the original insertion budget once the v0.3 approach distance is
-// reached. Only the added deep-space leg gets more time, at the pilot's
-// configured transfer speed. The local orbit and descent criteria stay fixed.
-const oldRange={blue:Math.hypot(20,2,31),drift:Math.hypot(8,104,96),rings:Math.hypot(111,42,152)};
-function addedTransferTime(b) {
-  const range=norm(b.position.map((v,i)=>v-flightConfig.position[i]));
-  return Math.max(0,range-oldRange[b.id])/(.75*flightConfig.cruiseSpeed);
-}
+const budget=id=>layout==='A'?15:({blue:12,drift:40,rings:45})[id];
 
-test('instantaneous apsides, escape, collision and landed states use the selected body', () => {
+test(layout+' / instantaneous apsides, escape, collision and landed states use the selected body', () => {
   const planet = {id:'blue',mu:40,radius:6,position:[0,0,0]};
   const cpu = createOrbitComputer([planet]);
   const s = {position:[10,0,0],velocity:[0,0,-2]};
@@ -62,7 +57,7 @@ test('instantaneous apsides, escape, collision and landed states use the selecte
   assert.equal(cpu.read(s,null),null);
 });
 
-test('3D preview closes in the correct inclined plane and reverses with direction', () => {
+test(layout+' / 3D preview closes in the correct inclined plane and reverses with direction', () => {
   const state = session().snapshot();
   const geometry = new Float64Array(129*3);
   const reverse = new Float64Array(129*3);
@@ -88,7 +83,7 @@ test('3D preview closes in the correct inclined plane and reverses with directio
   close(norm(computer.read(pole,plan).tangent),1);
 });
 
-test('the gravity shell preserves local circular motion and rejoins the external field continuously', () => {
+test(layout+' / the gravity shell preserves local circular motion and rejoins the external field continuously', () => {
   const blue = {id:'blue',position:[0,0,0],radius:10,mu:6};
   const sun = {position:[0,100,0],mu:40};
   const g = createGravity([blue,sun]);
@@ -107,7 +102,7 @@ test('the gravity shell preserves local circular motion and rejoins the external
   }
 });
 
-test('manual, guided release and cancellation cut the engine on the next tick', () => {
+test(layout+' / manual, guided release and cancellation cut the engine on the next tick', () => {
   const pilot = createPilot(bodies);
   const ship = session();
   const state = ship.snapshot();
@@ -134,7 +129,7 @@ test('manual, guided release and cancellation cut the engine on the next tick', 
   }
 });
 
-test('a blocking body is identified and the powered approach brakes short of it', () => {
+test(layout+' / a blocking body is identified and the powered approach brakes short of it', () => {
   const scene = [
     {id:'blue',position:[0,0,-60],mu:6,radius:10},
     {id:'other',name:'遮挡星',position:[0,0,-21],mu:12,radius:4},
@@ -151,7 +146,7 @@ test('a blocking body is identified and the powered approach brakes short of it'
   assert.ok(norm(end.velocity)<1e-6);
 });
 
-test('real catalog, 18 approaches with finite thrust and a full unpowered revolution after first capture', () => {
+test(layout+' / real catalog, 18 approaches with finite thrust and a full unpowered revolution after first capture', () => {
   const frame = 1/flightConfig.stepHz;
   for (const id of ['blue','drift','rings']) for (const direction of [-1,1]) for (const height of [1,4,12]) {
     const b = bodies.find(body=>body.id===id);
@@ -161,7 +156,7 @@ test('real catalog, 18 approaches with finite thrust and a full unpowered revolu
     const command = ()=>input;
     const context = [id,direction,height].join(' ');
     let previous, lastTangent;
-    for (let i=0;i<(15+addedTransferTime(b))*flightConfig.stepHz;i++) {
+    for (let i=0;i<budget(id)*flightConfig.stepHz;i++) {
       previous = [...s.position];
       ship.advance(frame,command);
       ship.snapshot(s);
@@ -178,7 +173,8 @@ test('real catalog, 18 approaches with finite thrust and a full unpowered revolu
     input.burn = false;
     const full = period(b.radius+height,b.mu);
     const start = [...o.up];
-    let angle = 0;
+    const insertion=s.tick;
+    let angle = 0, error=0;
     // Verify the swept angle, not just endpoints which could also match at rest.
     for (let i=0;i<Math.ceil(full*10)+3;i++) {
       previous = [...o.up];
@@ -188,18 +184,20 @@ test('real catalog, 18 approaches with finite thrust and a full unpowered revolu
       assert.deepEqual(s.engine,[0,0,0]);
       assert.ok(!s.piloting && !s.recoveries && !s.landed && o.stable,context);
       close(o.altitude,height,.05);
+      error=Math.max(error,Math.abs(o.altitude-height));
       angle += Math.acos(Math.min(1,dot(o.up,previous)));
     }
     assert.ok(angle>=2*Math.PI && dot(start,o.up)>.998,context);
+    console.log('S04',layout,context,insertion,error,angle,dot(start,o.up));
   }
 });
 
-test('continuous orbit, controlled descent, surface hold, launch and reverse-direction insertion', () => {
+test(layout+' / continuous orbit, controlled descent, surface hold, launch and reverse-direction insertion', () => {
   for (const id of ['blue','drift']) {
     const sim = session(), s = sim.snapshot();
     const maneuver = {...plan,id};
     const command = ()=>({...auto,maneuver});
-    sim.advance(13+addedTransferTime(bodies.find(b=>b.id===id)),command);
+    sim.advance(layout==='A'?13:budget(id),command);
     sim.snapshot(s);
     assert.equal(computer.read(s,maneuver).stable,true);
     maneuver.kind = 'land';
@@ -233,7 +231,7 @@ test('continuous orbit, controlled descent, surface hold, launch and reverse-dir
   }
 });
 
-test('guidance and replay stay deterministic at 30, 60 and 120 Hz, including a cut and relight', () => {
+test(layout+' / guidance and replay stay deterministic at 30, 60 and 120 Hz, including a cut and relight', () => {
   const input = tick => tick<160 ? guided : tick<210 ? {...guided,burn:false} :
     tick<900 ? guided : tick<1650 ? {...auto,maneuver:{...plan,kind:'land'}} :
     {...auto,maneuver:{...plan,kind:'launch',height:6}};
@@ -252,14 +250,15 @@ test('guidance and replay stay deterministic at 30, 60 and 120 Hz, including a c
   assert.deepEqual(play(60),expected);
 });
 
-test('full-speed smart cruise starts braking before the stopping limit and holds above both distant planets',()=>{
+test(layout+' / full-speed smart cruise starts braking before the stopping limit and holds above both distant planets',()=>{
   for (const id of ['rings','drift']) {
     const b=bodies.find(body=>body.id===id);
     const sim=session();
+    if (layout==='B1') sim.advance(3,()=>({mode:'explore',aim:b.position}));
     const command={mode:'explore',aim:b.position,cruise:true};
     let top=0, nearest=Infinity, margin=null;
     const altitude=s=>norm(s.position.map((v,j)=>v-b.position[j]))-b.radius;
-    sim.advance(22+addedTransferTime(b),(tick,s)=>{
+    sim.advance(layout==='A'?22:budget(id)+6,(tick,s)=>{
       const h=altitude(s), speed=norm(s.velocity);
       nearest=Math.min(nearest,h);
       top=Math.max(top,speed);
@@ -281,7 +280,7 @@ test('full-speed smart cruise starts braking before the stopping limit and holds
   }
 });
 
-test('emergency braking from cruise against gravity preserves the computed clearance',()=>{
+test(layout+' / emergency braking from cruise against gravity preserves the computed clearance',()=>{
   const {cruiseSpeed,brakeAccel}=flightConfig;
   for (const b of bodies.filter(b=>b.radius>0)) {
     const reserve=3;
@@ -299,7 +298,7 @@ test('emergency braking from cruise against gravity preserves the computed clear
   }
 });
 
-test('automatic tracking uses the current tick pose and a throttle takeover is identical at 30/60/120 Hz', () => {
+test(layout+' / automatic tracking uses the current tick pose and a throttle takeover is identical at 30/60/120 Hz', () => {
   function run(hz) {
     const ship = session(), track = createTracking(bodies);
     const command = {...guided};
@@ -329,7 +328,7 @@ test('automatic tracking uses the current tick pose and a throttle takeover is i
   assert.deepEqual(run(30),expected);
 });
 
-test('maneuver tracking respects manual control and changes its pitch for launch and descent', () => {
+test(layout+' / maneuver tracking respects manual control and changes its pitch for launch and descent', () => {
   const s = session().snapshot(), track = createTracking(bodies);
   for (const override of [
     {mode:'manual'},{maneuver:null},{yaw:1},{pitch:-1},{aim:[0,0,-1]},{up:[1,0,0]},
@@ -339,7 +338,7 @@ test('maneuver tracking respects manual control and changes its pitch for launch
     track(s,command);
     assert.deepEqual(command,initial);
   }
-  const near = {...s,position:[-20,2,-20.96]};
+  const near = {...s,position:bodies.find(b=>b.id===plan.id).position.map((v,i)=>i===2?v+10.04:v)};
   const landing = track(near,{...guided,maneuver:{...plan,kind:'land'}});
   const down = dot(landing.aim,landing.up);
   close(norm(landing.aim),1);
@@ -347,3 +346,5 @@ test('maneuver tracking respects manual control and changes its pitch for launch
   close(norm(launch.aim),1);
   assert.ok(down<-.20 && dot(launch.aim,launch.up)>-.005);
 });
+
+}

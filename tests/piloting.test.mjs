@@ -6,6 +6,7 @@ import {createInput} from '../src/input.mjs';
 import {createRocket} from '../src/rocket.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {orbitLimits} from '../src/orbit.mjs';
+import {legacyBodies} from './fixtures.mjs';
 import {bodies} from '../src/catalog.mjs';
 
 const ship = (options={}) => createFlightSession({...flightConfig,velocity:[0,0,0],...options});
@@ -64,7 +65,8 @@ test('smart cruise slows on a direct approach, leaves open space clear and relea
   assert.ok(depart.position[2] < -120);
 });
 
-test('smart approach protects off-centre intercepts and lets a clear flyby cruise through', () => {
+test('A / smart approach protects off-centre intercepts and lets a clear flyby cruise through', () => {
+  const bodies=legacyBodies;
   const blue = bodies.find(b=>b.id==='blue');
   for (const offset of [4,6,-6,12]) {
     const sim = createFlightSession({...flightConfig,bodies});

@@ -139,29 +139,32 @@ export function createDistantLights(bodies,transmission) {
   geometry.setAttribute('position',offsets);
   const tints = stars.flatMap(b=>new T.Color(b.color).convertLinearToSRGB().toArray());
   geometry.setAttribute('tint',new T.Float32BufferAttribute(tints,3));
-  const radii = stars.map(b=>b.kind==='lens' ? 2.6*b.opticalRadius : b.radius);
-  geometry.setAttribute('radius',new T.Float32BufferAttribute(radii,1));
-  geometry.setAttribute('resolveAt',new T.Float32BufferAttribute(stars.map(b=>b.kind==='lens' ? 1.5 : 9),1));
-  const uniforms = {uFocal:{value:0},uFar:{value:0},uTransmission:{value:transmission}};
+  const levels = stars.map(b=>({
+    body:b, eye:new T.Vector3(), radius:b.kind==='lens' ? 2.6*b.opticalRadius : b.radius,
+    intensity:b.kind==='rogue' ? .74 : 1, value:new T.Vector2(1,1), resolved:false, detailed:false,
+  }));
+  const detail = new Map(levels.map(level=>[level.body,level]));
+  geometry.setAttribute('radius',new T.Float32BufferAttribute(levels.map(l=>l.radius),1));
+  const strength = new T.BufferAttribute(new Float32Array(stars.length),1).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('strength',strength);
+  const uniforms = {uRatio:{value:1},uFar:{value:0},uTransmission:{value:transmission}};
   const material = new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader: /* glsl */ `
-      attribute float radius,resolveAt;
+      attribute float radius,strength;
       attribute vec3 tint;
-      uniform float uFocal,uFar;
+      uniform float uRatio,uFar;
       uniform vec3 uTransmission;
       varying vec4 light;
       void main() {
         float d = max(.01,length(position));
-        float pixels = uFocal*radius/d;
-        float fade = smoothstep(.025,.37,pixels)*(1.-smoothstep(.2*resolveAt,resolveAt,pixels));
-        light = vec4(tint*uTransmission,fade);
+        light = vec4(tint*uTransmission,strength);
         // Put the glow at its own near limb. A foreground world and the
         // accretion disk both still occlude it through the depth buffer.
         vec3 ray = mat3(viewMatrix)*position/d;
         vec3 eye = ray*clamp(d-1.02*radius,.01,.98*uFar);
         gl_Position = projectionMatrix*vec4(eye,1.);
-        gl_PointSize = 15.;
+        gl_PointSize = 15.*uRatio;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -180,15 +183,42 @@ export function createDistantLights(bodies,transmission) {
   lights.name = 'unresolved';
   lights.renderOrder = -2;
   lights.frustumCulled = false;
-  const eye = new T.Vector3();
-  function update(camera,focal) {
-    uniforms.uFocal.value = focal;
+  // Signal, coarse sphere and full surface share one angular estimate.
+  // Latch tessellation, blend shading continuously (including on reversal).
+  const smooth = T.MathUtils.smoothstep;
+  function update(camera,focal,ratio) {
+    uniforms.uRatio.value = Math.max(.82,ratio);
     uniforms.uFar.value = camera.far;
-    for (let i=0;i<stars.length;i++) {
-      eye.fromArray(stars[i].position).sub(camera.position);
+    for (let i=0;i<levels.length;i++) {
+      const level = levels[i], {eye,body,radius} = level;
+      eye.fromArray(body.position).sub(camera.position);
       offsets.setXYZ(i,eye.x,eye.y,eye.z);
+      const d = level.distance = eye.length();
+      // 2*f*tan(asin(R/d)) in CSS pixels, independent of GPU sample budget.
+      const pixels = 2*focal*radius/Math.sqrt(Math.max(1e-8,d*d-radius*radius));
+      const far = 1-smooth(d,.83*camera.far,.98*camera.far);
+      level.resolved = pixels>(level.resolved?1.7:2) && far>0;
+      level.detailed = pixels>(level.detailed?11.9:14) && level.resolved;
+      level.value.set(smooth(pixels,2,4)*far,smooth(pixels,10,14)*far);
     }
-    offsets.needsUpdate = true;
+    for (let i=0;i<levels.length;i++) {
+      const level = levels[i], {eye,radius,distance:d,body} = level;
+      const angle = radius/Math.max(radius,d);
+      let glow = 1-level.value.x;
+      if (body.kind==='lens') glow = 1-smooth(focal*ratio*angle,.25,1.3);
+      // Direction-only points beyond the far plane cannot rely on depth.
+      // Reject fully occulted sources even if the foreground is unresolved.
+      if (glow>0) {
+        for (const other of levels) {
+          const r = other.radius-other.distance*angle;
+          if (other.distance>=d || r<=0) continue;
+          const z = other.eye.dot(eye)/d;
+          if (z>0 && other.distance**2-z*z<r*r) { glow=0; break; }
+        }
+      }
+      strength.setX(i,glow*level.intensity*(.42+.58*smooth(focal*angle,0,.35)));
+    }
+    strength.needsUpdate = offsets.needsUpdate = true;
   }
-  return {lights,update};
+  return {lights,update,detail};
 }

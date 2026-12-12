@@ -1,13 +1,18 @@
 import {capability} from './catalog.mjs';
-import {recoveryConfig} from './tuning.mjs';
+import {recoveryConfig as cfg} from './tuning.mjs';
 
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const length=v=>Math.sqrt(dot(v,v));
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+const vector=(v,n=3)=>Array.isArray(v) && v.length===n && v.every(Number.isFinite);
+const tieKey=b=>b.id ?? [b.radius,...b.position,b.kind,b.mu].join(',');
 export function contactRadius(b) {
-  return b.radius + (capability(b).surface ? recoveryConfig.contact : 0);
+  return b.radius+(capability(b).surface ? cfg.contact : 0);
 }
 
-// Intersect a segment with all boundaries in distance order. Subtract the
-// projected centre before squaring to retain grazing contacts on long rays.
-// The scanner uses the same geometry without the ship's ground clearance.
+// The projected-centre form retains the short chord on long segments.
+// Occlusion includes tangencies. Physical contact requires entry, except
+// when resolving a stationary point already on the support layer.
 export function firstContact(start,end,bodies,except,out,physical=true) {
   const x=end[0]-start[0], y=end[1]-start[1], z=end[2]-start[2];
   const d2=x*x+y*y+z*z;
@@ -18,18 +23,18 @@ export function firstContact(start,end,bodies,except,out,physical=true) {
     const r=physical ? contactRadius(b) : b.radius;
     const u=b.position[0]-start[0], v=b.position[1]-start[1], w=b.position[2]-start[2];
     const gap=u*u+v*v+w*w-r*r;
+    const projection=x*u+y*v+z*w;
     let t=0;
     if (gap>0) {
-      const projection=x*u+y*v+z*w;
       if (projection<=0 || !d2) continue;
       const axis=projection/d2;
       const chord2=r*r-(u-x*axis)**2-(v-y*axis)**2-(w-z*axis)**2;
-      if (chord2<0) continue;
-      // Use the conjugate root to avoid cancellation at a shallow approach.
+      if (chord2<0 || (physical && chord2<=32*Number.EPSILON*r*r)) continue;
       t=gap/(projection+Math.sqrt(chord2*d2));
-      if (t>1) continue;
-    }
-    if (t<fraction || (t===fraction && b.id<closest.id)) {
+      if (t>1+32*Number.EPSILON) continue;
+      t=Math.min(t,1);
+    } else if (physical && gap>=-2*r*1e-7 && projection<=0 && d2>0) continue;
+    if (t<fraction || (t===fraction && tieKey(b)<tieKey(closest))) {
       closest=b;
       fraction=t;
     }
@@ -38,38 +43,35 @@ export function firstContact(start,end,bodies,except,out,physical=true) {
   return closest;
 }
 
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-const length=v=>Math.sqrt(dot(v,v));
-
+// Incoming half-step relative velocity is authoritative, including forecasts.
 export function classifyContact(s,body,normal,touchdownSpeed) {
-  const cap=capability(body), speed=length(s.velocity);
-  const radial=dot(s.velocity,normal);
+  const cap=capability(body), velocity=s.velocity;
+  const v=body.velocity ? velocity.map((x,j)=>x-body.velocity[j]) : velocity;
+  const speed=length(v), radial=dot(v,normal);
   const normalSpeed=Math.max(0,-radial);
   const tangentSpeed=Math.sqrt(Math.max(0,speed*speed-radial*radial));
-  const {skimNormal,skimSpeed,hardNormal,hardSpeed,settleSpeed}=recoveryConfig;
-  let kind=cap.hazard ?? 'impact';
+  let kind=cap.hazard==='heat' ? 'thermal' : cap.hazard ?? 'impact';
   if (cap.surface) {
     if (speed<touchdownSpeed) kind='land';
-    else if (normalSpeed<=skimNormal && speed<skimSpeed && tangentSpeed>settleSpeed) kind='skim';
-    else if (normalSpeed<hardNormal && speed<hardSpeed) kind='hard';
+    else if (normalSpeed<cfg.skimNormal && tangentSpeed>=cfg.skimMinimum && tangentSpeed<=cfg.skimSpeed) kind='skim';
+    else if (normalSpeed<cfg.hardNormal && speed<cfg.hardSpeed) kind='hard';
   }
-  return {tick:s.tick,id:body.id,kind,normalSpeed,tangentSpeed,source:null};
+  return {tick:s.tick,id:body.id,bodyId:body.id,kind,normalSpeed,tangentSpeed,source:null};
 }
 
-// A short-lived constraint models the skids touching the surface. Parallel
-// transport around a great circle avoids tunneling or gaining radial speed.
-// The same step is used by the ballistic trajectory display.
+// Parallel transport around a great circle. A bounded contact adhesion
+// permits short low-gravity skids, never a hidden force in free flight.
 export function slide(s,body,normal,dt,tuning) {
-  const {waterFriction,iceFriction,settleSpeed}=recoveryConfig;
   const p=s.position, v=s.velocity;
-  const drag=capability(body).surface==='ice' ? iceFriction : waterFriction;
+  const drag=capability(body).surface==='ice' ? cfg.iceFriction : cfg.waterFriction;
   const a=s.braking ? tuning.brakeAccel : s.slowing ? tuning.slowAccel : 0;
   const radius=contactRadius(body);
-  const normalAccel=dot(s.engine,normal);
-  for (let j=0;j<3;j++) v[j]+=(s.engine[j]-normalAccel*normal[j])*dt;
+  const normalAccel=dot(s.engine,normal), damping=Math.exp(-drag*dt);
+  for (let j=0;j<3;j++) v[j]=v[j]*damping+(s.engine[j]-normalAccel*normal[j])*dt;
   const speed=length(v);
-  const end=Math.max(0,speed-a*dt)*Math.exp(-drag*dt);
-  if (end<settleSpeed) {
+  const end=Math.max(0,speed-a*dt);
+  s.settleTicks=end<cfg.settleSpeed ? s.settleTicks+1 : 0;
+  if (s.settleTicks>=cfg.settleTicks) {
     s.sliding=null;
     s.landed=body.id;
     v.fill(0);
@@ -77,117 +79,256 @@ export function slide(s,body,normal,dt,tuning) {
     s.throttle=s.cruise=0;
     return;
   }
-  const angle=.5*(speed+end)*dt/radius;
+  const angle=end*dt/radius;
   const c=Math.cos(angle), d=Math.sin(angle);
   for (let j=0;j<3;j++) {
-    const u=v[j]/speed;
+    const u=speed ? v[j]/speed : 0;
     p[j]=body.position[j]+radius*(c*normal[j]+d*u);
     v[j]=end*(c*u-d*normal[j]);
   }
+  if (end*end/radius>cfg.adhesion+(body.mu || 0)/(radius*radius)) s.sliding=null;
 }
 
-// This bounded, in-memory buffer is independent of the visible chart trail.
-// A numeric array can be cloned with the simulated state for predict().
-const stride=11; // tick, position, velocity, quaternion
-export function createRescue(bodies,stepHz,move) {
-  const {historySeconds,sampleHz,clearance,forecastSeconds}=recoveryConfig;
-  const period=Math.max(1,Math.round(stepHz/sampleHz));
-  const capacity=Math.ceil(historySeconds*stepHz/period);
+// Bounded, session-owned history. Immutable anchor metadata can be recovered
+// from the current layout and the slot's nearest solid body index.
+const stride=13; // tick, position, velocity, quaternion, sequence, body index
+export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
+  const period=Math.max(1,Math.round(stepHz/cfg.sampleHz));
+  const capacity=Math.ceil(cfg.historySeconds*stepHz/period);
   const solids=bodies.filter(b=>b.radius>0);
-  function history() {
-    return {data:new Float64Array(capacity*stride),start:0,count:0};
+  const planets=solids.filter(b=>capability(b).orbit && b.mu>0);
+  const index=new Map(solids.filter(b=>b.id).map(b=>[b.id,b]));
+  const stamp={schema:1,layoutId,worldVersion:'0.4.0'};
+  const normal=(p,b)=>{ const d=distance(p,b.position);return p.map((v,j)=>(v-b.position[j])/d); };
+  const anchor=(s,kind,b)=>({...stamp,kind,phase:kind==='landed'?'landed':'free',tick:s.tick,
+    sequence:++s.history.sequence,bodyId:b?.id ?? null,position:s.position.slice(),
+    velocity:s.velocity.slice(),quaternion:s.quaternion.slice()});
+  function history(saved={},sequence=0) {
+    return {data:new Float64Array(capacity*stride),start:0,count:0,sequence,saved,
+      orbitSteps:0,groundSteps:0,lastUse:null,excluded:null};
   }
-  function clear(p,margin) {
+  function closest(p) {
+    let gap=Infinity, at=-1;
+    for (let i=0;i<solids.length;i++) {
+      const b=solids[i], h=distance(p,b.position)-contactRadius(b);
+      if (h<gap) {gap=h;at=i;}
+    }
+    return {gap,at};
+  }
+  function clear(p,margin,except) {
     for (let i=0;i<solids.length;i++) {
       const b=solids[i], c=b.position;
-      if ((p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2 < (contactRadius(b)+margin)**2) return false;
+      if (b!==except && (p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2 < (contactRadius(b)+margin)**2) return false;
     }
     return true;
   }
+  // Here gravity is exactly patched to the local two-body field. Bounding
+  // both apsides proves clearance over the full conic without integrating a
+  // second multi-minute orbit on the frame that commits the anchor.
+  function orbit(s,b) {
+    const p=s.position, v=s.velocity, c=b.position;
+    const x=p[0]-c[0], y=p[1]-c[1], z=p[2]-c[2];
+    const r2=x*x+y*y+z*z;
+    if (r2>(b.radius+13)**2 || r2<(b.radius+.94)**2) return false;
+    const r=Math.sqrt(r2), radial=(x*v[0]+y*v[1]+z*v[2])/r;
+    const angular=r2*Math.max(0,dot(v,v)-radial*radial);
+    const e=Math.sqrt((angular/(r*b.mu)-1)**2+angular*(radial/b.mu)**2);
+    if (e>=.003) return false;
+    const lo=angular/(b.mu*(1+e)), hi=angular/(b.mu*(1-e));
+    return lo>=b.radius+.94 && hi<=b.radius+13 && hi-lo<.1;
+  }
+  function orbitClear(s,b) {
+    return orbit(s,b) && solids.every(o=>o===b || distance(o.position,b.position)>contactRadius(o)+b.radius+13);
+  }
   function sample(s) {
     const h=s.history;
-    while (h.count && s.tick-h.data[h.start*stride]>=historySeconds*stepHz) {
+    while (h.count && s.tick-h.data[h.start*stride]>=cfg.historySeconds*stepHz) {
       h.start=(h.start+1)%capacity;
       h.count--;
     }
-    if (s.tick%period || s.landed || s.sliding || !clear(s.position,clearance)) return;
+    if (s.landed) {
+      if (++h.groundSteps===cfg.landedTicks) {
+        const b=index.get(s.landed);
+        const point=anchor(s,'landed',b);
+        point.normal=normal(s.position,b);
+        h.saved.landed=point;
+        s.safeRevision++;
+      }
+    } else h.groundSteps=0;
+    let stable=null;
+    if (!s.landed && !s.sliding && !s.warning) {
+      for(const b of planets) if (orbit(s,b)) {stable=b;break;}
+    }
+    if (stable?.id!==h.orbitBody || !stable) h.orbitSteps=0;
+    h.orbitBody=stable?.id;
+    if (stable && ++h.orbitSteps===cfg.orbitTicks && orbitClear(s,stable)) {
+      h.saved.orbit=anchor(s,'orbit',stable);
+      s.safeRevision++;
+    }
+    if (s.tick%period || s.landed || s.sliding || s.warning || s.recoveryFailed) return;
+    const nearest=closest(s.position);
+    if (nearest.gap<cfg.clearance || !vector(s.position) || !vector(s.velocity)) return;
     const k=stride*((h.start+h.count)%capacity);
     h.data[k]=s.tick;
     h.data.set(s.position,k+1);
     h.data.set(s.velocity,k+4);
     h.data.set(s.quaternion,k+7);
+    h.data[k+11]=++h.sequence;
+    h.data[k+12]=nearest.at;
     h.count++;
+    s.safeRevision++;
   }
-
-  // Remove the incoming radial component, then trim transverse motion to a
-  // local circular drift. This gives the pilot time to look around. No jets
-  // are fired, and the saved quaternion is kept independent of the velocity.
-  const n=[0,0,0];
-  function trim(p,v,b) {
-    for (let j=0;j<3;j++) n[j]=p[j]-b.position[j];
-    const radius=length(n);
-    for (let j=0;j<3;j++) n[j]/=radius;
-    const radial=dot(n,v);
-    for (let j=0;j<3;j++) v[j]-=radial*n[j];
-    if (length(v)<.001) {
-      if (Math.abs(n[1])<.8) { v[0]=n[2]; v[1]=0; v[2]=-n[0]; }
-      else { v[0]=0; v[1]=-n[2]; v[2]=n[1]; }
-    }
-    const factor=Math.sqrt((b.mu || 0)/radius)/length(v);
-    for (let j=0;j<3;j++) v[j]*=factor;
+  function read(h,k) {
+    return {...stamp,kind:'recent',phase:'free',tick:h.data[k],sequence:h.data[k+11],
+      position:Array.from(h.data.subarray(k+1,k+4)),velocity:Array.from(h.data.subarray(k+4,k+7)),
+      quaternion:Array.from(h.data.subarray(k+7,k+11)),bodyId:solids[h.data[k+12]]?.id ?? null};
   }
-
-  // Reuse actual Verlet, environmental forces and swept collision checks.
-  // A forecast never writes to the trail or starts another recovery.
   const probe={position:[0,0,0],velocity:[0,0,0],engine:[0,0,0]};
-  function safe(s) {
-    if (!clear(s.position,clearance) || !s.velocity.every(Number.isFinite)) return false;
-    for (let j=0;j<3;j++) {
-      probe.position[j]=s.position[j];
-      probe.velocity[j]=s.velocity[j];
+  function validate(point,tick) {
+    if (!vector(point.position) || !vector(point.velocity) || !vector(point.quaternion,4)) return 'non-finite';
+    const b=index.get(point.bodyId);
+    if (point.kind==='landed') {
+      if (!b || !capability(b).surface || !vector(point.normal) || Math.abs(length(point.normal)-1)>1e-7 ||
+          length(point.velocity)>1e-9) return 'support';
+      const pad=b.position.map((v,j)=>v+contactRadius(b)*point.normal[j]);
+      if (distance(pad,point.position)>1e-6 || !clear(pad,0,b)) return 'pad';
+      point.position=pad;
+      return null;
     }
-    probe.tick=s.tick;
-    for (let i=0;i<forecastSeconds*stepHz;i++) {
+    if (point.kind==='orbit' && (!b || !capability(b).orbit || !orbitClear(point,b))) return 'orbit';
+    if (!clear(point.position,point.kind==='recent' ? cfg.clearance : 0)) return 'clearance';
+    for(let j=0;j<3;j++) {
+      probe.position[j]=point.position[j];
+      probe.velocity[j]=point.velocity[j];
+    }
+    probe.tick=tick;
+    for(let i=0;i<cfg.forecastSeconds*stepHz;i++) {
       probe.tick++;
-      if (move(probe) || !clear(probe.position,clearance/2)) return false;
+      if (move(probe)) return 'collision';
     }
-    return probe.position.every(Number.isFinite) && probe.velocity.every(Number.isFinite);
+    if (!vector(probe.position) || !vector(probe.velocity)) return 'diverged';
+    if (point.kind==='recent' && !clear(probe.position,1)) return 'low-clearance';
+    // A candidate just outside the 5 s horizon may still point directly
+    // back into the same hazard. Reject this residual approach as well.
+    if (point.kind==='recent' || point.kind==='spawn') {
+      const v=probe.velocity, v2=dot(v,v), p=probe.position;
+      for (const b of solids) {
+        const x=p[0]-b.position[0],y=p[1]-b.position[1],z=p[2]-b.position[2];
+        const toward=-(x*v[0]+y*v[1]+z*v[2]);
+        if (toward>0 && toward<v2*cfg.preferredAge &&
+            (x*x+y*y+z*z-contactRadius(b)**2)*v2<toward*toward) return 'inbound';
+      }
+    }
+    return null;
   }
-
-  function restore(s,body,normal) {
-    const h=s.history, candidates=[];
-    const impact=[...s.position];
+  function load(s,raw) {
+    if (!Array.isArray(raw)) return;
+    for(const p of raw.slice(0,3)) {
+      if (!p || p.schema!==1 || p.layoutId!==layoutId || p.worldVersion!==stamp.worldVersion ||
+          !['recent','landed','orbit'].includes(p.kind) || p.phase!==(p.kind==='landed'?'landed':'free') ||
+          (!index.has(p.bodyId) && p.bodyId!==null) || !Number.isSafeInteger(p.tick) || p.tick<0 ||
+          !Number.isSafeInteger(p.sequence) || p.sequence<0 || p.sequence>=Number.MAX_SAFE_INTEGER ||
+          !vector(p.quaternion,4) || !vector(p.position) || !vector(p.velocity) ||
+          Math.abs(Math.hypot(...p.quaternion)-1)>1e-6 || length(p.velocity)>cruiseSpeed+1e-6) {
+        s.rejections.push('invalid-anchor');
+        continue;
+      }
+      const a={...stamp,kind:p.kind,phase:p.phase,bodyId:p.bodyId,tick:p.tick,sequence:p.sequence,
+        position:[...p.position],velocity:[...p.velocity],quaternion:p.quaternion.map(x=>x/Math.hypot(...p.quaternion))};
+      if (a.kind==='landed' && vector(p.normal)) a.normal=[...p.normal];
+      const reason=validate(a,s.tick);
+      if (reason) {s.rejections.push(reason);continue;}
+      s.history.saved[a.kind]=a;
+      s.history.sequence=Math.max(a.sequence,s.history.sequence);
+    }
+  }
+  function candidates(s,age) {
+    const h=s.history, list=[];
     for (let i=h.count-1;i>=0;i--) {
       const k=((h.start+i)%capacity)*stride;
-      const age=s.tick-h.data[k];
-      if (age>=historySeconds*stepHz) break;
-      const distance=Math.hypot(impact[0]-h.data[k+1],impact[1]-h.data[k+2],impact[2]-h.data[k+3]);
-      if (distance<=recoveryConfig.maxDistance) candidates.push({distance,k});
+      const elapsed=s.tick-h.data[k];
+      if (elapsed>=cfg.historySeconds*stepHz) break;
+      if (elapsed>=age*stepHz && h.data[k+11]!==h.excluded && h.data[k+11]!==h.lastUse) list.push(k);
     }
-    // Newest wins ties. Bound the number of integrations in a dense cluster.
-    candidates.sort((a,b)=>a.distance-b.distance);
-    for (const {k} of candidates.slice(0,recoveryConfig.trials)) {
-      for (let j=0;j<3;j++) {
-        s.position[j]=h.data[k+1+j];
-        s.velocity[j]=h.data[k+4+j];
+    return list;
+  }
+  function recent(s) {
+    const h=s.history, points=Object.values(h.saved).sort((a,b)=>b.sequence-a.sequence);
+    for (const k of candidates(s,0).slice(0,3)) points.push(read(h,k));
+    points.sort((a,b)=>b.sequence-a.sequence);
+    for (const p of points) {
+      if (p.sequence===h.lastUse || p.sequence===h.excluded) continue;
+      const copy=structuredClone(p);
+      if (!validate(copy,s.tick)) return copy;
+    }
+    return null;
+  }
+  function anchors(s) {
+    const saved=structuredClone(s.history.saved);
+    for (const k of candidates(s,0).slice(0,3)) {
+      const p=read(s.history,k);
+      if (!validate(p,s.tick)) {saved.recent=p;break;}
+    }
+    return Object.values(saved);
+  }
+  function trimmed(point,body) {
+    const n=normal(point.position,body);
+    const vr=dot(point.velocity,n);
+    const v=point.velocity.map((x,j)=>x-vr*n[j]);
+    const scale=Math.min(1,cfg.trimSpeed/Math.max(1e-9,length(v)));
+    const velocity=v.map((x,j)=>x*scale+n[j]*cfg.escapeSpeed);
+    return {...point,velocity};
+  }
+  function restore(s,b,n) {
+    const event=s.contact, h=s.history;
+    h.excluded=h.lastUse;
+    h.orbitSteps=h.groundSteps=0;
+    s.rejections=[];
+    event.trials=0;
+    function attempt(point,source,adjusted=false) {
+      if (++event.trials>cfg.trials) throw new Error('Rescue budget exceeded');
+      const reason=validate(point,s.tick);
+      if (reason) {s.rejections.push(source+':'+reason);return null;}
+      Object.assign(event,{source,velocityAdjusted:adjusted,sourceTick:point.tick,sampleTick:point.tick,
+        sequence:point.sequence});
+      h.lastUse=point.sequence;
+      return point;
+    }
+    if (b && (event.kind==='hard' || event.kind==='pressure')) {
+      const local={kind:'local',position:b.position.map((x,j)=>x+n[j]*(contactRadius(b)+cfg.localHeight)),
+        quaternion:s.quaternion.slice(),velocity:n.map(x=>x*cfg.escapeSpeed)};
+      const result=attempt(local,'local',true);
+      if (result) return result;
+    }
+    if (b) {
+      const ids=candidates(s,cfg.historyAge);
+      const first=ids.length ? read(h,ids[0]) : null;
+      const late=ids.find(k=>s.tick-h.data[k]>cfg.preferredAge*stepHz);
+      if (first && s.tick-first.tick<=cfg.preferredAge*stepHz) {
+        const result=attempt(first,'trail') || attempt(trimmed(first,b),'trail',true);
+        if (result) return result;
       }
-      trim(s.position,s.velocity,body);
-      if (!safe(s)) continue;
-      for (let j=0;j<4;j++) s.quaternion[j]=h.data[k+7+j];
-      s.contact.sampleTick=h.data[k];
-      return 'trail';
+      for(const a of [h.saved.landed,h.saved.orbit,h.saved.recent]) {
+        if (!a || a.sequence===h.excluded || a.sequence===h.lastUse || event.trials>=cfg.trials-2) continue;
+        const other=index.get(a.bodyId);
+        if (!other || (other.id!==b.id && (!b.group || b.group!==other.group))) continue;
+        const result=attempt(structuredClone(a),a.kind==='recent'?'saved':a.kind);
+        if (result) return result;
+      }
+      const older=late ?? ids[Math.floor(ids.length/2)];
+      if (older!==undefined && (older!==ids[0] || late===older) && event.trials<cfg.trials-2) {
+        const point=read(h,older);
+        const result=attempt(point,'trail');
+        if (result) return result;
+        if(event.trials<cfg.trials-2) {
+          const adjusted=attempt(trimmed(point,b),'trail',true);
+          if (adjusted) return adjusted;
+        }
+      }
     }
-    // No recent point, or unsafe after trim. Expand radially until clear of
-    // every boundary, including a companion on the same side of the primary.
-    for (let gap=2*clearance;gap<1e7;gap*=2) {
-      const r=contactRadius(body)+gap;
-      for (let j=0;j<3;j++) s.position[j]=body.position[j]+normal[j]*r;
-      s.velocity.fill(0);
-      trim(s.position,s.velocity,body);
-      if (safe(s)) return 'local';
-    }
-    throw new RangeError('No safe recovery position in this world');
+    const initial={...spawn,kind:'spawn'};
+    return attempt(initial,'spawn') || attempt({...initial,velocity:[0,0,0]},'spawn',true);
   }
   const oldest=h=>h.count ? h.data[h.start*stride] : null;
-  return {history,sample,restore,oldest};
+  return {history,sample,restore,oldest,recent,anchors,load,validate};
 }

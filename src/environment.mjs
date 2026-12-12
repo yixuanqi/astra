@@ -66,6 +66,7 @@ function setup(b,index) {
     spec.axis=unit(cross(radial,cross([.15,1,.35],radial)));
     spec.range=spec.ring+6;
   } else if(b.kind==='nebula') spec.range=b.visualRadius;
+  else if(b.kind==='lens') spec.range=80;
   else if(b.kind==='pulsar') {
     const n=spec.axis;
     // Images of X and Z under the minimal rotation from Y to the spin axis.
@@ -97,15 +98,14 @@ export function createEnvironment(bodies) {
       const d=Math.max(1e-9,Math.sqrt(d2)), h=Math.max(0,d-b.radius);
       switch(b.kind) {
         case 'ocean':
-          out.atmosphere=(1-ramp(.04,.95,h))**2;
+          out.atmosphere=1-ramp(0,limits.airHeight,h);
           out.cloud=ramp(.24,.32,h)*(1-ramp(.34,.43,h));
-          out.drag+=limits.airDrag*out.atmosphere+limits.cloudDrag*out.cloud;
           break;
         case 'rogue':
           out.aurora=Math.exp(-23*Math.abs(Math.abs(dot(p,axis)/d)-.78))*(1-ramp(.57,3,h));
           break;
         case 'lens':
-          out.tide=(1-ramp(0,20,h))*(b.radius/d)**1.5;
+          out.tide=(1-ramp(70,80,d))*Math.min(1,(b.radius/d)**3);
           break;
         case 'giant': {
           const height=dot(p,axis);
@@ -114,9 +114,8 @@ export function createEnvironment(bodies) {
           const gap=ramp(.025,.035,Math.abs(f-.61))*(.36+.64*ramp(.003,.011,Math.abs(f-.8)));
           out.ring=(1-ramp(.03,.44,Math.abs(height)))*ramp(0,.08,f)*(1-ramp(.84,1,f))*gap
             *(.83+.17*Math.sin(68*f));
-          out.pressure=(1-ramp(0,limits.giantCloudTop,h))**2;
+          out.pressure=1-ramp(0,limits.giantCloudTop,h);
           out.cloud=1-ramp(.15,limits.giantCloudTop,h);
-          out.drag+=limits.gasDrag*out.pressure;
           break;
         }
         case 'pulsar': {
@@ -150,13 +149,20 @@ export function createEnvironment(bodies) {
         }
       }
     }
-    // Sparse grains give fast crossings a short impulse. At circular orbital
-    // speeds they are purely tracers, with no secular loss of angular momentum.
-    if(velocity && (out.ring || out.belt)) {
-      out.drag+=ramp(2,9,Math.hypot(...velocity))*(out.ring*limits.ringDrag+out.belt*limits.beltDrag);
+    // Quiescent gas only. The ring and belt are transparent tracer fields.
+    if(velocity && (out.atmosphere || out.pressure)) {
+      const speed=Math.sqrt(dot(velocity,velocity));
+      if(speed>0) out.drag=Math.min(limits.maxAirDrag/speed,limits.airDrag*out.atmosphere*speed)
+        +Math.min(limits.maxGasDrag/speed,limits.gasDrag*out.pressure*speed);
     }
     out.signal=(1-.8*out.dust)*(1-.9*out.tide)*(1-.65*out.pressure)*(1-.4*out.eclipse);
     return out;
   }
   return {sample};
+}
+
+export function applyMedium(v,field,seconds) {
+  // Clamp each half-step to guarantee non-positive work without reversal.
+  const factor=Math.max(0,1-field.drag*seconds);
+  for(let j=0;j<3;j++) v[j]*=factor;
 }

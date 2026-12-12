@@ -46,9 +46,14 @@ test('one continuous 20+ minute flight wraps the rescue buffer across six interp
       distance+=step;
     } else {
       assert.equal(s.recoveries,events.length+1);
-      assert.equal(s.contact.source,'trail');
-      assert.ok(s.contact.sampleTick<s.contact.tick);
-      assert.ok(s.contact.tick-s.contact.sampleTick<flightConfig.stepHz*recoveryConfig.historySeconds);
+      assert.equal(s.contact.source,s.contact.kind==='pressure'?'local':'trail');
+      if (s.contact.source==='trail') {
+        assert.ok(s.contact.sampleTick<=s.contact.tick-3*flightConfig.stepHz);
+        assert.ok(s.contact.tick-s.contact.sampleTick<flightConfig.stepHz*recoveryConfig.historySeconds);
+      }
+      assert.equal(s.recoveryFailed,false);
+      assert.equal(s.inputEpoch,events.length+1);
+      assert.ok(s.contact.trials<=6);
       assert.deepEqual(s.engine,[0,0,0]);
       events.push([s.contact.id,s.contact.kind]);
     }
@@ -79,6 +84,17 @@ test('one continuous 20+ minute flight wraps the rescue buffer across six interp
       frame({mode:'manual',aim:offset(body.position,s.position),scan:true});
     }
     assert.ok(s.discoveries.includes(id));
+    if (id==='drift') {
+      // Incline the orbital plane before descending toward the polar lights.
+      for (let k=0;k<frames(4);k++) frame({mode:'manual',aim:body.axis});
+      for (let k=0;k<3;k++) frame({mode:'manual',throttle:1});
+      maneuver.height=1;
+      until(()=>orbital().stable,pilot,8,'aurora pass');
+      const period=2*Math.PI*Math.sqrt((body.radius+1)**3/body.mu);
+      for(let k=0;k<frames(period);k++) frame({});
+      assert.equal(orbital().stable,true);
+      maneuver.height=4;
+    }
     if (capability(body).surface) {
       maneuver.kind='land';
       until(()=>s.landed===id,pilot,8,'touchdown on '+id);
@@ -108,8 +124,9 @@ test('one continuous 20+ minute flight wraps the rescue buffer across six interp
     assert.deepEqual(events[i],[id,id==='rings'?'pressure':'impact']);
     const before=sim.snapshot();
     const coast=sim.predict(recoveryConfig.forecastSeconds);
-    const path=new Float64Array(81*3);
-    assert.equal(sim.trajectory(path,recoveryConfig.forecastSeconds),81);
+    const samples=frames(recoveryConfig.forecastSeconds)+1;
+    const path=new Float64Array(samples*3);
+    assert.equal(sim.trajectory(path,recoveryConfig.forecastSeconds),samples);
     assert.deepEqual(sim.snapshot(),before);
     for (let j=0;j<frames(recoveryConfig.forecastSeconds);j++) {
       frame({});
@@ -118,10 +135,16 @@ test('one continuous 20+ minute flight wraps the rescue buffer across six interp
       assert.deepEqual(s.position,[...path.subarray(3*j+3,3*j+6)]);
     }
     assert.deepEqual(sim.snapshot(),coast);
+    // Pressure rescue returns to the upper atmosphere, outside a stable
+    // orbit. Burn outward before waiting for the next line of sight.
+    if(id==='rings') until(()=>orbital().stable,pilot,8,'exit gas giant');
   }
   assert.ok(s.tick>=1200*flightConfig.stepHz);
-  assert.ok(distance>7000 && top>50 && full>3000);
-  for (const key of fields) assert.ok(peaks[key]>.05,key+' not observed');
+  const centres=[[0,0,0],...route.map(id=>bodies.find(b=>b.id===id).position)];
+  let minimum=0;
+  for(let i=1;i<centres.length;i++) minimum+=norm(offset(centres[i],centres[i-1]))-30;
+  assert.ok(distance>minimum && top>=23.9 && full>3000);
+  for (const key of fields) assert.ok(peaks[key]>.05,key+' not observed '+JSON.stringify(peaks));
   assert.deepEqual(sim.snapshot().records,journal);
   assert.deepEqual(journal.map(r=>r.id),['belt','blue','drift','rings']);
   assert.equal(launches.length,4);

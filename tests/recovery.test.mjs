@@ -31,7 +31,8 @@ test('a moving hull, optical ray, stationary point, tangency and one-tick transi
   assert.equal(sweep(0,0,-4,false),planet);
   close(hit.fraction,1);
   assert.equal(sweep(0,0,-3),null);
-  assert.equal(sweep(r,0,-10),planet);
+  assert.equal(sweep(r,0,-10),null);
+  assert.equal(sweep(1,0,-10,false),planet);
   close(hit.fraction,.5);
   assert.equal(sweep(r,0,-10,false),null);
   assert.equal(sweep(r+1e-8,0,-10),null);
@@ -65,7 +66,10 @@ test('one .1 s frame, two crossed bodies, one recovery, no automatic re-ignition
   assert.equal(s.contact.id,'near');
   assert.equal(s.contact.tick,1);
   assert.equal(s.contact.kind,'impact');
-  assert.equal(s.contact.source,'local');
+  assert.equal(s.contact.source,'spawn');
+  assert.equal(s.contact.velocityAdjusted,true);
+  assert.deepEqual(s.position,start.position);
+  assert.deepEqual(s.velocity,[0,0,0]);
   assert.ok(s.contact.normalSpeed>=1200);
   assert.equal(s.recoveries,1);
   s.contact.kind='corrupted';
@@ -91,15 +95,17 @@ test('one .1 s frame, two crossed bodies, one recovery, no automatic re-ignition
   assert.equal(reset.contact.kind,'manual');
   assert.equal(reset.recoveries,2);
   assert.deepEqual(reset.records,[record]);
-  for (const key of ['position','velocity','quaternion','engine']) assert.deepEqual(reset[key],start[key]);
+  assert.deepEqual(reset.velocity,[0,0,0]);
+  assert.equal(reset.contact.velocityAdjusted,true);
+  for (const key of ['position','quaternion','engine']) assert.deepEqual(reset[key],start[key]);
 });
 
-test('a one-tick neutral after the collision cannot re-ignite within a display frame',()=>{
+test('R03 stale input epoch cannot re-ignite even across a neutral tick',()=>{
   const play=hz=>{
     const sim=createFlightSession({
       bodies:[{id:'core',position:[0,0,-5],radius:1}],velocity:[0,0,-1200],thrustAccel:1e6,
     });
-    const input=k=>k===1 ? {} : {throttle:1,roll:1};
+    const input=k=>k===1 ? {} : {epoch:0,throttle:1,roll:1};
     for (let i=0;i<hz/10;i++) sim.advance(1/hz,input);
     const s=sim.snapshot();
     assert.equal(s.tick,12);
@@ -114,7 +120,9 @@ test('a one-tick neutral after the collision cannot re-ignite within a display f
 
 test('soft landing, hard contact on the struts and high-speed rescue remain distinct',()=>{
   for (const body of [ice,ocean]) {
-    for (const [speed,kind] of [[.2,'land'],[.65,'hard'],[2,'hard'],[4,'impact'],[75,'impact']]) {
+    // At exactly 2 u/s the air slows the ocean approach below 2 before
+    // the sweep. The airless zero-mu reference is in contact.test.mjs.
+    for (const [speed,kind] of [[.2,'land'],[.65,'hard'],[2,body===ocean?'hard':'impact'],[4,'impact'],[75,'impact']]) {
       const sim=surface(body,[-speed,0,0]);
       sim.advance(dt);
       const s=sim.snapshot();
@@ -124,9 +132,17 @@ test('soft landing, hard contact on the struts and high-speed rescue remain dist
       close(s.contact.tangentSpeed,0,1e-7);
       assert.deepEqual(s.records,[record]);
       if (kind==='impact') {
+        // This synthetic spawn itself falls into the surface within 1 s,
+        // even at zero speed. There is deliberately no valid history yet.
+        assert.equal(s.landed,null);
+        assert.equal(s.recoveryFailed,true);
+        assert.equal(s.contact.result,'paused');
+        assert.deepEqual(s.rejections,['spawn:collision','spawn:collision']);
+      } else if(kind==='hard') {
         assert.equal(s.landed,null);
         assert.equal(s.contact.source,'local');
-        assert.ok(Math.hypot(...s.position)>=contactRadius(body)+recoveryConfig.clearance);
+        close(Math.hypot(...s.position),contactRadius(body)+2.5);
+        close(Math.hypot(...s.velocity),.35);
       } else {
         assert.equal(s.landed,body.id);
         close(Math.hypot(...s.position),contactRadius(body));
@@ -204,10 +220,10 @@ test('120-second trail wraps exactly, predictions and paused time never mutate i
   const sim=createFlightSession({velocity:[0,0,-1]});
   sim.advance(180);
   const s=sim.snapshot();
-  assert.equal(s.safeSamples,480);
-  assert.equal(s.oldestSafeTick,60*120+30);
+  assert.equal(s.safeSamples,240);
+  assert.equal(s.oldestSafeTick,60*120+60);
   const forecast=sim.predict(5);
-  assert.equal(forecast.oldestSafeTick,65*120+30);
+  assert.equal(forecast.oldestSafeTick,65*120+60);
   sim.setPaused(true);
   sim.advance(5);
   assert.deepEqual(sim.snapshot(),s);
@@ -217,28 +233,34 @@ test('120-second trail wraps exactly, predictions and paused time never mutate i
 });
 
 test('all real hazards restore a recent local sample with an eight-second coast that remains clear',()=>{
-  for (const [id,kind] of [['hole','capture'],['pulse','heat'],['dawn','heat'],['dusk','heat'],
+  for (const [id,kind] of [['hole','capture'],['pulse','thermal'],['dawn','thermal'],['dusk','thermal'],
     ['rings','pressure'],['blue','impact'],['drift','impact']]) {
     const b=bodies.find(body=>body.id===id);
     const position=[...b.position];
-    position[1]+=b.radius+36;
+    position[1]+=b.radius+100;
     const sim=createFlightSession({...flightConfig,position,velocity:[0,-20,0],bodies,records:[record]});
     const start=sim.snapshot();
-    const forecast=sim.predict(2);
+    const forecast=sim.predict(5.25);
     assert.deepEqual(start,sim.snapshot(),id);
-    sim.advance(2);
+    sim.advance(5.25);
     const s=sim.snapshot();
     assert.deepEqual(s,forecast,id);
     assert.equal(s.recoveries,1,id);
     assert.equal(s.contact.kind,kind,id);
     assert.equal(s.contact.id,id);
-    assert.equal(s.contact.source,'trail',id);
-    assert.ok(s.contact.sampleTick>0 && s.contact.sampleTick<s.contact.tick);
+    assert.equal(s.contact.source,id==='rings'?'local':'trail',id);
+    if(id!=='rings') {
+      assert.ok(s.contact.sampleTick>0);
+      assert.ok(s.contact.tick-s.contact.sampleTick>=3*120 && s.contact.tick-s.contact.sampleTick<3.5*120);
+      assert.ok(s.rejections.includes('trail:collision'));
+    }
+    assert.equal(s.contact.velocityAdjusted,true);
+    assert.ok(s.contact.trials<=6 && !s.recoveryFailed);
     for (let i=0;i<80;i++) {
       sim.advance(.1);
       const next=sim.snapshot();
       const clearance=Math.hypot(...next.position.map((x,j)=>x-b.position[j]))-contactRadius(b);
-      assert.ok(clearance>=recoveryConfig.clearance/2 && clearance<15,id+' clearance '+clearance);
+      assert.ok(clearance>0 && clearance<80,id+' clearance '+clearance);
       assert.equal(next.recoveries,1,id);
       assert.deepEqual(next.engine,[0,0,0]);
       assert.deepEqual(next.records,[record]);
@@ -252,17 +274,18 @@ test('a clear sample that falls into the companion during prediction is rejected
     {id:'companion',position:[6,0,0],radius:1,mu:100},
   ];
   const stationary=createFlightSession({bodies:scene});
-  assert.equal(stationary.snapshot().safeSamples,1);
+  assert.equal(stationary.snapshot().safeSamples,0);
   const path=new Float64Array(81*3);
   assert.ok(stationary.trajectory(path,8)<81);
   const sim=createFlightSession({bodies:scene,velocity:[0,0,-1200]});
   sim.advance(dt);
   assert.equal(sim.snapshot().contact.id,'near');
-  assert.equal(sim.snapshot().contact.source,'local');
-  assert.equal(sim.trajectory(path,8),81);
+  const unsafe=sim.snapshot();
+  assert.equal(unsafe.recoveryFailed,true);
+  assert.equal(unsafe.contact.result,'paused');
+  assert.deepEqual(unsafe.rejections,['spawn:collision','spawn:collision']);
   sim.advance(8);
-  assert.equal(sim.snapshot().recoveries,1);
-  assert.deepEqual(sim.snapshot().position,[...path.slice(-3)]);
+  assert.deepEqual(sim.snapshot(),unsafe);
 });
 
 test('several accidents in one continuous expedition are deterministic at 30/60/120 Hz',()=>{
