@@ -34,7 +34,9 @@ async function click(id) {
 async function capture(name) {
   const s=report.scenes[name]=await state();
   console.log(name,s.tick,s.plan,s.mode,s.altitude,s.orbit,s.stable);
-  const png = await page.screenshot({path:join(output,name+'.png')});
+  // A virtual-clock burst can queue many SwiftShader frames before the
+  // compositor reads back a PNG. Only the readback gets a longer deadline.
+  const png = await page.screenshot({path:join(output,name+'.png'),timeout:hardware?15000:60000});
   if (name==='landscape' || name==='phone-compact') {
     // Sample the unobstructed world beside the ship, not the DOM instruments.
     const fraction = await page.evaluate(async data=>{
