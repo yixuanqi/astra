@@ -76,6 +76,20 @@ jobs:
           path: offline/ASTRA.html
           if-no-files-found: error
           retention-days: 14
+      - name: Archive exact source and checksums
+        run: |
+          git archive --format=zip --prefix=astra/ -o astra-source.zip HEAD
+          sha256sum astra-source.zip offline/ASTRA.html > SHA256SUMS
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: astra-source
+          path: |
+            astra-source.zip
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
       - name: Prepare verified site for GitHub Pages
         if: github.repository == 'yixuanqi/astra' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-pages-artifact@v4
