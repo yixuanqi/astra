@@ -1,6 +1,24 @@
 // ASTRA single-lens flight view. Noise, disk emission and RK2 ray equation adapted
 // from yixuanqi/PhotoGallery, docs/gravity-lens/index.html (blob 62ffee7).
 import * as THREE from 'three';
+import {sceneryQuality} from './catalog.mjs';
+
+// Seeded lattice, 256 KiB. Smooth interpolation is done by the sampler
+// instead of hashing the eight corners for every octave of every fragment.
+function turbulenceField() {
+  const voxels = new Uint8Array(64 ** 3);
+  let seed = 1729;
+  for (let i = 0; i < voxels.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    voxels[i] = seed >>> 24;
+  }
+  const field = new THREE.Data3DTexture(voxels, 64, 64, 64);
+  field.format = THREE.RedFormat;
+  field.wrapS = field.wrapT = field.wrapR = THREE.RepeatWrapping;
+  field.minFilter = field.magFilter = THREE.LinearFilter;
+  field.needsUpdate = true;
+  return field;
+}
 
 const vertexShader = /* glsl */ `
 precision highp float;
@@ -26,8 +44,11 @@ out vec4 fragColor;
 uniform vec3 uObserver;
 uniform mat4 uClipFromLocal;
 uniform float uTime;
+uniform highp sampler3D uTurbulence;
 uniform vec3 uDiskRight, uDiskNormal, uDiskForward;
 uniform bool uLow, uLensing;
+uniform int uRaySteps;
+uniform float uRayStride;
 const float uDiskInner = 2.2;
 const float uDiskOuter = 8.0;
 
@@ -50,31 +71,18 @@ float noise3D(vec3 p) {
   vec3 f = fract(p);
   vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
 
-  float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-  float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-  float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-  float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-  float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-  float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-  float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-  float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-
-  return mix(
-    mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
-    mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
-    u.z
-  );
+  return textureLod(uTurbulence, (i + u + 0.5) / 64., 0.).r;
 }
 
 float fbm4(vec3 p) {
   float val = 0.0;
   float amp = 0.52;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < (uLow ? 3 : 4); i++) {
     val += amp * noise3D(p);
     p = p * 2.03 + vec3(11.3, 7.7, 19.1);
     amp *= 0.5;
   }
-  return val;
+  return val + (uLow ? 0.0325 : 0.);
 }
 
 vec3 starColorTemp(float t) {
@@ -87,7 +95,7 @@ vec3 starColorTemp(float t) {
   return mix(warmGold, deepAmber, (t - 0.72) / 0.28);
 }
 
-vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float radius) {
+vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float radius, float angle) {
   vec3 p = dir * scale;
   vec3 cell = floor(p);
   vec3 f = fract(p);
@@ -98,13 +106,19 @@ vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float 
 
   float prob = hash31(cell + 17.31);
   float mag = pow(prob, densityPow);
-  float core = exp(-d2 / (radius * radius));
-  float halo = exp(-d2 / (radius * radius * 8.5)) * 0.13 * smoothstep(0.68, 1.0, prob);
+  // Widen sub-pixel stars while limiting their integrated brightness.
+  // Fade unresolved caustics instead of drawing moving strings of hot pixels.
+  float pixel = scale * angle;
+  float r2 = radius * radius;
+  float variance = min(.027, r2 + pixel * pixel * .125);
+  float core = exp(-d2 / variance) * r2 / variance;
+  float halo = exp(-d2 / (r2 * 8.5)) * 0.12 * smoothstep(0.68, 1.0, prob);
+  mag *= 1. - smoothstep(.28, 1.25, pixel);
 
   return starColorTemp(hash31(cell + 91.7)) * (core + halo) * mag * brightness;
 }
 
-vec3 sampleDeepSpaceSky(vec3 dir) {
+vec3 sampleDeepSpaceSky(vec3 dir, float angle) {
   // The band is anchored in world space, with a turbulent dust lane.
   float broad = fbm4(3.8 * dir + vec3(1.2, -0.5, 2.4));
   float detail = fbm4(dir * 14.0 + broad * 2.5);
@@ -119,10 +133,12 @@ vec3 sampleDeepSpaceSky(vec3 dir) {
   col += haze * (0.035 + knot * knot * (0.24 + 1.85 * band)) * shadow;
   col += vec3(0.19, 0.24, 0.38) * max(0.0, detail - 0.48) * band * broad * shadow;
   float spread = 0.75 + 0.82 * band * shadow;
-  col += starLayer(dir, 52.0, 12.5, 3.4 * spread, 0.061);
-  col += starLayer(dir, 112.0, 8.7, 1.6 * spread, 0.076);
-  col += starLayer(dir, 217.0, 8.0, 0.86 * spread, 0.085);
-  if (!uLow) col += starLayer(dir, 353.0, 5.2, 0.50 * band * shadow, 0.115);
+  col += vec3(.22, .098, .048) * band * shadow * smoothstep(.56, .91, detail) * broad;
+  col += starLayer(dir, 52.0, 12.5, 3.4 * spread, 0.061, angle);
+  col += starLayer(dir, 112.0, 8.7, 1.6 * spread, 0.076, angle);
+  col += starLayer(dir, 217.0, 8.0, 0.86 * spread, 0.085, angle);
+  if (!uLow) col += starLayer(dir, 353.0, 5.2, 0.50 * band * shadow, 0.115, angle);
+  col *= 1. - .49 * smoothstep(.03, .27, angle);
   return col;
 }
 
@@ -146,10 +162,13 @@ vec3 blackbodyColor(float t) {
   return mix(c3, c4, smoothstep(1.38, 2.10, t));
 }
 
-// Evaluates accretion disk emission & optical opacity at an exact 3D equatorial crossing
+// Spectral shift for a stationary observer at a finite radius. Circular
+// orbital speeds are capped in the stylized inner, unstable disk.
 void evalAccretionDiskHit(
   vec3 relHit,
   vec3 rayDirUnit,
+  float observerLapse,
+  float footprint,
   out vec3 outEmission,
   out float outAlpha
 ) {
@@ -176,7 +195,7 @@ void evalAccretionDiskHit(
   float omega = 1.40 / pow(rRatio, 1.28);
   float spiralWind = log(rRatio) * 5.4;
 
-  float cycle = uTime * 0.09;
+  float cycle = uTime * .13;
   float ph0 = fract(cycle);
   float ph1 = fract(cycle + 0.5);
   float w0 = 1.0 - abs(2.0 * ph0 - 1.0);
@@ -194,36 +213,38 @@ void evalAccretionDiskHit(
   float fine1 = fbm4(vec3(f1 * 1.02, rHit * 1.08 - ph1 * 0.45));
   float fineFlow = fine0 * w0 + fine1 * w1;
 
-  // Seamless radial plasma rings sculpted by sheared turbulence
-  float rings = 0.62 + 0.38 * sin(rHit * 13.0 - uTime * 0.85 + baseFlow * 5.2);
-  rings *= 0.88 + 0.12 * sin(38.0 * rHit + fineFlow * 9.0 - uTime * 0.55);
-  float density = mix(0.28, 1.48, baseFlow * 0.60 + fineFlow * 0.40) * rings;
+  // Reduce high-frequency contrast as rings become thinner than a pixel.
+  float cosInc = abs(dot(rayDirUnit, uDiskNormal));
+  float span = footprint / max(.22, cosInc);
+  float filaments = sin(9.2 * rHit - uTime * 1.32 + baseFlow * 8.2 + fineFlow * 2.4);
+  float rings = .72 + .28 * filaments * (1. - smoothstep(.12, .55, span));
+  rings *= .91 + .09 * sin(28. * rHit + fineFlow * 9. - uTime * .55)
+                     * (1. - smoothstep(.045, .21, span));
+  float density = mix(.16, 1.57, smoothstep(.26,.80,baseFlow * .6 + fineFlow * .4)) * rings;
 
   // Continuous Relativistic Doppler Beaming + Gravitational Redshift
   vec3 phiHat = normalize(cross(uDiskNormal, relHit));
   float rs0 = 1.0;
-  float beta = clamp(sqrt(0.5 * rs0 / max(rHit - 0.55 * rs0, 0.5 * rs0)), 0.06, 0.66);
+  float beta = min(.6, sqrt(.5 / (rHit - 1.)));
   float gammaInv = sqrt(1.0 - beta * beta);
   float cosDoppler = dot(phiHat, -rayDirUnit);
-  float gravRedshift = sqrt(clamp(1.0 - rs0 / max(rHit, rs0 * 1.06), 0.20, 1.0));
-
+  float gravRedshift = sqrt(1. - rs0 / rHit) / observerLapse;
   float gRaw = (gammaInv / max(1.0 - beta * cosDoppler, 0.24)) * gravRedshift;
-  float g = mix(1.0, gRaw, 0.82);
+  float g = mix(1., gRaw, .88);
 
   // Temperature falls radially outward and shifts smoothly with Doppler factor g
   float baseTemp = mix(1.18, 0.28, pow(uNorm, 0.62));
   float effTemp = clamp(baseTemp * pow(g, 1.18), 0.12, 2.25);
   vec3 col = blackbodyColor(effTemp);
 
-  float beamPower = pow(clamp(g, 0.38, 2.05), 2.75);
-  vec3 emission = col * density * radialEnv * beamPower * 3.50;
+  float beamPower = pow(clamp(g, .38, 2.05), 3.);
+  vec3 emission = col * density * radialEnv * beamPower * 2.55;
 
   // Subtle incandescent ISCO inner edge
   float iscoRim = exp(-uNorm * 13.5) * innerEnv * (0.65 + 0.35 * fineFlow);
-  emission += blackbodyColor(effTemp * 1.25) * iscoRim * beamPower * 1.30;
+  emission += blackbodyColor(effTemp * 1.15) * iscoRim * beamPower * .95;
 
   // Grazing incidence thickens optical depth smoothly
-  float cosInc = abs(dot(rayDirUnit, uDiskNormal));
   float alpha = clamp(radialEnv * (0.42 + 0.58 * baseFlow) * (0.48 + 0.36 / (cosInc + 0.38)), 0.0, 0.92);
 
   outEmission = emission;
@@ -257,22 +278,31 @@ vec3 acceleration(vec3 p, float force) {
 void main() {
   vec3 p = uObserver;
   vec3 v = normalize(vWorldRay);
+  float observerR = length(p);
+  float pixelWidth = max(length(dFdx(v)), length(dFdy(v))) * observerR;
+  float lapse = sqrt(max(.02, 1. - 1. / observerR));
   float s = dot(p, v);
+  // Convert the local ray to Schwarzschild coordinate velocity. Its
+  // tangential component is scaled by 1/lapse, the radial one is unchanged.
+  vec3 radial = p * (s / dot(p,p));
+  if (uLensing) v = radial + (v - radial) / lapse;
   float impact = length(cross(p,v));
-  float approach = s < 0.0 ? impact : length(p);
-  vec3 skyRay = weakField(p,v);
+  float approach = s < 0.0 ? impact : observerR;
+  vec3 skyRay = weakField(p,normalize(v));
   vec3 radiance = vec3(0.0);
   float transmission = 1.0;
   bool captured = false;
+  bool surface = false;
+  vec3 surfacePoint = p;
   gl_FragDepth = 1.0;
 
   if (approach < 14.0) {
     // Skip the distant inbound segment. For an isolated Schwarzschild
     // lens the angular momentum of the ray is conserved.
-    p += max(-s - 48.0, 0.0) * v;
+    p += max(-s - 48.0, 0.0) / dot(v,v) * v;
     float force = uLensing ? -1.5 * impact * impact : 0.0;
-    int budget = uLow ? 68 : 112;
-    for (int i = 0; i < budget; i++) {
+    float halfWidth = .058 + min(.095, pixelWidth * .34);
+    for (int i = 0; i < uRaySteps; i++) {
       float r = length(p);
       if (r < 1.02) {
         captured = true;
@@ -281,7 +311,7 @@ void main() {
       if (r > 9.0 && dot(p,v) > 0.0) break;
 
       // Adaptive midpoint integration, including all disk crossings.
-      float ds = clamp((r - 1.0) * (uLow ? 0.21 : 0.135), 0.028, 6.0);
+      float ds = clamp((r - 1.0) * uRayStride, 0.028, 6.0);
       float dt = ds / max(length(v), 1.0);
       vec3 pm = p + dt * 0.5 * v;
       vec3 vm = v + dt * 0.5 * acceleration(p,force);
@@ -289,26 +319,41 @@ void main() {
       vec3 vn = v + dt * acceleration(pm,force);
       float h = dot(p, uDiskNormal);
       float hn = dot(pn, uDiskNormal);
-      if ((h < 0.0) != (hn < 0.0)) {
-        float t = h / (h - hn);
+      // Integrate a thin slab over each segment. The difference of the
+      // smoothstep CDF remains valid across the plane. Its derivative
+      // handles coplanar rays, including a camera flying through the slab.
+      if (r < 10. && min(h, hn) < halfWidth && max(h, hn) > -halfWidth) {
+        float dh = h - hn;
+        float x = clamp(.5 + .25 * (h + hn) / halfWidth, 0., 1.);
+        float column = abs(dh) < .0001 ? 3. * x * (1. - x) / halfWidth :
+            (smoothstep(-halfWidth, halfWidth, h) - smoothstep(-halfWidth, halfWidth, hn)) / dh;
+        float t = abs(dh) < .0001 ? .5 :
+            .5 * (clamp((h - halfWidth) / dh, 0., 1.) + clamp((h + halfWidth) / dh, 0., 1.));
+        vec3 hit = mix(p,pn,t);
+        vec3 dir = normalize(mix(v,vn,t));
+        float weight = column * max(abs(dh), length(pn - p) * .068);
+        // Suppress the immediate foreground in transit so the glowing slab
+        // never fills the camera with a uniform veil.
+        weight *= smoothstep(.04, .37, distance(hit, uObserver));
         vec3 emission;
         float opacity;
-        evalAccretionDiskHit(mix(p,pn,t), normalize(mix(v,vn,t)), emission, opacity);
-        radiance += transmission * emission;
-        transmission *= 1.0 - opacity;
+        evalAccretionDiskHit(hit, dir, lapse, pixelWidth, emission, opacity);
+        float absorbed = 1. - pow(1. - opacity, weight);
+        radiance += transmission * emission * absorbed / max(.00001, opacity);
+        transmission *= 1. - absorbed;
+        if (!surface && transmission < .87) {
+          surfacePoint = hit;
+          surface = true;
+        }
       }
 
-      // Optically thin atmosphere and a narrow glow near the photon sphere.
+      // Optically thin atmosphere.
       float rm = length(pm);
       if (rm < 9.0) {
         float height = dot(pm, uDiskNormal);
         float envelope = smoothstep(2.0, 2.7, rm) * (1.0 - smoothstep(3.0, 9.0, rm));
-        float fog = exp(-height * height * 1.4) * envelope;
-        float ring = (rm - 1.5) * 11.0;
-        radiance += transmission * ds * (
-          vec3(0.047,0.013,0.003) * fog +
-          vec3(0.043,0.023,0.011) * exp(-ring*ring)
-        );
+        float fog = exp(-height * height * 12.) * envelope;
+        radiance += transmission * ds * vec3(.021,.006,.0015) * fog;
       }
       p = pn;
       v = vn;
@@ -317,19 +362,31 @@ void main() {
     skyRay = normalize(mix(outgoing, skyRay, smoothstep(10.0, 14.0, approach)));
   }
 
-  if (captured || length(p) < 1.5) {
-    vec4 clip = uClipFromLocal * vec4(p,1.0);
+  captured = captured || length(p) < 1.5;
+  float angle = max(length(dFdx(skyRay)), length(dFdy(skyRay)));
+  if (captured || surface) {
+    vec4 clip = uClipFromLocal * vec4(surface ? surfacePoint : p, 1.0);
     gl_FragDepth = clamp(0.5 + 0.5 * clip.z / max(clip.w, 0.00001), 0.0, 1.0);
-  } else {
-    radiance += transmission * sampleDeepSpaceSky(skyRay);
+  }
+  if (!captured) radiance += transmission * sampleDeepSpaceSky(skyRay, angle);
+  // Only near-critical rays linger around the photon sphere. Integrating a
+  // glowing spherical shell would also tint the center of the shadow.
+  if (uLensing && s < 0.) {
+    float sigma = max(.016, pixelWidth * .62);
+    float ring = (impact - 2.59807621) / sigma;
+    float corona = exp(-ring*ring) + .065 * exp(-ring*ring * .1);
+    radiance += transmission * transmission * vec3(1.,.52,.21) * (.018 / sigma) * corona;
   }
   float vignette = 1.0 - 0.115 * dot(vNdc, vNdc);
+  // Compress the white shoulder before ACES without flattening dark sky.
+  radiance /= 1. + .24 * max(radiance.r, max(radiance.g, radiance.b));
   fragColor = vec4(pow(acesFilm(radiance * vignette), vec3(1.0/2.2)), 1.0);
 }
 `;
 
 export function createSky() {
   const uniforms = {
+    uTurbulence: { value: turbulenceField() },
     uRayBasis: { value: new THREE.Matrix4() },
     uClipFromLocal: { value: new THREE.Matrix4() },
     uObserver: { value: new THREE.Vector3() },
@@ -338,6 +395,8 @@ export function createSky() {
     uDiskNormal: { value: new THREE.Vector3() },
     uDiskForward: { value: new THREE.Vector3() },
     uLow: { value: false },
+    uRaySteps: { value: 0 },
+    uRayStride: { value: 0 },
     uLensing: { value: true },
   };
   const material = new THREE.RawShaderMaterial({
@@ -354,12 +413,10 @@ export function createSky() {
   const spawnForward = new THREE.Vector3(0, 0, -1);
   const alignment = new THREE.Quaternion();
   const model = new THREE.Matrix4();
-  const roll = 0.12;
-  const tilt = 0.16;
 
   function render(renderer, camera, elapsedSeconds, body, quality) {
     camera.updateWorldMatrix(true, false);
-    const rs = body.radius * 0.5;
+    const rs = body.opticalRadius ?? body.radius * .5;
     center.fromArray(body.position);
     model.makeScale(rs, rs, rs).setPosition(center);
     uniforms.uClipFromLocal.value.copy(camera.projectionMatrix)
@@ -370,6 +427,8 @@ export function createSky() {
       .sub(center).multiplyScalar(1 / rs);
 
     // Keep the disk plane fixed in world space as the player flies around it.
+    const roll = body.diskRoll ?? .12;
+    const tilt = body.diskTilt ?? .16;
     alignment.setFromUnitVectors(spawnForward, center.normalize());
     const right = uniforms.uDiskRight.value.set(Math.cos(roll), Math.sin(roll), 0)
       .applyQuaternion(alignment);
@@ -377,13 +436,18 @@ export function createSky() {
       -Math.sin(roll) * Math.cos(tilt), Math.cos(roll) * Math.cos(tilt), Math.sin(tilt)
     ).applyQuaternion(alignment);
     uniforms.uDiskForward.value.crossVectors(right, normal);
-    uniforms.uLow.value = quality === 'low';
+    const low = quality === 'low';
+    const {raySteps, rayStride} = low ? sceneryQuality.low : sceneryQuality.high;
+    uniforms.uLow.value = low;
+    uniforms.uRaySteps.value = raySteps;
+    uniforms.uRayStride.value = rayStride;
     uniforms.uLensing.value = body.lensing !== false;
     uniforms.uTime.value = elapsedSeconds;
     renderer.render(scene, camera);
   }
 
   function dispose() {
+    uniforms.uTurbulence.value.dispose();
     geometry.dispose();
     material.dispose();
   }

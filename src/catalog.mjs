@@ -16,13 +16,14 @@ export const bodies = [
   {
     id:'hole', kind:'lens', name:'暮光黑洞', color:'#ffb778',
     position:[13,3,-53], mu:14, radius:5, scanRange:52,
+    opticalRadius:2.5, diskTilt:.16, diskRoll:.12,
     phenomenon:'引力透镜与吸积盘',
     note:'暗影上方浮起一道金弧。黑洞弯折了光路，连吸积盘远侧的光也能绕到眼前。试着从盘面上方再看一次。',
   },
   {
     id:'rings', kind:'giant', name:'织环星', color:'#ffcc9e',
     position:[111,42,-152], mu:18, radius:9, scanRange:60,
-    axis:[.28,1,-.32], rings:[1.27,2.36],
+    axis:[.28,1,-.09], rings:[1.27,2.36], lightFrom:'dawn',
     phenomenon:'环隙与行星本影',
     note:'宽阔的冰环里隔着几条深浅不同的缝。绕到背光面，星球投下的影子切断了整片环带。',
   },
@@ -60,6 +61,6 @@ export const bodies = [
 ];
 
 export const sceneryQuality = {
-  high:{nebulaSamples:24, streaks:840, cloudLayers:6},
-  low:{nebulaSamples:12, streaks:480, cloudLayers:4},
+  high:{raySteps:120, rayStride:.118, nebulaSamples:24, streaks:840, cloudLayers:6},
+  low:{raySteps:78, rayStride:.188, nebulaSamples:12, streaks:480, cloudLayers:4},
 };
