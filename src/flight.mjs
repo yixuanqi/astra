@@ -1,14 +1,15 @@
 // Right-handed body axes, forward = local -Z. Camera inputs never enter the
 // integrator. Reuse vectors in the tick loop, detach them at the API boundary.
 import {flightConfig} from './tuning.mjs';
-import {createGravity,createPilot,orbitLimits} from './orbit.mjs';
+import {capability} from './catalog.mjs';
+import {createGravity,createPilot} from './orbit.mjs';
+import {contactRadius,firstContact} from './recovery.mjs';
 
 const neutral = Object.freeze({});
 const idle = () => neutral;
 const input = value => Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
 const lengthSq = v => v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
 const dot = (a,b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
-const landable = b => b.id === 'blue' || b.id === 'drift';
 
 function copy(source, dest = []) {
   for (let i = 0; i < source.length; ++i) dest[i] = source[i];
@@ -81,21 +82,6 @@ function steer(ship, command, rate, response, dt, tuning) {
   frame(ship);
 }
 
-// Use a swept segment for both capture and line-of-sight tests.
-function blocked(start, end, bodies, except, surface = false) {
-  const x = end[0] - start[0], y = end[1] - start[1], z = end[2] - start[2];
-  const d2 = x*x + y*y + z*z;
-  for (let i = 0; i < bodies.length; ++i) {
-    const b = bodies[i];
-    if (b === except || !(b.radius > 0)) continue;
-    const u = b.position[0] - start[0], v = b.position[1] - start[1], w = b.position[2] - start[2];
-    const t = d2 ? Math.max(0, Math.min(1, (x*u + y*v + z*w) / d2)) : 0;
-    const radius = b.radius + (surface && landable(b) ? orbitLimits.contact : 0);
-    if ((u-x*t)**2 + (v-y*t)**2 + (w-z*t)**2 <= radius*radius) return b;
-  }
-  return false;
-}
-
 function focus(p, f, bodies, halfAngle) {
   let bestId = null, bestScore = -Infinity;
   for (let i = 0; i < bodies.length; ++i) {
@@ -109,7 +95,7 @@ function focus(p, f, bodies, halfAngle) {
     const angularSize = Math.asin(Math.min(1, radius / Math.max(distance, 1e-9)));
     const score = distance ? (x*f[0] + y*f[1] + z*f[2]) / distance : 1;
     if (score <= bestScore || score < Math.cos(halfAngle + angularSize)) continue;
-    if (blocked(p, b.position, bodies, b)) continue;
+    if (firstContact(p,b.position,bodies,b,null,false)) continue;
     bestId = b.id;
     bestScore = score;
   }
@@ -150,7 +136,7 @@ export function createFlightSession(options = {}) {
     quaternion: [...(options.quaternion ?? [0, 0, 0, 1])],
   };
   normalize(spawn.quaternion);
-  if (blocked(spawn.position, spawn.position, bodies)) {
+  if (firstContact(spawn.position,spawn.position,bodies,null,null,false)) {
     throw new RangeError('Spawn is inside a capture boundary');
   }
 
@@ -207,12 +193,15 @@ export function createFlightSession(options = {}) {
     if (speedSq > limitSq) scale(v, Math.sqrt(limitSq / speedSq));
   }
 
-  const next = [0, 0, 0];
+  const next = [0, 0, 0], intersection = {};
   function move(s, leaving) {
     kick(s);
     for (let j = 0; j < 3; j++) next[j] = s.position[j] + s.velocity[j] * dt;
-    const hit = blocked(s.position, next, bodies, leaving, true);
-    if (hit) return hit;
+    const hit = firstContact(s.position,next,bodies,leaving,intersection);
+    if (hit) {
+      for (let j=0;j<3;j++) s.position[j] += (next[j]-s.position[j])*intersection.fraction;
+      return hit;
+    }
     copy(next, s.position);
     kick(s);
     return null;
@@ -224,12 +213,12 @@ export function createFlightSession(options = {}) {
     const v = s.velocity, speedSq = lengthSq(v), engine = s.engine;
     for (let i=0;i<bodies.length;i++) {
       const b = bodies[i];
-      if (!landable(b) && b.id !== 'rings') continue;
+      if (!capability(b).orbit) continue;
       const x = b.position[0]-s.position[0], y = b.position[1]-s.position[1], z = b.position[2]-s.position[2];
       const d2 = x*x+y*y+z*z, d = Math.sqrt(d2);
       const along = x*s.forward[0]+y*s.forward[1]+z*s.forward[2];
       const toward = x*v[0]+y*v[1]+z*v[2], closing = toward/d;
-      const safe = b.radius+orbitLimits.contact;
+      const safe = contactRadius(b);
       const rayHit = along>0 && d2-along*along<safe*safe;
       const pathHit = toward>0 && (d2-safe*safe)*speedSq<toward*toward;
       // Once braking, retain the cap until neither velocity nor thrust
@@ -322,9 +311,9 @@ export function createFlightSession(options = {}) {
     // starts above the surface and can immediately detect a return descent.
     const hit = move(s,ground);
     if (!hit) return;
-    if (landable(hit) && lengthSq(s.velocity) < tuning.touchdownSpeed**2) {
-      outward(next,hit);
-      for (let j=0;j<3;j++) s.position[j] = hit.position[j]+radial[j]*(hit.radius+orbitLimits.contact);
+    if (capability(hit).surface && lengthSq(s.velocity) < tuning.touchdownSpeed**2) {
+      outward(s.position,hit);
+      for (let j=0;j<3;j++) s.position[j] = hit.position[j]+radial[j]*contactRadius(hit);
       s.landed = hit.id;
       s.piloting = false;
       s.velocity.fill(0);

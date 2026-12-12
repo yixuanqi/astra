@@ -1,12 +1,13 @@
-import {flightConfig} from './tuning.mjs';
+import {flightConfig,recoveryConfig} from './tuning.mjs';
+import {capability} from './catalog.mjs';
+import {contactRadius} from './recovery.mjs';
 
 // Positions and speeds are always taken from the physical session. A maneuver
 // supplies acceleration for one tick, never a replacement velocity or pose.
 export const orbitLimits = Object.freeze({
-  minHeight:1, maxHeight:12, height:4, accel:flightConfig.cruiseAccel, contact:.04,
+  minHeight:1, maxHeight:12, height:4, accel:flightConfig.cruiseAccel, contact:recoveryConfig.contact,
   localHeight:13, blendHeight:22,
 });
-const supported = new Set(['blue','rings','drift']);
 const axisY = [0,1,0];
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const norm = a => Math.sqrt(dot(a,a));
@@ -26,7 +27,7 @@ function safeHeight(h) {
 // applies equally to unpowered flight, prediction and commanded maneuvers.
 export function createGravity(bodies) {
   const sources = bodies.filter(b=>b.mu);
-  const planets = sources.filter(b=>supported.has(b.id) && b.radius>0);
+  const planets = sources.filter(b=>capability(b).orbit && b.radius>0);
   const {localHeight,blendHeight} = orbitLimits;
   return function gravity(position,out) {
     let local = null, external = 1;
@@ -54,9 +55,9 @@ export function createGravity(bodies) {
 }
 
 function target(index,plan) {
-  if (!plan || !supported.has(plan.id)) return null;
+  if (!plan) return null;
   const b = index.get(plan.id);
-  if (!b || !(b.mu>0) || !(b.radius>0)) return null;
+  if (!b || !capability(b).orbit || !(b.mu>0) || !(b.radius>0)) return null;
   return b;
 }
 
@@ -141,7 +142,7 @@ function measure(s,b,plan,out) {
   out.eccentricity = e;
   out.circular = Math.sqrt(b.mu/r);
   out.targetSpeed = Math.sqrt(b.mu/(b.radius+out.height));
-  const collision = out.periapsis <= orbitLimits.contact && (bound || vr<0);
+  const collision = peri <= contactRadius(b) && (bound || vr<0);
   out.type = s.landed===b.id ? 'landed' : collision ? 'impact' : bound ? 'orbit' : 'flyby';
   // Bound the entire osculating orbit. A point-in-time speed tolerance alone
   // would flicker as an unpowered near-circle passes each apsis.
@@ -180,7 +181,7 @@ function solve(bodies,gravity,s,b,plan,out) {
     const d2 = x*x+y*y+z*z;
     const along = Math.sign(gap)*(-x*n[0]-y*n[1]-z*n[2]);
     if (along<=0 || along>distance || along>=nearest) continue;
-    if (d2-along*along < (other.radius+1)**2) {
+    if (d2-along*along < (contactRadius(other)+1)**2) {
       nearest = along;
       out.blocked = other.id;
     }
@@ -195,9 +196,9 @@ function solve(bodies,gravity,s,b,plan,out) {
   out.power = Math.min(1,size/limit);
 }
 
-function allowed(s,plan) {
+function allowed(s,plan,b) {
   if (s.landed) return plan.kind==='launch' && s.landed===plan.id;
-  return plan.kind==='orbit' || (plan.id!=='rings' && (plan.kind==='land' || plan.kind==='launch'));
+  return plan.kind==='orbit' || (capability(b).surface && (plan.kind==='land' || plan.kind==='launch'));
 }
 
 export function createPilot(bodies) {
@@ -211,7 +212,7 @@ export function createPilot(bodies) {
     const plan = command.maneuver;
     if (!plan || (command.mode!=='explore' && !(command.mode==='guided' && command.burn))) return false;
     const b = target(index,plan);
-    if (!b || !allowed(s,plan)) return false;
+    if (!b || !allowed(s,plan,b)) return false;
     scratch.vector = out;
     solve(bodies,gravity,s,b,plan,scratch);
     return true;
@@ -229,11 +230,11 @@ export function createOrbitComputer(bodies) {
     const land = plan.kind==='land';
     const gap = out.altitude - (land ? 0 : out.height);
     const atRisk = out.radial<0 && (!land || norm(s.velocity)>=flightConfig.touchdownSpeed) &&
-      out.brakingDistance > out.altitude - orbitLimits.contact;
+      out.brakingDistance > b.radius + out.altitude - contactRadius(b);
     out.warning = '';
     if (out.blocked) out.warning = index.get(out.blocked).name+' 遮挡航路，请绕行';
     else if (atRisk) out.warning = '制动余量不足，请立即向外加速';
-    if (!allowed(s,plan)) {
+    if (!allowed(s,plan,b)) {
       out.phase = s.landed ? '已着陆':'不可降落';
       out.advice = s.landed ? '选择当地起飞，再转入航线':'气态行星只可环绕';
       out.vector.fill(0);

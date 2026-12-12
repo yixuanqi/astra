@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {flightConfig} from './tuning.mjs';
+import {capability} from './catalog.mjs';
+import {contactRadius} from './recovery.mjs';
 const $ = id=>document.getElementById(id);
 function write(id,text) {
   const node = $(id);
@@ -102,11 +104,12 @@ export function instruments(bodies,rig) {
     for (const b of bodies) {
       if (!b.radius) continue;
       v.fromArray(b.position).sub(camera.position);
-      const gap = v.length()-b.radius, closing = v.normalize().dot(velocity);
+      const radius = contactRadius(b);
+      const gap = v.length()-radius, closing = v.normalize().dot(velocity);
       const stop = closing*closing/(2*flightConfig.brakeAccel);
-      const miss = (gap+b.radius)*Math.sqrt(Math.max(0,1-(closing/Math.max(.001,speed))**2));
+      const miss = (gap+radius)*Math.sqrt(Math.max(0,1-(closing/Math.max(.001,speed))**2));
       if (b.id===safeBody || s.landed || (command.maneuver?.id===b.id && s.piloting && closing*closing/20 < gap)) continue;
-      if ((gap<3 && closing>.12) || (closing>0 && miss<b.radius+3 && gap<stop+closing*.9+2))
+      if ((gap<3 && closing>.12) || (closing>0 && miss<radius+3 && gap<stop+closing*.9+2))
         warning = b.name+'　'+gap.toFixed(1)+' u · 接近 '+closing.toFixed(1)+' u/s　请制动或避让';
     }
     write('caution',warning);

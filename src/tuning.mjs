@@ -27,3 +27,18 @@ export const flightConfig = Object.freeze({
   levelResponse: 3.6,
   touchdownSpeed: .5,
 });
+
+export const recoveryConfig = Object.freeze({
+  contact: .04,         // ship centre above a solid surface
+  historySeconds: 120,
+  sampleHz: 4,
+  forecastSeconds: 8,
+  clearance: 3,
+  skimNormal: .55,
+  skimSpeed: 8,
+  hardNormal: 2.8,
+  hardSpeed: 8,
+  waterFriction: 1.4,   // velocity decay in 1/s
+  iceFriction: .14,
+  settleSpeed: .07,
+});

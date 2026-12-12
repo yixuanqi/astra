@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {capability} from './catalog.mjs';
 import {createOrbitComputer, createTracking, orbitLimits} from './orbit.mjs';
 
 const $ = id => document.getElementById(id);
@@ -80,11 +81,11 @@ function plot(canvas,body,s,o) {
 }
 
 export function createNavigation(bodies,state,ui,menu) {
-  const planets = bodies.filter(b=>['blue','rings','drift'].includes(b.id));
+  const planets = bodies.filter(b=>capability(b).orbit);
   const find = id=>planets.find(b=>b.id===id);
   const computer = createOrbitComputer(bodies);
   const dial = {}, draftReading = {}, flyby = {};
-  const draft = {id:'blue',kind:'orbit',height:orbitLimits.height,direction:1};
+  const draft = {id:planets[0].id,kind:'orbit',height:orbitLimits.height,direction:1};
   const approach = {kind:'orbit',height:orbitLimits.height,direction:1};
   const followHorizon = createTracking(bodies);
   let safeBody = null;
@@ -141,9 +142,10 @@ export function createNavigation(bodies,state,ui,menu) {
     write('direction',draft.direction>0?'顺行 ↻':'逆行 ↺');
     const prefix = mode==='manual'?'查看':mode==='guided'?'准备':'自动';
     write('orbitStart',prefix+(state.landed?'起飞':'入轨'));
-    $('landStart').hidden = !!state.landed || b.id==='rings';
+    const canLand = !!capability(b).surface;
+    $('landStart').hidden = !!state.landed || !canLand;
     write('landStart',prefix+'降落');
-    write('planHelp',o.warning || (b.id==='rings'?'气态行星仅支持环绕。':'')+modes[mode][1]);
+    write('planHelp',o.warning || (canLand?'':'气态行星仅支持环绕。')+modes[mode][1]);
   }
   function show(section) {
     if (section==='guide') $('guideModes').append($('modes'));
@@ -233,7 +235,7 @@ export function createNavigation(bodies,state,ui,menu) {
     let clearance = Infinity;
     const p = state.position;
     for (const b of planets) {
-      if (b.id==='rings') continue;
+      if (!capability(b).surface) continue;
       const c=b.position;
       clearance = Math.min(clearance,Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2])-b.radius);
     }
