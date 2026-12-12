@@ -247,7 +247,7 @@ export function createNavigation(bodies,state,ui,menu) {
     hud.piloting = String(!!state.piloting && !!plan);
     // Keep captured touch targets in place through liftoff and touchdown.
     // Hiding one under a finger can send the release click to a neighbor.
-    $('liftOff').hidden = !state.landed && !$('liftOff').classList.contains('pressed');
+    $('liftOff').hidden = !state.landed && !state.sliding && !$('liftOff').classList.contains('pressed');
     if (!visible) return;
     if (!plan) { notice();return; }
     $('approach').hidden = true;

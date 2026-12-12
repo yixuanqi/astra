@@ -3,6 +3,7 @@ import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {startServer} from '../tools/serve.mjs';
+import {bodies} from '../src/catalog.mjs';
 import {launchBrowser} from './launch.mjs';
 
 const hardware = process.argv.includes('--hardware');
@@ -182,10 +183,24 @@ async function recovery() {
   const returned = await state();
   assert.equal(returned.recoveries,'2');
   assert.equal(returned.throttle,'0');
-  assert.ok(Math.abs(Number(returned.z))<.4);
+  const blue = bodies.find(b=>b.id==='blue');
+  const gap = s=>Math.hypot(...['x','y','z'].map((key,i)=>Number(s[key])-blue.position[i]))-blue.radius;
+  assert.equal(returned.contact,'impact');
+  assert.equal(returned.contactBody,'blue');
+  assert.equal(returned.contactSource,'trail');
+  assert.ok(gap(returned)>2 && gap(returned)<gap({x:0,y:0,z:0})-1);
+  assert.equal(returned.plan,'');
+  await fly(null,85); // W is still physically held after the impact
+  const safe=await state();
+  assert.equal(safe.recoveries,'2');
+  assert.equal(safe.throttle,'0');
+  assert.ok(gap(safe)>0);
   assert.equal(returned.discoveries,'blue,belt');
   await page.keyboard.up('w');
   await capture('safe-return');
+  await press('r');await fly(null,1);
+  assert.ok(Math.abs(Number((await state()).z))<.4);
+  assert.equal((await state()).discoveries,'blue,belt');
   await page.close();
   await open(640,360,()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('denied');}}));
   await fly('f',10); await press('r'); await fly(null,1); await press('l');

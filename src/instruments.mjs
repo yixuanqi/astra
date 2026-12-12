@@ -7,12 +7,14 @@ function write(id,text) {
   const node = $(id);
   if (node.textContent !== text) node.textContent = text;
 }
+const cause = {capture:'黑洞捕获 · 信号重连',pressure:'深层超压',heat:'高温救援',impact:'高速撞击'};
+const rescue = {trail:'已回到安全航迹',local:'已就近脱险',spawn:'已返回初始航迹'};
 export function instruments(bodies,rig) {
   const {camera} = rig;
   const hud = $('hud'), data = hud.dataset;
   const byId = new Map(bodies.map(b=>[b.id,b]));
   const v = new T.Vector3(), velocity = new T.Vector3();
-  let expires = 0, pin = null, all = false, flown = false;
+  let expires = 0, pin = null, all = false, flown = false, contactTick = -1;
   const labels = bodies.map(body=>{
     const div = document.createElement('div');
     const arrow = document.createElement('i'), name = document.createElement('span');
@@ -64,6 +66,28 @@ export function instruments(bodies,rig) {
     }
   }
   function tell(text) { write('message',text); expires = performance.now()+2850; }
+  function recovered(s) {
+    const event = s.contact;
+    if (!event || event.kind==='manual') return tell('已返回初始航迹　·　日志已保留');
+    tell((cause[event.kind] ?? '航迹恢复')+'　'+(rescue[event.source] ?? '已脱险')+'　·　日志已保留');
+  }
+  function reportContact(s) {
+    const e = s.contact;
+    if (!e || e.tick===contactTick) return;
+    contactTick = e.tick;
+    data.contact = e.kind;
+    data.contactTick = e.tick;
+    data.contactBody = e.id ?? '';
+    data.contactSource = e.source ?? '';
+    data.normalSpeed = e.normalSpeed;
+    data.tangentSpeed = e.tangentSpeed;
+    const body = byId.get(e.id);
+    if (!body) return;
+    const water = capability(body).surface==='water';
+    if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':'冰面滑行　·　可制动或升空');
+    if (e.kind==='hard') tell('硬接触　·　下沉 '+e.normalSpeed.toFixed(1)+' u/s');
+    if (e.kind==='land') tell(body.name+(water?'　·　平稳溅落':'　·　冰面着陆'));
+  }
   function project(node,local,enabled,edge = false) {
     node.hidden = !enabled || (!edge && local.z>=0);
     if (node.hidden) return;
@@ -83,6 +107,8 @@ export function instruments(bodies,rig) {
     node.style.top = (1-local.y)*50+'%';
   }
   function update(s,command,nose,safeBody) {
+    reportContact(s);
+    data.sliding = s.sliding ?? '';
     const speed = velocity.fromArray(s.velocity).length(), focus = byId.get(s.focusId);
     const known = focus && s.discoveries.includes(focus.id);
     const degrees = Math.round(T.MathUtils.radToDeg(Math.atan2(s.forward[0],-s.forward[2])));
@@ -90,6 +116,7 @@ export function instruments(bodies,rig) {
     write('speed',speed.toFixed(2));
     $('bar').firstElementChild.style.width = Math.min(100,speed/flightConfig.cruiseSpeed*100)+'%';
     write('motion',s.landed?'已着陆':s.braking?'全向制动':s.slowing?'精细减速':
+      s.sliding?(capability(byId.get(s.sliding)).surface==='water'?'擦水滑行':'冰面滑行'):
       s.piloting?(command.mode==='explore'?'自动机动':'引导点火'):s.approachId?'接近辅助':
       s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':
       command.lift?'垂直推进':command.strafe?'侧向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
@@ -108,7 +135,8 @@ export function instruments(bodies,rig) {
       const gap = v.length()-radius, closing = v.normalize().dot(velocity);
       const stop = closing*closing/(2*flightConfig.brakeAccel);
       const miss = (gap+radius)*Math.sqrt(Math.max(0,1-(closing/Math.max(.001,speed))**2));
-      if (b.id===safeBody || s.landed || (command.maneuver?.id===b.id && s.piloting && closing*closing/20 < gap)) continue;
+      if (b.id===safeBody || s.landed || b.id===s.sliding ||
+          (command.maneuver?.id===b.id && s.piloting && closing*closing/20 < gap)) continue;
       if ((gap<3 && closing>.12) || (closing>0 && miss<radius+3 && gap<stop+closing*.9+2))
         warning = b.name+'　'+gap.toFixed(1)+' u · 接近 '+closing.toFixed(1)+' u/s　请制动或避让';
     }
@@ -129,7 +157,7 @@ export function instruments(bodies,rig) {
     data.view = rig.looking ? 'look' : rig.cockpit ? 'cockpit' : 'chase';
     data.cabin = rig.cockpit; data.danger = !!warning;
   }
-  return {update,tell,get pin(){return pin;},get all(){return all;},
+  return {update,tell,recovered,get pin(){return pin;},get all(){return all;},
     select(id){pin=id; all=false; locate();},
     markers(){all=!all; pin=null; locate();}};
 }

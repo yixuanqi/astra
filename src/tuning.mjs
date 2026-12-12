@@ -34,6 +34,8 @@ export const recoveryConfig = Object.freeze({
   sampleHz: 4,
   forecastSeconds: 8,
   clearance: 3,
+  maxDistance: 32,       // only choose samples close to the incident
+  trials: 8,             // bound the cost of predictive validation
   skimNormal: .55,
   skimSpeed: 8,
   hardNormal: 2.8,

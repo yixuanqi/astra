@@ -1,9 +1,9 @@
 // Right-handed body axes, forward = local -Z. Camera inputs never enter the
 // integrator. Reuse vectors in the tick loop, detach them at the API boundary.
-import {flightConfig} from './tuning.mjs';
+import {flightConfig,recoveryConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
 import {createGravity,createPilot} from './orbit.mjs';
-import {contactRadius,firstContact} from './recovery.mjs';
+import {contactRadius,firstContact,classifyContact,createRescue,slide} from './recovery.mjs';
 
 const neutral = Object.freeze({});
 const idle = () => neutral;
@@ -140,24 +140,32 @@ export function createFlightSession(options = {}) {
     throw new RangeError('Spawn is inside a capture boundary');
   }
 
-  function resetPose(s) {
-    copy(spawn.position, s.position);
-    copy(spawn.velocity, s.velocity);
-    copy(spawn.quaternion, s.quaternion);
+  function release(s) {
     frame(s);
     s.angularVelocity.fill(0);
     s.throttle = s.cruise = 0;
     s.braking = s.slowing = s.piloting = false;
     s.strafe = s.lift = 0;
-    s.approachId = s.landed = s.departure = null;
+    s.approachId = s.landed = s.sliding = s.departure = null;
     s.engine.fill(0);
     s.focusId = focus(s.position, s.forward, bodies, scanHalfAngle);
     s.scanTicks = 0;
   }
 
+  const rescue=createRescue(bodies,stepHz,move);
+  function resetPose(s) {
+    copy(spawn.position,s.position);
+    copy(spawn.velocity,s.velocity);
+    copy(spawn.quaternion,s.quaternion);
+    s.locked=false;
+    s.history=rescue.history();
+    release(s);
+    rescue.sample(s);
+  }
+
   const records = structuredClone(options.records ?? []);
   const state = {
-    tick: 0, recoveries: 0, records,
+    tick: 0, recoveries: 0, records, contact:null,
     position: [0, 0, 0], velocity: [0, 0, 0], forward: [0, 0, -1],
     right: [1,0,0], up: [0,1,0], engine: [0,0,0],
     angularVelocity: [0, 0, 0], quaternion: [0, 0, 0, 1],
@@ -288,7 +296,7 @@ export function createFlightSession(options = {}) {
     return radius;
   }
   function drive(s,command) {
-    const ground = byId.get(s.landed), origin = ground || byId.get(s.departure);
+    const ground = byId.get(s.landed ?? s.sliding), origin = ground || byId.get(s.departure);
     if (origin) {
       const radius = outward(s.position,origin);
       // Holding lift at touchdown follows local vertical even if the player
@@ -299,39 +307,66 @@ export function createFlightSession(options = {}) {
         s.departure = origin.id;
       } else s.departure = null;
       if (ground) {
-        if (dot(s.engine,radial) <= (ground.mu || 0)/(radius*radius)) {
+        if (dot(s.engine,radial) <= (ground.mu || 0)/(radius*radius) &&
+            !(s.sliding && lengthSq(s.velocity)>=recoveryConfig.skimSpeed**2)) {
+          if (s.sliding) {
+            slide(s,ground,radial,dt,tuning);
+            return;
+          }
           s.engine.fill(0);
           s.throttle = s.cruise = 0;
           return;
         }
-        s.landed = null;
+        s.landed = s.sliding = null;
       }
     }
     // Ignore only the pad on the outward launch tick. The following step
     // starts above the surface and can immediately detect a return descent.
     const hit = move(s,ground);
     if (!hit) return;
-    if (capability(hit).surface && lengthSq(s.velocity) < tuning.touchdownSpeed**2) {
-      outward(s.position,hit);
+    outward(s.position,hit);
+    const event=s.contact=classifyContact(s,hit,radial,tuning.touchdownSpeed);
+    if (event.kind==='land' || event.kind==='skim' || event.kind==='hard') {
       for (let j=0;j<3;j++) s.position[j] = hit.position[j]+radial[j]*contactRadius(hit);
-      s.landed = hit.id;
-      s.piloting = false;
+      release(s);
+      if (event.kind==='skim') {
+        const inward=dot(s.velocity,radial);
+        for (let j=0;j<3;j++) s.velocity[j]-=inward*radial[j];
+        s.sliding=hit.id;
+        return;
+      }
+      // The landing struts arrest a hard contact at the impact site.
+      if (event.kind==='hard') {
+        s.recoveries++;
+        event.source='surface';
+        s.locked=true;
+      }
+      s.landed=hit.id;
       s.velocity.fill(0);
-      s.engine.fill(0);
-      s.throttle = s.cruise = 0;
       return;
     }
+    event.source=rescue.restore(s,hit,radial);
+    release(s);
     s.recoveries++;
-    resetPose(s);
+    s.locked=true;
   }
 
   function step(s, command) {
     s.tick++;
+    // The display frame may still supply the input that caused the accident.
+    // Require neutral power before rearming, including the automatic pilot.
+    // All accumulated ticks still advance through gravity and coast.
+    if (s.locked) {
+      if (command.throttle || command.cruise || command.strafe || command.lift ||
+          command.brake || command.slow || command.burn || command.maneuver) command=neutral;
+      else s.locked=false;
+    }
     const assisted = command.mode ? command.mode !== 'manual' : command.assist ?? assist;
     steer(s, command, turnRate, assisted ? turnGain : 1, dt, tuning);
     engines(s,command,assisted);
     const recoveries = s.recoveries;
     drive(s,command);
+    rescue.sample(s);
     if (recoveries !== s.recoveries) return;
     s.strafe = input(dot(s.engine,s.right)/tuning.strafeAccel);
     s.lift = input(dot(s.engine,s.up)/tuning.strafeAccel);
@@ -368,6 +403,10 @@ export function createFlightSession(options = {}) {
     out.engine = copy(s.engine,out.engine);
     out.piloting = s.piloting;
     out.landed = s.landed;
+    out.sliding = s.sliding;
+    out.contact = s.contact ? {...s.contact} : null;
+    out.safeSamples = s.history.count;
+    out.oldestSafeTick = rescue.oldest(s.history);
     out.focusId = s.focusId;
     out.scanProgress = s.discoveries.has(s.focusId) ? 1 : s.scanTicks / scanTicks;
     if (versions.get(out) !== s.records.length) {
@@ -391,11 +430,20 @@ export function createFlightSession(options = {}) {
     const count = Math.min(Math.floor(buffer.length / 3), state.landed ? 1 : ticks + 1);
     copy(state.position, coast.position);
     copy(state.velocity, coast.velocity);
+    coast.tick=state.tick;
+    coast.sliding=state.sliding;
+    coast.landed=state.landed;
     let tick = 0;
     for (let i = 0; i < count; ++i) {
       const target = i ? Math.floor(i * ticks / (count - 1)) : 0;
       while (tick < target) {
-        if (move(coast)) return i;
+        coast.tick++;
+        if (coast.sliding) {
+          const b=byId.get(coast.sliding);
+          outward(coast.position,b);
+          slide(coast,b,radial,dt,tuning);
+          if (coast.landed) return i;
+        } else if (move(coast)) return i;
         ++tick;
       }
       for (let j = 0; j < 3; ++j) buffer[3*i + j] = coast.position[j];
@@ -422,6 +470,7 @@ export function createFlightSession(options = {}) {
       residual = 0;
       state.recoveries++;
       resetPose(state);
+      state.contact={tick:state.tick,id:null,kind:'manual',normalSpeed:0,tangentSpeed:0,source:'spawn'};
     },
     setPaused(value) {
       paused = Boolean(value);

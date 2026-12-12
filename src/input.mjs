@@ -34,6 +34,10 @@ export function createInput(canvas, pad, actions, mode) {
     span = dx = dy = 0;
     owner = undefined;
     pad.firstElementChild.style.transform = '';
+    // The frame loop and fixed steps share this object. Invalidate the
+    // live command too, including any maneuver and delayed tap target.
+    // Subsequent key repeats and old pointer moves cannot arm it again.
+    read(command.mode);
   }
   window.addEventListener('keydown', e => {
     if (e.metaKey || e.altKey || e.isComposing) return;
@@ -62,6 +66,13 @@ export function createInput(canvas, pad, actions, mode) {
     aiming = true;
     rig.recenter();
     actions.aimed?.(target);
+  }
+  function point(dir) {
+    if (mode() !== 'fly') return;
+    clearAim();
+    tapAt = -Infinity;
+    for (let i=0;i<3;i++) target[i] = dir[i];
+    aim();
   }
   canvas.oncontextmenu = e => e.preventDefault();
   canvas.onpointerdown = e => {
@@ -209,5 +220,5 @@ export function createInput(canvas, pad, actions, mode) {
     command.scan = on('KeyF');
     return command;
   }
-  return {release,read,clearAim};
+  return {release,read,clearAim,point};
 }

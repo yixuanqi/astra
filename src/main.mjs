@@ -128,12 +128,17 @@ function start() {
     sim.recover();
     sim.snapshot(state);
     resetFlight();
+    journal.sample(state);
   }
   function resetFlight() {
     input.release();
     center();
     navigation.stop(false);
-    ui.tell('已返回初始航迹　·　日志已保留');
+    ui.recovered(state);
+    if (state.contact?.kind==='capture' && prefs.motion) {
+      // Lose the video carrier briefly, without freezing controls or simulation.
+      canvas.animate([{opacity:.04},{opacity:.14,offset:.26},{opacity:1}],{duration:850});
+    }
   }
   function zoom(value) { rig.magnify(value); dirty = true; }
   function markers() { ui.markers(); sync(); }
