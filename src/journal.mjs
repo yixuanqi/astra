@@ -105,8 +105,15 @@ export function createJournal(bodies, storage = () => localStorage) {
     ['stream','dawn','stream'],['dust','veil','dust'],['belt','belt','belt'],['tide','hole','tide'],
   ];
   function sample(s) {
-    // Physical peaks survive a crossing shorter than one displayed frame.
+    // Prefer the exact first physical sample, even if the latest frame shows
+    // a different region after a high-speed pass or an incident.
     if (s.environment) for (const [field,id,kind] of phenomena) {
+      const sample=s.fields?.[field];
+      if (sample?.seenTick) {
+        if (!sightings.has(id+'/'+kind))
+          observe({tick:sample.seenTick,position:[sample.x,sample.y,sample.z]},id,kind);
+        continue;
+      }
       if (field==='cloud' && !(s.peaks?.atmosphere || s.environment.atmosphere)) continue;
       if ((s.peaks?.[field] ?? s.environment[field])>.2) observe(s,id,kind);
     }

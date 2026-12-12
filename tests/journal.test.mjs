@@ -127,3 +127,28 @@ test('D01 real safe points survive refresh without auto-start, physically invali
   assert.equal(unsafe.recoverRecent(),false);
   assert.deepEqual(unsafe.snapshot().position,flightConfig.position);
 });
+
+test('D01 / a one-tick cloud transit is journalled at the physical pose before rescue at all display rates',()=>{
+  const blue=bodies.find(b=>b.id==='blue');
+  const opts={...flightConfig,bodies,velocity:[0,0,-24],
+    position:blue.position.map((n,i)=>n+(i===2?blue.radius+1.35:0))};
+  const probe=createFlightSession(opts);
+  probe.advance(5/120);
+  const exact=probe.snapshot();
+  assert.ok(exact.environment.cloud>.8);
+  for(const hz of [10,30,60,120]) {
+    const {storage}=memory(),book=createJournal(bodies,storage),flight=createFlightSession(opts);
+    for(let i=0;i<hz;i++) {
+      flight.advance(1/hz);
+      book.sample(flight.snapshot());
+    }
+    assert.equal(flight.snapshot().recoveries,1);
+    assert.equal(flight.snapshot().environment.cloud,0);
+    book.flush();
+    const log=createJournal(bodies,storage);
+    assert.deepEqual(log.observations.filter(r=>r.kind==='cloud'),[
+      {id:'blue',kind:'cloud',tick:5,position:exact.position,layoutId,version:'0.4.0'}
+    ]);
+    assert.deepEqual(log.records,[],'a crossing alone never completes a scan');
+  }
+});

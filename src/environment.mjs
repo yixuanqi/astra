@@ -183,13 +183,19 @@ export function applyMedium(v,field,seconds) {
 
 // Keep counter changes through display-frame batching. A crossing can
 // enter and leave a narrow layer between two reads by the renderer.
-const crossings=['ring','belt','dust','atmosphere','pressure','beam','cloud','stream','eclipse'];
+const crossings=['ring','belt','dust','atmosphere','pressure','beam','cloud','stream','eclipse','aurora','tide'];
 export function createCrossings(field) {
-  return Object.fromEntries(crossings.map(key=>[key,{active:field[key]>1e-6,entries:0,exits:0,tick:0}]));
+  return Object.fromEntries(crossings.map(key=>[key,{active:field[key]>1e-6,entries:0,exits:0,tick:0,seenTick:0,x:0,y:0,z:0}]));
 }
 export function trackCrossings(state,field) {
   for(const key of crossings) {
     const marker=state.fields[key], active=field[key]>1e-6;
+    // At cruise speed a cloud or beam can disappear between display frames.
+    // Only primitives enter the reusable public snapshot, never a trajectory reference.
+    if (!marker.seenTick && field[key]>.2 && (key!=='cloud' || field.atmosphere>0)) {
+      marker.seenTick=state.tick;
+      [marker.x,marker.y,marker.z]=state.position;
+    }
     if (active===marker.active) continue;
     marker.active=active;
     marker.tick=state.tick;
