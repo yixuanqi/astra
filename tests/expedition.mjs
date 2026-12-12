@@ -20,7 +20,7 @@ async function open(width,height,init) {
   if(init) await page.addInitScript(init);
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
-  await page.goto(url+'astra/?quality='+(hardware?'high':'low'));
+  await page.goto(url+'astra/?metrics=1&quality='+(hardware?'high':'low'));
   await fly(null,2);
 }
 const state = ()=>page.locator('#hud').evaluate(h=>({...h.dataset,speed:Number(document.querySelector('#speed').textContent)}));
@@ -82,6 +82,24 @@ async function views() {
   await fly(null,2);
   assert.equal((await state()).quality,hardware?'low':'high');
   await capture('quality-switched');
+  // Exercise both foreground passes after warming up. Repeated view changes
+  // must reuse programs and geometry at the new drawing buffer size.
+  const warm = await state();
+  for (let i=0;i<4;i++) {
+    await press('v'); await fly(null,1);
+    await press('v'); await fly(null,1);
+  }
+  const after = await state();
+  for (const field of ['programs','geometries','textures']) {
+    assert.ok(Number(warm[field])>0);
+    assert.equal(after[field],warm[field],field+' leaked during camera changes');
+  }
+  await press('v');
+  await fly('e',7);
+  await capture('roll');
+  await fly('q',7);
+  await fly(null,5);
+  assert.equal((await state()).view,'cockpit');
   await page.close();
 }
 
@@ -107,6 +125,15 @@ async function routes() {
     if(route.ids==='rings') {
       assert.ok(end.speed<.1);
       await press('m');await capture('trail');
+      const trail = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:1')));
+      assert.ok(trail.length>10 && trail.length<=512);
+      assert.ok(Math.abs(trail.at(-1)[0]-Number(end.x))<1);
+      await page.reload(); await fly(null,2);
+      assert.equal((await state()).discoveries,'rings');
+      await press('m');
+      const reloaded = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:1')));
+      assert.deepEqual(reloaded.slice(0,trail.length),trail);
+      assert.equal(reloaded.at(-2),null);
     }
     await page.close();
   }
