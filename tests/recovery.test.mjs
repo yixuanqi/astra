@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {contactRadius,firstContact} from '../src/recovery.mjs';
 import {orbitLimits} from '../src/orbit.mjs';
 import {createFlightSession} from '../src/flight.mjs';
-import {flightConfig,recoveryConfig} from '../src/tuning.mjs';
+import {flightConfig} from '../src/tuning.mjs';
 import {bodies} from '../src/catalog.mjs';
 
 const close = (a,b,tolerance=1e-9) => assert.ok(Math.abs(a-b)<=tolerance,a+' vs '+b);
@@ -142,7 +142,8 @@ test('soft landing, hard contact on the struts and high-speed rescue remain dist
         assert.equal(s.landed,null);
         assert.equal(s.contact.source,'local');
         close(Math.hypot(...s.position),contactRadius(body)+2.5);
-        close(Math.hypot(...s.velocity),.35);
+        close(s.velocity[0],.35);
+        assert.ok(Math.hypot(...s.velocity)>.35);
       } else {
         assert.equal(s.landed,body.id);
         close(Math.hypot(...s.position),contactRadius(body));
@@ -307,4 +308,271 @@ test('several accidents in one continuous expedition are deterministic at 30/60/
   const s=replay(120);
   assert.deepEqual(replay(60),s);
   assert.deepEqual(replay(30),s);
+});
+
+test('R01 original repeated probe, single event across 12 ticks and impossible spawn rejection',()=>{
+  const options={bodies:[{id:'core',position:[0,0,-5],radius:1}],velocity:[0,0,-1200]};
+  const bulk=createFlightSession(options), single=createFlightSession(options);
+  bulk.advance(.1);
+  for(let i=0;i<12;i++) single.advance(dt);
+  assert.deepEqual(bulk.snapshot(),single.snapshot());
+  const s=bulk.snapshot();
+  assert.equal(s.tick,12);
+  assert.equal(s.eventSeq,1);
+  assert.equal(s.recoveries,1);
+  assert.equal(s.lastEvent.inputEpoch,1);
+  assert.equal(s.lastEvent.tick,1);
+  assert.equal(s.lastEvent.velocityAdjusted,true);
+  assert.deepEqual(s.position,[0,0,0]);
+  assert.deepEqual(s.velocity,[0,0,0]);
+  bulk.advance(5);
+  assert.equal(bulk.snapshot().recoveries,1);
+  assert.equal(bulk.snapshot().tick,612);
+  assert.deepEqual(bulk.snapshot().position,s.position);
+  assert.equal(bulk.recover(),true);
+  assert.equal(bulk.snapshot().recoveries,2);
+  assert.deepEqual(bulk.snapshot().velocity,s.velocity);
+  const embedded={...flightConfig,bodies:[ocean],position:[10.02,0,0],velocity:[-.65,0,0]};
+  assert.throws(()=>createFlightSession(embedded),/blue/);
+});
+
+test('R02 layout and finite whitelisted anchor fields are rechecked before continuation',()=>{
+  const opts={...flightConfig,bodies,layoutId:'b1-01'};
+  const sim=createFlightSession(opts);
+  sim.advance(1.5,()=>({mode:'guided',throttle:1,roll:1}));
+  const [a]=sim.safeAnchors();
+  assert.equal(a.kind,'recent');
+  assert.equal(a.tick,180);
+  assert.equal(a.schema,1);
+  assert.equal(a.layoutId,opts.layoutId);
+  assert.equal(a.worldVersion,'0.4.0');
+  const prior={...record,id:'dawn'};
+  const next=createFlightSession({...opts,records:[prior],anchors:[{...a,engine:[1,2,3],maneuver:{},scanTicks:999}]});
+  const start=next.snapshot();
+  assert.deepEqual(start.position,flightConfig.position);
+  assert.deepEqual(next.safeAnchors(),[a]);
+  const d=next.recentSafe();
+  close(d.distance,Math.hypot(...a.position));
+  assert.equal(next.recoverRecent(),true);
+  const s=next.snapshot();
+  assert.deepEqual(s.position,a.position);
+  assert.deepEqual(s.velocity,a.velocity);
+  assert.deepEqual(s.quaternion,a.quaternion);
+  assert.deepEqual(s.forward,sim.snapshot().forward);
+  assert.equal(s.piloting,false);
+  assert.equal(s.scanProgress,0);
+  assert.deepEqual(s.engine,[0,0,0]);
+  assert.deepEqual(s.records,[prior]);
+  assert.equal(s.lastEvent.source,'saved');
+  const blue=bodies.find(b=>b.id==='blue');
+  const inside=blue.position.map((v,j)=>v+(j===0?10.02:0));
+  for(const patch of [
+    {bodyId:'unknown'},{layoutId:'a'},{worldVersion:'0.3.0'},{schema:0},
+    {tick:-10},{sequence:NaN},{position:[0,0]},{position:[1e300,0,0]},
+    {velocity:[1,Infinity,2]},{velocity:Array(3)},
+    {velocity:[-900,0,0]},{quaternion:[1,1,1,1]},{phase:'landed'},
+    {kind:'orbit'},{kind:'landed',phase:'landed'},{position:inside},
+  ]) {
+    const reject=createFlightSession({...opts,anchors:[{...a,...patch}]});
+    const msg=JSON.stringify(patch);
+    assert.equal(reject.snapshot().rejections.length,1,msg);
+    assert.equal(reject.recentSafe(),null,msg);
+    assert.equal(reject.recoverRecent(),false,msg);
+    assert.deepEqual(reject.snapshot().position,flightConfig.position);
+    reject.advance(1);
+    assert.equal(reject.snapshot().recoveries,0);
+  }
+});
+
+test('R02 stable low orbit and grounded anchors wait 240/120 steps, survive reload and take priority',()=>{
+  for(const b of [ocean,ice]) {
+    const opts={bodies:[b],position:[11,0,0],velocity:[0,0,-Math.sqrt(b.mu/11)]};
+    const orbital=createFlightSession(opts);
+    orbital.advance(239*dt);
+    assert.deepEqual(orbital.safeAnchors(),[]);
+    orbital.advance(dt);
+    const [orbit]=orbital.safeAnchors();
+    assert.equal(orbit.kind,'orbit');
+    assert.equal(orbit.tick,240);
+    assert.equal(orbit.bodyId,b.id);
+    const pad=surface(b,[-.2,0,0]);
+    pad.advance(119*dt);
+    assert.deepEqual(pad.safeAnchors(),[]);
+    pad.advance(dt);
+    const [landed]=pad.safeAnchors();
+    assert.equal(landed.kind,'landed');
+    assert.equal(landed.tick,120);
+    assert.deepEqual(landed.normal,[1,0,0]);
+    const loaded={...opts,position:[10.041,0,0],velocity:[-4,0,0]};
+    for(const [anchors,source] of [[[orbit],'orbit'],[[orbit,landed],'landed']]) {
+      const sim=createFlightSession({...loaded,anchors});
+      sim.advance(dt);
+      const s=sim.snapshot();
+      assert.equal(s.contact.kind,'impact');
+      assert.equal(s.contact.source,source);
+      assert.equal(s.recoveryFailed,false);
+      assert.equal(s.landed,source==='landed'?b.id:null);
+      assert.equal(s.recoveries,1);
+      sim.advance(5);
+      assert.equal(sim.snapshot().recoveries,1);
+      const newer=sim.safeAnchors().find(a=>a.kind===source);
+      assert.ok(newer.sequence>1);
+    }
+    const recent=createFlightSession({...opts,anchors:[landed]});
+    assert.equal(recent.recoverRecent(),true);
+    assert.equal(recent.snapshot().landed,b.id);
+    recent.advance(dt,()=>({lift:1}));
+    assert.equal(recent.snapshot().contactPhase,'free');
+    assert.equal(recent.snapshot().recoveries,1);
+  }
+});
+
+test('R02 direct blue rescue damps inbound radial motion, keeps the arrival attitude and excludes that point',()=>{
+  const b=bodies.find(body=>body.id==='blue');
+  const sim=createFlightSession({...flightConfig,bodies,records:[record]});
+  sim.advance(1.3,()=>({mode:'guided',aim:b.position}));
+  const held=()=>({mode:'guided',aim:b.position,cruise:true,throttle:1});
+  const poses=new Map();
+  for(let i=0;i<720 && !sim.snapshot().recoveries;i++) {
+    sim.advance(dt,held);
+    const s=sim.snapshot();
+    if(s.tick%60===0) poses.set(s.tick,s);
+  }
+  const s=sim.snapshot(), e=s.contact;
+  assert.equal(e?.source,'trail');
+  assert.equal(e.velocityAdjusted,true);
+  assert.equal(e.inputEpoch,1);
+  assert.ok(e.trials<=6);
+  assert.deepEqual(s.position,poses.get(e.sourceTick).position);
+  assert.deepEqual(s.quaternion,poses.get(e.sourceTick).quaternion);
+  assert.deepEqual(s.forward,poses.get(e.sourceTick).forward);
+  assert.notEqual(sim.recentSafe()?.sequence,e.sequence);
+  assert.ok(Math.hypot(...s.velocity)<2.1);
+  sim.advance(45,held);
+  assert.equal(sim.snapshot().recoveries,1);
+  assert.deepEqual(sim.snapshot().engine,[0,0,0]);
+  assert.deepEqual(sim.snapshot().records,[record]);
+});
+
+test('R03 stale motion, G and joystick cancel atomically, fresh turns and released actions work on next tick',()=>{
+  const opts={bodies:[ocean,{id:'core',position:[0,0,-5],radius:1}],
+    position:[0,0,20],velocity:[0,0,-3600]};
+  const planet={...ocean,position:[0,0,50]};
+  opts.bodies[0]=planet;
+  for(const mode of ['guided','explore']) {
+    const plan={kind:'orbit',id:'blue',height:4,direction:1};
+    const old={mode,burn:true,maneuver:plan,aim:[1,0,0]};
+    const sim=createFlightSession(opts);
+    sim.advance(.1,()=>old);
+    const first=sim.snapshot();
+    assert.equal(first.contact.id,'core');
+    assert.equal(first.piloting,false);
+    assert.equal(first.inputEpoch,1);
+    assert.equal(first.recoveries,1);
+    assert.deepEqual(first.angularVelocity,[0,0,0]);
+    assert.deepEqual(first.engine,[0,0,0]);
+    sim.advance(dt,()=>({...old,yaw:1}));
+    assert.ok(Math.abs(sim.snapshot().angularVelocity[1])>0);
+    sim.advance(dt);
+    sim.advance(dt,()=>old);
+    assert.equal(sim.snapshot().piloting,false);
+    sim.advance(dt,()=>({...old,maneuver:{...plan}}));
+    assert.equal(sim.snapshot().piloting,true);
+    const epoch=createFlightSession(opts);
+    const stale={mode,epoch:0,burn:true,maneuver:{...plan,epoch:0},throttle:1,strafe:1,lift:1,cruise:true,roll:1};
+    epoch.advance(.1,()=>stale);
+    epoch.advance(dt,()=>({mode,epoch:1,maneuver:stale.maneuver,burn:true}));
+    assert.equal(epoch.snapshot().piloting,false);
+    assert.deepEqual(epoch.snapshot().engine,[0,0,0]);
+    epoch.advance(dt,()=>({mode,epoch:1,throttle:1}));
+    assert.ok(epoch.snapshot().throttle>0);
+    const manual=createFlightSession(opts);
+    const held=()=>({mode,throttle:1,strafe:1,lift:1,cruise:true,roll:1});
+    manual.advance(.1,held);
+    assert.deepEqual(manual.snapshot().engine,[0,0,0]);
+    manual.advance(dt,()=>({...held(),pitch:1}));
+    assert.ok(manual.snapshot().angularVelocity[0]>0);
+    assert.deepEqual(manual.snapshot().engine,[0,0,0]);
+    manual.advance(dt);
+    manual.advance(dt,held);
+    assert.ok(manual.snapshot().cruise>0 && manual.snapshot().throttle>0);
+    manual.recover();
+    manual.advance(.1,held);
+    assert.deepEqual(manual.snapshot().engine,[0,0,0]);
+    manual.advance(dt);
+    manual.advance(dt,held);
+    assert.ok(manual.snapshot().throttle>0);
+  }
+});
+
+test('R04 paused display rates, real events, forecast and input epochs match for a history-based rescue',()=>{
+  function replay(hz) {
+    const scene=[{id:'hole',kind:'lens',radius:5,position:[0,0,-105]}];
+    const sim=createFlightSession({bodies:scene,velocity:[0,0,-20],records:[record]});
+    const command=k=>({roll:k<120?1:0,epoch:0});
+    const before=sim.snapshot();
+    const impact=sim.forecastContact();
+    close(impact.time,5);
+    const expected=sim.predict(6,command);
+    assert.deepEqual(sim.snapshot(),before);
+    const path=new Float64Array(81*3);
+    const count=sim.trajectory(path);
+    assert.ok(count===50 || count===51);
+    assert.ok(path[(count-1)*3+2]<=-98);
+    for(let k=0;k<6*hz;k++) {
+      if(k===hz*4) {
+        sim.setPaused(true);
+        const saved=sim.snapshot(), anchors=sim.safeAnchors();
+        sim.predict(3,command);
+        sim.trajectory(path);
+        sim.advance(90,command);
+        assert.deepEqual(sim.snapshot(),saved);
+        assert.deepEqual(sim.safeAnchors(),anchors);
+        sim.setPaused(false);
+      }
+      sim.advance(1/hz,command);
+    }
+    const end=sim.snapshot();
+    assert.deepEqual(end,expected);
+    assert.equal(end.tick,720);
+    assert.equal(end.recoveries,1);
+    assert.equal(end.contact.source,'trail');
+    assert.equal(end.contact.kind,impact.kind);
+    assert.equal(end.contact.tick,impact.tick);
+    assert.equal(end.eventSeq,1);
+    assert.equal(end.inputEpoch,1);
+    return end;
+  }
+  const expected=replay(120);
+  for(const hz of [30,60]) assert.deepEqual(replay(hz),expected);
+});
+
+test('R02 local rescue retains outward speed and coasts for 90 s without a second accident',t=>{
+  for(const id of ['blue','drift','rings']) {
+    const body=bodies.find(b=>b.id===id);
+    const r=contactRadius(body), position=body.position.slice();
+    position[0]+=r+.001;
+    const sim=createFlightSession({...flightConfig,bodies,position,velocity:[-.65,0,0],records:[record]});
+    sim.advance(dt);
+    const s=sim.snapshot();
+    assert.equal(s.contact.kind,id==='rings'?'pressure':'hard');
+    assert.equal(s.contact.source,'local');
+    close(s.position[0]-body.position[0],r+2.5);
+    close(s.velocity[0],.35);
+    const release=s.velocity.slice();
+    let min=Infinity;
+    for(let i=0;i<900;i++) {
+      sim.advance(.1);
+      sim.snapshot(s);
+      assert.equal(s.eventSeq,1);
+      assert.equal(s.recoveries,1);
+      assert.equal(s.recoveryFailed,false);
+      assert.deepEqual(s.engine,[0,0,0]);
+      const altitude=Math.hypot(...s.position.map((v,j)=>v-body.position[j]))-body.radius;
+      min=Math.min(min,altitude);
+      assert.ok(altitude>=.99,id+' altitude '+altitude+' at '+s.tick);
+    }
+    assert.deepEqual(s.records,[record]);
+    t.diagnostic(JSON.stringify({id,release,minAltitude:min,seconds:90}));
+  }
 });

@@ -4,7 +4,17 @@ import {recoveryConfig as cfg} from './tuning.mjs';
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const length=v=>Math.sqrt(dot(v,v));
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
-const vector=(v,n=3)=>Array.isArray(v) && v.length===n && v.every(Number.isFinite);
+function vector(v,n=3) {
+  if (!Array.isArray(v) || v.length!==n) return false;
+  // Array.every skips holes in malformed sparse arrays. Squared norms
+  // must also stay representable by the physics integrator.
+  let magnitude=0;
+  for (let i=0;i<n;i++) {
+    if (!Number.isFinite(v[i])) return false;
+    magnitude+=v[i]*v[i];
+  }
+  return Number.isFinite(magnitude);
+}
 const tieKey=b=>b.id ?? [b.radius,...b.position,b.kind,b.mu].join(',');
 export function contactRadius(b) {
   return b.radius+(capability(b).surface ? cfg.contact : 0);
@@ -13,15 +23,17 @@ export function contactRadius(b) {
 // The projected-centre form retains the short chord on long segments.
 // Occlusion includes tangencies. Physical contact requires entry, except
 // when resolving a stationary point already on the support layer.
-export function firstContact(start,end,bodies,except,out,physical=true) {
+export function firstContact(start,end,bodies,except,out,physical=true,radii) {
   const x=end[0]-start[0], y=end[1]-start[1], z=end[2]-start[2];
   const d2=x*x+y*y+z*z;
   let closest=null, fraction=Infinity;
   for (let i=0;i<bodies.length;i++) {
     const b=bodies[i];
     if (b===except || !(b.radius>0)) continue;
-    const r=physical ? contactRadius(b) : b.radius;
-    const u=b.position[0]-start[0], v=b.position[1]-start[1], w=b.position[2]-start[2];
+    const r=radii ? radii[i] : physical ? contactRadius(b) : b.radius;
+    const u=b.position[0]-start[0];
+    if (Math.abs(u)>Math.abs(x)+r+1e-7) continue;
+    const v=b.position[1]-start[1], w=b.position[2]-start[2];
     const gap=u*u+v*v+w*w-r*r;
     const projection=x*u+y*v+z*w;
     let t=0;
@@ -33,7 +45,8 @@ export function firstContact(start,end,bodies,except,out,physical=true) {
       t=gap/(projection+Math.sqrt(chord2*d2));
       if (t>1+32*Number.EPSILON) continue;
       t=Math.min(t,1);
-    } else if (physical && gap>=-2*r*1e-7 && projection<=0 && d2>0) continue;
+    } else if (physical && gap>=-2*r*1e-7 && projection<=0 &&
+               (d2>0 || !capability(b).surface)) continue;
     if (t<fraction || (t===fraction && tieKey(b)<tieKey(closest))) {
       closest=b;
       fraction=t;
@@ -279,6 +292,25 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     const velocity=v.map((x,j)=>x*scale+n[j]*cfg.escapeSpeed);
     return {...point,velocity};
   }
+  function localVelocity(b,n,entry) {
+    const velocity=n.map(x=>x*cfg.escapeSpeed);
+    if (!(b.mu>0)) return velocity;
+    // The specified +0.35 radial release alone falls back through the gas
+    // floor in about nine seconds. Add just enough transverse speed to keep
+    // the next Kepler periapsis above both media. Conservation of energy
+    // and angular momentum gives vT² at the release radius r. No engine
+    // input, continued thrust or collision grace period is involved.
+    const r=contactRadius(b)+cfg.localHeight, peri=b.radius+cfg.safePeriapsis;
+    const vt=Math.sqrt((cfg.escapeSpeed**2+2*b.mu*(1/peri-1/r))/((r/peri)**2-1));
+    const along=dot(entry,n);
+    let t=entry.map((v,j)=>v-n[j]*along);
+    if(length(t)<1e-8) {
+      // A head-on strike has no preferred tangent.
+      t=Math.abs(n[0])<.9 ? [0,n[2],-n[1]] : [-n[2],0,n[0]];
+    }
+    const scale=Math.min(vt,cfg.trimSpeed)/length(t);
+    return velocity.map((x,j)=>x+t[j]*scale);
+  }
   function restore(s,b,n) {
     const event=s.contact, h=s.history;
     h.excluded=h.lastUse;
@@ -296,7 +328,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     }
     if (b && (event.kind==='hard' || event.kind==='pressure')) {
       const local={kind:'local',position:b.position.map((x,j)=>x+n[j]*(contactRadius(b)+cfg.localHeight)),
-        quaternion:s.quaternion.slice(),velocity:n.map(x=>x*cfg.escapeSpeed)};
+        quaternion:s.quaternion.slice(),velocity:localVelocity(b,n,s.velocity)};
       const result=attempt(local,'local',true);
       if (result) return result;
     }

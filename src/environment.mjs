@@ -32,17 +32,28 @@ function bridge(a,b) {
     path.push({start:prev,delta,inv:1/dot(delta,delta),direction:unit(delta)});
     prev=p;
   }
-  return {span,path,size};
+  // The force vanishes outside a 1.16 u tube. Bound the centre line and
+  // reject off-stream positions before testing any of its 64 segments.
+  const lo=[], hi=[];
+  for(let j=0;j<3;j++) {
+    const coords=path.map(s=>s.start[j]);
+    lo.push(Math.min(...coords,span[j])-1.16);
+    hi.push(Math.max(...coords,span[j])+1.16);
+  }
+  return {span,path,size,lo,hi};
 }
 
-function binary(out,p,link,other) {
+function binary(out,p,link,other,forcesOnly) {
   // The angular discs overlap when the companion is behind the foreground star.
-  const d1=Math.max(1e-9,Math.hypot(...p));
-  const x=p[0]-link.span[0], y=p[1]-link.span[1], z=p[2]-link.span[2];
-  const d2=Math.hypot(x,y,z);
-  const along=(x*p[0]+y*p[1]+z*p[2])/Math.max(1e-9,d1*d2);
-  const sum=Math.asin(clamp(link.primary.radius/d1))+Math.asin(clamp(other.radius/d2));
-  out.eclipse=(1-ramp(3,4,d1/link.size))*(1-ramp(0,sum,Math.acos(Math.max(-1,Math.min(1,along)))));
+  if(!forcesOnly) {
+    const d1=Math.max(1e-9,Math.hypot(...p));
+    const x=p[0]-link.span[0], y=p[1]-link.span[1], z=p[2]-link.span[2];
+    const d2=Math.hypot(x,y,z);
+    const along=(x*p[0]+y*p[1]+z*p[2])/Math.max(1e-9,d1*d2);
+    const sum=Math.asin(clamp(link.primary.radius/d1))+Math.asin(clamp(other.radius/d2));
+    out.eclipse=(1-ramp(3,4,d1/link.size))*(1-ramp(0,sum,Math.acos(Math.max(-1,Math.min(1,along)))));
+  }
+  for(let i=0;i<3;i++) if(p[i]<link.lo[i] || p[i]>link.hi[i]) return;
   let best=Infinity, dir;
   for(const {start,delta,inv,direction} of link.path) {
     const a=p[0]-start[0], b=p[1]-start[1], c=p[2]-start[2];
@@ -86,12 +97,14 @@ function setup(b,index) {
 export function createEnvironment(bodies) {
   const index=new Map(bodies.map(b=>[b.id,b]));
   const volumes=bodies.filter(b=>b.kind).map(b=>setup(b,index)).filter(Boolean);
+  const physical=volumes.filter(s=>s.link || ['pulsar','ocean','giant'].includes(s.b.kind));
   const p=[0,0,0];
-  function sample(position,time,out={},velocity) {
+  function sample(position,time,out={},velocity,forcesOnly=false) {
     out.drag=out.ax=out.ay=out.az=out.atmosphere=out.cloud=out.pressure=out.ring=0;
     out.aurora=out.pulse=out.beam=out.stream=out.eclipse=out.dust=out.belt=out.tide=out.heat=0;
-    for(let i=0;i<volumes.length;i++) {
-      const spec=volumes[i], {b,origin,axis,range}=spec;
+    const list=forcesOnly?physical:volumes;
+    for(let i=0;i<list.length;i++) {
+      const spec=list[i], {b,origin,axis,range}=spec;
       for(let j=0;j<3;j++) p[j]=position[j]-origin[j];
       const d2=dot(p,p);
       if(d2>=range*range) continue;
@@ -108,13 +121,14 @@ export function createEnvironment(bodies) {
           out.tide=(1-ramp(70,80,d))*Math.min(1,(b.radius/d)**3);
           break;
         case 'giant': {
+          out.pressure=1-ramp(0,limits.giantCloudTop,h);
+          if(forcesOnly) break;
           const height=dot(p,axis);
           const radius=Math.sqrt(Math.max(0,d2-height*height))/b.radius;
           const [inner,outer]=b.rings ?? [1.27,2.36], f=(radius-inner)/(outer-inner);
           const gap=ramp(.025,.035,Math.abs(f-.61))*(.36+.64*ramp(.003,.011,Math.abs(f-.8)));
           out.ring=(1-ramp(.03,.44,Math.abs(height)))*ramp(0,.08,f)*(1-ramp(.84,1,f))*gap
             *(.83+.17*Math.sin(68*f));
-          out.pressure=1-ramp(0,limits.giantCloudTop,h);
           out.cloud=1-ramp(.15,limits.giantCloudTop,h);
           break;
         }
@@ -132,7 +146,7 @@ export function createEnvironment(bodies) {
         }
         case 'star':
           out.heat=Math.max(out.heat,1-ramp(0,b.radius*1.75,h));
-          if(spec.link) binary(out,p,spec.link,spec.other);
+          if(spec.link) binary(out,p,spec.link,spec.other,forcesOnly);
           break;
         case 'nebula': {
           const y=(p[1]+.36*p[0])/range+.29*Math.sin(5*p[2]/range);
@@ -155,7 +169,7 @@ export function createEnvironment(bodies) {
       if(speed>0) out.drag=Math.min(limits.maxAirDrag/speed,limits.airDrag*out.atmosphere*speed)
         +Math.min(limits.maxGasDrag/speed,limits.gasDrag*out.pressure*speed);
     }
-    out.signal=(1-.8*out.dust)*(1-.9*out.tide)*(1-.65*out.pressure)*(1-.4*out.eclipse);
+    if (!forcesOnly) out.signal=(1-.8*out.dust)*(1-.9*out.tide)*(1-.65*out.pressure)*(1-.4*out.eclipse);
     return out;
   }
   return {sample};
@@ -165,4 +179,21 @@ export function applyMedium(v,field,seconds) {
   // Clamp each half-step to guarantee non-positive work without reversal.
   const factor=Math.max(0,1-field.drag*seconds);
   for(let j=0;j<3;j++) v[j]*=factor;
+}
+
+// Keep counter changes through display-frame batching. A crossing can
+// enter and leave a narrow layer between two reads by the renderer.
+const crossings=['ring','belt','dust','atmosphere','pressure','beam','cloud','stream','eclipse'];
+export function createCrossings(field) {
+  return Object.fromEntries(crossings.map(key=>[key,{active:field[key]>1e-6,entries:0,exits:0,tick:0}]));
+}
+export function trackCrossings(state,field) {
+  for(const key of crossings) {
+    const marker=state.fields[key], active=field[key]>1e-6;
+    if (active===marker.active) continue;
+    marker.active=active;
+    marker.tick=state.tick;
+    if (active) marker.entries++;
+    else marker.exits++;
+  }
 }

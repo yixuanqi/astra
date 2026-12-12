@@ -40,6 +40,7 @@ export const recoveryConfig = Object.freeze({
   trials: 6,
   localHeight: 2.5,
   escapeSpeed: .35,
+  safePeriapsis: 1,    // minimum local release altitude above nominal radius
   trimSpeed: 2,
   skimNormal: .5,
   skimMinimum: .35,

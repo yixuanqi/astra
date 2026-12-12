@@ -2,7 +2,7 @@
 // integrator. Reuse vectors in the tick loop, detach them at the API boundary.
 import {flightConfig,recoveryConfig,mediumConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
-import {createEnvironment,applyMedium} from './environment.mjs';
+import {createEnvironment,applyMedium,createCrossings,trackCrossings} from './environment.mjs';
 import {createGravity,createPilot} from './orbit.mjs';
 import {contactRadius,firstContact,classifyContact,createRescue,slide} from './recovery.mjs';
 
@@ -128,7 +128,14 @@ export function createFlightSession(options = {}) {
   const cruiseGain = -Math.expm1(-cruiseResponse * dt);
   const peakDecay = dt/mediumConfig.peakSeconds;
   const scanTicks = Math.max(1, Math.ceil(scanSeconds * stepHz));
-  const bodies = (options.bodies ?? []).map(b => ({...b, position: [...b.position]}));
+  const bodies = (options.bodies ?? []).map(b => {
+    const local={...b,position:[...b.position]};
+    // Custom scenes can omit IDs. A supported ship still needs a stable
+    // key for its exact surface and for the single-step launch exception.
+    if(b.id==null && capability(b).surface)
+      local.id='@'+[b.kind,b.radius,...b.position,b.mu].join(',');
+    return local;
+  });
   const tuning = {...flightConfig, ...options};
   const pilot = createPilot(bodies), byId = new Map(bodies.filter(b=>b.id!=null).map(b=>[b.id,b]));
   const gravity = createGravity(bodies), acceleration = [0,0,0];
@@ -167,6 +174,7 @@ export function createFlightSession(options = {}) {
     copy(spawn.quaternion,s.quaternion);
     s.held=s.oldPlan=s.settleTicks=0;
     s.peaks={pressure:0,ring:0};
+    s.fields=createCrossings(medium.sample(s.position,0,forces));
     s.history=rescue.history();
     release(s);
     rescue.load(s,options.anchors);
@@ -188,7 +196,7 @@ export function createFlightSession(options = {}) {
   // lossless, and narrow beams use the actual simulation time at each end.
   function kick(s,begin) {
     const p = s.position, v = s.velocity;
-    medium.sample(p,(begin ? s.tick-1 : s.tick)*dt,forces,v);
+    medium.sample(p,(begin ? s.tick-1 : s.tick)*dt,forces,v,!s.fields);
     // Hold brief crossings for the HUD and sound only. Ballistic forecasts
     // use scratch states without sensors and cannot affect the current ship.
     if (begin && s.peaks) {
@@ -224,10 +232,11 @@ export function createFlightSession(options = {}) {
   }
 
   const next = [0, 0, 0], intersection = {};
+  const solids=bodies.filter(b=>b.radius>0), radii=solids.map(contactRadius);
   function move(s, leaving) {
     kick(s,true);
     for (let j = 0; j < 3; j++) next[j] = s.position[j] + s.velocity[j] * dt;
-    const hit = firstContact(s.position,next,bodies,leaving,intersection);
+    const hit = firstContact(s.position,next,solids,leaving,intersection,true,radii);
     if (hit) {
       for (let j=0;j<3;j++) s.position[j] += (next[j]-s.position[j])*intersection.fraction;
       return hit;
@@ -336,6 +345,7 @@ export function createFlightSession(options = {}) {
     s.contact.inputEpoch=s.inputEpoch;
     s.contact.result=point?'rescue':'paused';
     s.recoverySource=s.contact.source;
+    trackCrossings(s,medium.sample(s.position,s.tick*dt,forces));
   }
   function supportStep(s,ground,command) {
     outward(s.position,ground);
@@ -357,7 +367,10 @@ export function createFlightSession(options = {}) {
   }
   function drive(s,command) {
     const ground=byId.get(s.landed ?? s.sliding);
-    if (ground && supportStep(s,ground,command)) return;
+    if (ground && supportStep(s,ground,command)) {
+      medium.sample(s.position,s.tick*dt,forces);
+      return;
+    }
     if (!ground && s.departure) {
       if (!s.piloting && !s.braking && !s.slowing && command.lift>0) {
         outward(s.position,byId.get(s.departure));
@@ -367,6 +380,7 @@ export function createFlightSession(options = {}) {
     }
     const hit=move(s,ground);
     if (!hit) return;
+    trackCrossings(s,medium.sample(s.position,s.tick*dt,forces));
     outward(s.position,hit);
     const event=s.contact=classifyContact(s,hit,radial,tuning.touchdownSpeed);
     event.seq=++s.eventSeq;
@@ -402,6 +416,12 @@ export function createFlightSession(options = {}) {
     if (!planIds.has(plan)) planIds.set(plan,++planCount);
     return planIds.get(plan);
   }
+  function heldActions(raw) {
+    if(raw===neutral || raw.epoch!=null) return 0;
+    let mask=0;
+    for(let i=0;i<controls.length;i++) if(raw[controls[i]]) mask|=1<<i;
+    return mask;
+  }
   function gate(s,raw) {
     if (raw.epoch!=null && raw.epoch!==s.inputEpoch) return neutral;
     const plan=raw.maneuver;
@@ -428,11 +448,16 @@ export function createFlightSession(options = {}) {
     const recoveries = s.recoveries;
     drive(s,command);
     if (recoveries !== s.recoveries) {
-      s.held=0;
-      if(raw.epoch==null) controls.forEach((k,i)=>{if(raw[k]) s.held|=1<<i;});
+      s.held=heldActions(raw);
       s.oldPlan=planId(raw.maneuver);
       return;
     }
+    if (s.history.lastUse!=null && (s.piloting || s.braking || s.slowing ||
+        command.throttle || command.cruise || command.strafe || command.lift ||
+        command.pitch || command.yaw || command.roll)) {
+      s.history.excluded=s.history.lastUse=null;
+    }
+    trackCrossings(s,forces);
     updateWarning(s,command);
     rescue.sample(s);
     s.strafe = input(dot(s.engine,s.right)/tuning.strafeAccel);
@@ -482,6 +507,8 @@ export function createFlightSession(options = {}) {
     out.supportId=s.landed ?? s.sliding;
     out.warning=s.warning ? {...s.warning}:null;
     out.environment = medium.sample(s.position,s.tick*dt,out.environment,s.velocity);
+    out.fields??={};
+    for(const key in s.fields) Object.assign(out.fields[key]??={},s.fields[key]);
     out.peaks ??= {};
     out.peaks.pressure = Math.max(s.peaks.pressure,out.environment.pressure);
     out.peaks.ring = Math.max(s.peaks.ring,out.environment.ring);
@@ -550,12 +577,14 @@ export function createFlightSession(options = {}) {
     }
     return null;
   }
+  let lastHeld=0,lastPlan=0;
   function manual(point) {
     residual=0;
     state.recoveryFailed=false;
     state.contact={tick:state.tick,id:null,bodyId:null,kind:'manual',normalSpeed:0,tangentSpeed:0,
       seq:++state.eventSeq,source:point?.kind==='recent'?'saved':point?.kind ?? 'spawn'};
-    state.held=state.oldPlan=0;
+    state.held=lastHeld;
+    state.oldPlan=lastPlan;
     state.peaks={pressure:0,ring:0};
     if (!point) {
       state.history=rescue.history(state.history.saved,state.history.sequence);
@@ -569,7 +598,6 @@ export function createFlightSession(options = {}) {
   }
   const risk={position:[],velocity:[],engine:[],forward:[],right:[],up:[],quaternion:[],angularVelocity:[]};
   const emergency={brake:true};
-  const solids=bodies.filter(b=>b.radius>0);
   const reaction=recoveryConfig.reactionSeconds, delay=Math.ceil(reaction*stepHz);
   function warningPath(s,command,brakeTick) {
     for(const key of ['position','velocity','engine','forward','right','up','quaternion','angularVelocity']) copy(s[key],risk[key]);
@@ -616,10 +644,10 @@ export function createFlightSession(options = {}) {
       break;
     }
     if (!near) return null;
-    const held=warningPath(s,command,Infinity);
-    if (!held) return null;
     const delayed=warningPath(s,command,delay);
     if (!delayed) return null;
+    const held=warningPath(s,command,Infinity);
+    if (!held) return null;
     const immediate=warningPath(s,command,0);
     const {hit,time}=held, r=contactRadius(hit);
     const x=p[0]-hit.position[0],y=p[1]-hit.position[1],z=p[2]-hit.position[2];
@@ -655,7 +683,14 @@ export function createFlightSession(options = {}) {
       if (paused) return;
       const count = tickCount(seconds, residual);
       residual += seconds * stepHz - count;
-      for (let n = 0; n < count; n++) step(state, commandAtTick(state.tick,state) ?? neutral);
+      for (let n = 0; n < count; n++) {
+        const raw=commandAtTick(state.tick,state) ?? neutral;
+        step(state,raw);
+        if(n===count-1) {
+          lastHeld=heldActions(raw);
+          lastPlan=planId(raw.maneuver);
+        }
+      }
     },
     predict(seconds, commandAtTick = idle) {
       const future = structuredClone(state);
