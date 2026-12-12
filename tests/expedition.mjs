@@ -150,7 +150,13 @@ async function recovery() {
   assert.equal((await state()).discoveries,'blue');
   await fly('f',5);
   assert.equal((await state()).discoveries,'blue,belt');
+  // B06. Keep the physical key down across context loss and restoration.
+  await page.keyboard.down('w');
+  await fly(null,2);
   const before = await state();
+  assert.equal(before.throttle,'1');
+  assert.ok(+before.accel>0);
+  report.contextHold={before};
   await page.evaluate(()=>{
     const gl = document.querySelector('#space').getContext('webgl2');
     window.loss = gl.getExtension('WEBGL_lose_context');
@@ -174,7 +180,16 @@ async function recovery() {
   await click('resume'); await fly(null,1);
   assert.equal((await state()).tick,before.tick);
   assert.equal((await state()).discoveries,'blue,belt');
+  await page.keyboard.down('w'); // repeat event, not a fresh press
+  await fly(null,3);
+  const held=report.contextHold.after=await state();
+  assert.equal(+held.tick-Number(before.tick),36);
+  assert.equal(held.throttle,'0');
+  assert.equal(+held.accel,0);
+  assert.equal(held.recoveries,before.recoveries);
+  await page.keyboard.up('w');
   await fly('w',6);
+  assert.equal((await state()).throttle,'1');
   assert.ok((await state()).speed > before.speed);
   await capture('context-restored');
   await press('r');

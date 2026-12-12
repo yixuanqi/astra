@@ -137,6 +137,51 @@ async function stabilize(limit) {
   }
   assert.equal((await state()).stable,'true','orbit formation exceeded physical budget');
 }
+
+// B06, on a fresh production page. Point at the belt independently of
+// the orbit target. Releasing G should leave the ongoing F scan intact.
+async function scanWhileBurning() {
+  await open();
+  await click('plan');await click('orbitStart');await frames(2);
+  await key('m');await page.locator('#objects [data-body="belt"]').click();
+  await key('b');await frames(18);
+  const start=await state();
+  assert.equal(start.destination,'blue');
+  assert.equal(start.focus,'belt');
+  assert.equal(start.piloting,'false');
+  assert.equal(start.discoveries,'');
+  const progress=()=>page.locator('#scan i').evaluate(el=>parseFloat(el.style.width));
+  await page.keyboard.down('f');await frames(3);
+  const partial=await progress();
+  assert.ok(partial>0 && partial<100);
+  await page.keyboard.down('g');await frames(3);
+  const both=await capture('scan-and-burn');
+  assert.equal(both.focus,'belt');
+  assert.equal(both.discoveries,'');
+  assert.equal(both.piloting,'true');
+  assert.ok(+both.engine>0 && both.speed>start.speed);
+  const overlap=await progress();
+  assert.ok(overlap>partial && overlap<100);
+  await page.keyboard.up('g');await frames(3);
+  const finished=await state();
+  assert.equal(finished.discoveries,'belt');
+  assert.equal(finished.piloting,'false');
+  assert.equal(+finished.engine,0);
+  await page.keyboard.down('g');await frames();
+  await page.keyboard.up('f');await frames(2);
+  const relit=await state();
+  assert.equal(relit.discoveries,'belt');
+  assert.equal(relit.destination,'blue');
+  assert.equal(relit.piloting,'true');
+  assert.ok(+relit.engine>0 && relit.speed>finished.speed);
+  await page.keyboard.up('g');await frames();
+  const cutoff=await state();
+  assert.equal(cutoff.piloting,'false');
+  assert.equal(+cutoff.engine,0);
+  assert.equal(cutoff.recoveries,'0');
+  report.scanBurn={start,partial,overlap,finished,relit,cutoff};
+  await page.close();
+}
 async function orbit() {
   await click('plan');await frames();
   await capture('planner');
@@ -290,6 +335,7 @@ try {
   await open(false,true);await steer();await page.close();
   await open(false,true);await orbit();await page.close();
   await open();await steer();await page.close();
+  await scanWhileBurning();
   await open();await orbit();await alternatives();await touch();
   await skimming();
   await localOrbit();

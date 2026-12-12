@@ -80,12 +80,13 @@ async function deep({page,key,step,state,shot,point,visit,stop,down,up,report}) 
   await down('x');
   for(let i=0;i<=50;i++){
     const s=await state();
-    if(+s.pulse>.5 && !report.scenes.beam)await shot('beam');
+    if(+s.beam>.5 && !report.scenes.beam)await shot('beam');
     if(+s.pulse<.1 && !report.scenes.flank)await shot('flank');
     levels.push(+s.pulse);await step();
   }
   await up('x');
   assert.ok(Math.max(...levels)-Math.min(...levels)>.4);
+  assert.ok(+report.scenes.beam?.beam>.5 && +report.scenes.flank?.beam<.01);
   const mid=red.clone().lerp(white,.5);
   const frontGap=mid.clone().addScaledVector(side,-26);
   const farGap=mid.clone().addScaledVector(side,26);
@@ -100,7 +101,14 @@ async function deep({page,key,step,state,shot,point,visit,stop,down,up,report}) 
   const visible=await shot('open');
   assert.equal(visible.occluded,'');assert.ok(+visible.eclipse<.1);
   await step(11,'f');assert.ok((await state()).discoveries.includes('dusk'));
-  await visit(mid,1.5);await shot('binary-gap');
+  // Aim for the visible bend, 66.5% along the pair at the middle of
+  // the cubic. The midpoint between the stellar centres misses the tube.
+  const bridge=red.clone().lerp(white,.665).addScaledVector(
+    new Vector3(0,1,0).cross(axis).normalize().add(new Vector3(0,1.3,0)),
+    .21*red.distanceTo(white)*.75*.42);
+  await visit(bridge,.52);
+  const stream=await shot('binary-gap');
+  assert.ok(+stream.stream>.45,'missed the binary stream');
   await visit(farGap,1);await shot('binary-back');
   await visit(frontGap,1.5);
   const end=await shot('reverse');
