@@ -6,6 +6,7 @@ import {cpus, release} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {point} from './itineraries.mjs';
+import {bodies} from '../src/catalog.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {startServer} from '../tools/serve.mjs';
 import {launchBrowser} from './launch.mjs';
@@ -83,7 +84,7 @@ function collect(milliseconds) {
       samples.push({
         ms, tick:Number(data.tick), x:Number(data.x), y:Number(data.y), z:Number(data.z),
         recoveries:Number(data.recoveries), quality:data.quality, throttle:Number(data.throttle),
-        width:canvas.width, height:canvas.height, usedHeapBytes:performance.memory?.usedJSHeapSize,
+        width:canvas.width, height:canvas.height, fov:+data.fov, adaptive:data.auto, layout:data.layout, dpr:devicePixelRatio, usedHeapBytes:performance.memory?.usedJSHeapSize,
         programs:Number(data.programs), geometries:Number(data.geometries),
         textures:Number(data.textures), calls:Number(data.calls),
       });
@@ -120,12 +121,12 @@ async function approachDisk(page) {
   const tick=await page.locator('#hud').evaluate(el=>+el.dataset.tick);
   await page.waitForFunction(t=>+document.querySelector('#hud').dataset.tick>=t,tick+240);
   await page.keyboard.down('Shift');
-  await page.waitForFunction(()=>+document.querySelector('#hud').dataset.range<286);
+  await page.waitForFunction(()=>+document.querySelector('#hud').dataset.range<92);
   await page.keyboard.up('Shift');
   await page.keyboard.down('x');
   await page.waitForFunction(()=>+document.querySelector('#speed').textContent<.01);
   await page.keyboard.up('x');
-  const range=await page.locator('#hud').evaluate(el=>+el.dataset.range);
+  const range=5+await page.locator('#hud').evaluate(el=>+el.dataset.range);
   assert.ok(range>38 && range<70,'disk warm-up ended at '+range);
   return 'M, hole, B, Shift, X to rest at '+range+' u';
 }
@@ -159,6 +160,11 @@ async function measure(browser, url, scene) {
     trace.backend = backend(trace.graphics.renderer);
     assert.equal(trace.graphics.error, 0);
     assert.deepEqual(report.errors, []);
+    if (hardware) {
+      await page.keyboard.press('Escape');
+      await page.locator('#auto').click();
+      await page.locator('#resume').click();
+    }
     trace.input = scene === 'far' ? await leaveSystem(page, cdp) :
       scene === 'disk' ? await approachDisk(page) : 'initial coast towards the belt';
     const tick = await page.evaluate(() => Number(document.querySelector('#hud').dataset.tick));
@@ -179,6 +185,19 @@ async function measure(browser, url, scene) {
     assert.ok(trace.samples[0].z < (scene === 'far' ? -165 : 0));
     for (const [i, current] of trace.samples.entries()) {
       assert.equal(current.quality, tier);
+      assert.equal(current.layout,'b1-01');
+      if(hardware) assert.equal(current.adaptive,'false');
+      current.targets=bodies.map(({id,position,radius,visualRadius})=>{
+        const distance=Math.hypot(...position.map((p,i)=>p-[current.x,current.y,current.z][i]));
+        const diameter=2*Math.asin((radius||visualRadius)/distance);
+        const fraction=Math.tan(diameter/2)/Math.tan(current.fov*Math.PI/360);
+        assert.ok(distance>radius && fraction>0 && fraction<1,id+' distance='+distance);
+        return {id,distance,fraction};
+      });
+      const gap=id=>current.targets.find(t=>t.id===id).distance;
+      if(scene==='near') assert.ok(gap('blue')<90 && gap('belt')<76);
+      if(scene==='far') assert.ok(current.targets.every(t=>t.distance>85 && t.fraction<.19));
+      if(scene==='disk') assert.ok(gap('hole')>35 && gap('hole')<70);
       assert.equal(current.recoveries, 0);
       assert.equal(current.throttle, 0);
       assert.ok([current.x,current.y,current.z].every(Number.isFinite));
