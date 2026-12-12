@@ -699,7 +699,7 @@ dialog button{touch-action:manipulation}
 /* The title shares the WebGL canvas with flight. The only opaque layer
    is a brief cut on launch into a saved location. */
 #opening {
-  --logo:0;--list:0;--stamp:0;--night:0;--glow:0;--wash:0;
+  --logo:0;--list:0;--night:0;--glow:0;--wash:0;
   position:fixed;inset:0;overflow:hidden;isolation:isolate;touch-action:manipulation;
   color:#fffaf1;font-family:"Segoe UI","Microsoft YaHei",sans-serif;
 }
@@ -711,11 +711,6 @@ dialog button{touch-action:manipulation}
   width:100vmin;height:100vmin;transform:translate(-50%,-50%);opacity:var(--glow);
   background:radial-gradient(ellipse 49% 1.4% at 50% 50%,#fffececb,rgba(255,173,76,.3) 15%,transparent 85%),
     radial-gradient(closest-side,#fff 0%,#fffbd2 1%,#ffdc8eb0 3%,#ffbc7148 13%,#ff885c1b 32%,transparent 76%)}
-#firstLight{position:absolute;top:41%;left:50%;opacity:var(--stamp);
-  transform:translate(-50%,-50%) scale(var(--scale));pointer-events:none}
-#firstLight svg{width:clamp(108px,23vmin,232px);height:auto;overflow:visible;stroke:none;fill:#ffe6ab;
-  filter:drop-shadow(0 0 15px #ffb96594)}
-#firstLight ellipse{fill:none;stroke:#ffda90;stroke-width:1.7;stroke-dasharray:1;stroke-dashoffset:var(--arc)}
 #openingSlate {position:absolute;left:max(9vw,env(safe-area-inset-left));bottom:clamp(64px,16vh,200px);
   width:clamp(270px,min(30vw,48vh),448px);text-shadow:0 2px 10px #010817;}
 #opening h1{margin:0 0 clamp(26px,6.2vh,72px);opacity:var(--logo);font-weight:400;

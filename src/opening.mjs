@@ -186,9 +186,6 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     prop('night',Math.max(1-smooth(t,0,1.25),returning?smooth(enter,.12,.95):0));
     prop('glow',smooth(t,.4,2.55)*(1-.78*smooth(t,3,7.5))*(1-u));
     prop('wash',smooth(t,4.85,7.85)*reveal);
-    prop('stamp',smooth(t,.35,1.65)*(1-smooth(t,2.55,3.85)));
-    prop('arc',1-smooth(t,.6,2.62));
-    prop('scale',.7+.44*smooth(t,0,4.1));
     prop('logo',smooth(t,5.72,7.6)*reveal);
     prop('list',smooth(t,7.5,9)*reveal);
     const w=innerWidth,h=innerHeight,vertical=w/h<=.8;

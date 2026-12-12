@@ -177,6 +177,7 @@ try {
   browser=await launchBrowser({hardware:process.argv.includes('--gpu')});
   report.browser=browser.version();
   await open(false);
+  assert.equal(await page.locator('#firstLight').count(),0,'keep the sunrise clear of the floating emblem');
   for (const ms of [1200,4250,7300]) {
     await page.waitForFunction(t=>performance.now()-window.openingEvents[0].time>=t,ms);
     await shot('intro-'+ms);
