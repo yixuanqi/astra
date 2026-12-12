@@ -1,0 +1,8 @@
+/node_modules/
+/dist/
+/reports/
+/test-results/
+/playwright-report/
+/.astra-probe-*/
+npm-debug.log*
+.DS_Store

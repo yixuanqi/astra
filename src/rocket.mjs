@@ -1,0 +1,276 @@
+// Adapted from yixuanqi/yixuanqi.github.io assets/rocket-warp.html,
+// buildChibiRocket3D and its dual-layer exhaust (Git blob 7f931abf5a7f50a4433ac689f26af29d4459cec8).
+import * as THREE from 'three';
+
+const FLAME_VERT = /* glsl */ `
+  uniform float uTime;
+  uniform float uFlamePower;
+  uniform float uFlameStretch;
+  uniform float uPhaseOffset;
+
+  varying float vT;
+  varying vec3  vNormalView;
+  varying vec3  vViewDir;
+
+  void main() {
+    vT = clamp(uv.y, 0.0, 1.0);
+
+    vec3 pos = position;
+    pos.y *= uFlameStretch;
+
+    float wobbleAmt = (0.022 + uFlamePower * 0.020) * vT * vT;
+    pos.x += sin(uTime * 15.5 + uPhaseOffset + pos.y * 5.2) * wobbleAmt;
+    pos.z += cos(uTime * 13.2 + uPhaseOffset * 1.7 + pos.y * 4.6) * wobbleAmt;
+
+    float breathe = 1.0 + sin(uTime * 23.0 + uPhaseOffset - vT * 5.5) * (0.055 + uFlamePower * 0.03) * vT;
+    pos.xz *= breathe;
+
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const FLAME_FRAG = /* glsl */ `
+  precision highp float;
+
+  uniform float uTime;
+  uniform float uFlamePower;
+  uniform float uPhaseOffset;
+  uniform vec3  uColorTop;
+  uniform vec3  uColorTip;
+  uniform float uOpacityScale;
+
+  varying float vT;
+  varying vec3  vNormalView;
+  varying vec3  vViewDir;
+
+  void main() {
+    float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+    float fresnel = pow(clamp(ndotv, 0.0, 1.0), 0.72);
+
+    float nozzleFade = smoothstep(0.0, 0.14, vT);
+    float tipFade = pow(max(1.0 - vT, 0.0001), 0.75);
+    float pulse = 0.88 + 0.12 * sin(uTime * 26.0 + uPhaseOffset - vT * 6.5);
+
+    vec3 col = mix(uColorTop, uColorTip, smoothstep(0.08, 0.92, vT));
+    float gain = (0.85 + uFlamePower * 0.82) * pulse;
+    float alpha = clamp(fresnel * nozzleFade * tipFade * uOpacityScale * (0.72 + uFlamePower * 0.28), 0.0, 1.0);
+
+    if (alpha < 0.003) discard;
+    gl_FragColor = vec4(col * gain, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const TAU = Math.PI * 2;
+const vec = (x, y) => new THREE.Vector2(x, y);
+
+function part(parent, name, geometry, material, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+function cabin(hull, gold) {
+  const port = new THREE.Group();
+  port.name = 'porthole';
+  port.position.set(0, .05, .562);
+  port.rotation.x = -.05;
+  hull.add(port);
+  part(port, 'bezel', new THREE.TorusGeometry(.242, .048, 16, 48), gold);
+  const rivets = new THREE.InstancedMesh(new THREE.SphereGeometry(.017, 10, 6), gold, 8);
+  rivets.name = 'rivets';
+  for (let i = 0; i < rivets.count; ++i) {
+    const a = (i + .5) * TAU / rivets.count;
+    rivets.setMatrixAt(i, new THREE.Matrix4().makeTranslation(.242 * Math.cos(a), .242 * Math.sin(a), .044));
+  }
+  port.add(rivets);
+
+  // Sit just above the curved shell so the cream hull never covers the star field.
+  part(port, 'cabin', new THREE.CircleGeometry(.225, 48), new THREE.MeshStandardMaterial({
+    color: 0x0b1a44, emissive: 0x0a1b4d, emissiveIntensity: .60,
+    roughness: .52, metalness: .08,
+  }), 0, 0, .022);
+
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 8; ++i) {
+    const a = i * TAU / 8;
+    const r = i % 2 ? .042 : .1;
+    if (i === 0) shape.moveTo(r, 0);
+    else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  shape.closePath();
+  const starGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: .026, bevelThickness: .016, bevelSize: .014, bevelSegments: 4,
+  }).center();
+  const star = part(port, 'cabin-star', starGeo, new THREE.MeshStandardMaterial({
+    color: 0xfff5cc, emissive: 0xffdc78, emissiveIntensity: 1.4, roughness: .24, metalness: .15,
+  }), 0, 0, .038);
+
+  const glass = new THREE.SphereGeometry(.228, 32, 16, 0, TAU, 0, Math.PI * .46);
+  glass.rotateX(Math.PI / 2).scale(1, 1, .42);
+  part(port, 'glass', glass, new THREE.MeshPhysicalMaterial({
+    color: 0x9cd9ff, emissive: 0x1e5494, emissiveIntensity: .2, roughness: .06, metalness: .02,
+    transparent: true, opacity: .34, clearcoat: 1, clearcoatRoughness: .05,
+    reflectivity: .92, depthWrite: false,
+  }), 0, 0, .014);
+
+  const shine = new THREE.MeshBasicMaterial({ transparent: true, opacity: .8, depthWrite: false });
+  const glint = new THREE.SphereGeometry(.036, 12, 8).scale(1.45, .68, .32);
+  part(port, 'glint', glint, shine, -.095, .088, .088).rotation.z = .62;
+  part(port, 'glint-dot', new THREE.SphereGeometry(.015, 10, 8), shine, -.135, .036, .072);
+  return star;
+}
+
+function exhaust(hull, name, radius, length, offset, top, tip, opacity, phase) {
+  const points = [];
+  for (let i = 0; i <= 20; ++i) {
+    const t = i / 20;
+    points.push(vec(radius * Math.sin(t ** .56 * Math.PI), -t * length));
+  }
+  const material = new THREE.ShaderMaterial({
+    vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG,
+    uniforms: {
+      uTime: { value: 0 }, uFlamePower: { value: 0 }, uFlameStretch: { value: 1 },
+      uPhaseOffset: { value: phase }, uOpacityScale: { value: opacity },
+      uColorTop: { value: new THREE.Color(top) }, uColorTip: { value: new THREE.Color(tip) },
+    },
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide, forceSinglePass: true,
+  });
+  return part(hull, name, new THREE.LatheGeometry(points, 32), material, 0, offset);
+}
+
+export function createRocket() {
+  const root = new THREE.Group();
+  root.name = 'astra';
+  const attitude = new THREE.Group();
+  root.add(attitude);
+  const hull = new THREE.Group();
+  // The original portal model points up (+Y) with its window facing +Z.
+  // Keep mesh coordinates intact and correct the art frame exactly once.
+  hull.rotation.x = -Math.PI / 2;
+  attitude.add(hull);
+
+  const cream = new THREE.MeshPhysicalMaterial({
+    color: 0xfbf5ea, roughness: .4, metalness: .03, clearcoat: .32, clearcoatRoughness: .28,
+  });
+  const coral = new THREE.MeshPhysicalMaterial({
+    color: 0xf2645e, roughness: .38, metalness: .03, clearcoat: .36, clearcoatRoughness: .26,
+  });
+  const gold = new THREE.MeshPhysicalMaterial({
+    color: 0xecc368, roughness: .3, metalness: .58, clearcoat: .35, clearcoatRoughness: .22,
+  });
+
+  const seam = .14;
+  const r = .55 * Math.cos(seam);
+  const y = .35 + .55 * Math.sin(seam);
+  const belly = new THREE.CubicBezierCurve(
+    vec(.275, -.68), vec(.615, -.57), vec(.598, .0467), vec(r, y),
+  );
+  part(hull, 'hull', new THREE.LatheGeometry([vec(0, -.68), ...belly.getPoints(30)], 64), cream);
+  const dome = [];
+  for (let i = 0; i <= 24; ++i) {
+    const a = seam + i / 24 * (Math.PI / 2 - seam);
+    dome.push(vec(i === 24 ? 0 : .55 * Math.cos(a) + .0025, .35 + .55 * Math.sin(a)));
+  }
+  part(hull, 'red-dome', new THREE.LatheGeometry(dome, 64), coral);
+  part(hull, 'collar', new THREE.TorusGeometry(r + .009, .028, 14, 64), gold, 0, y).rotation.x = Math.PI / 2;
+  part(hull, 'tail-ring', new THREE.TorusGeometry(.292, .03, 14, 48), gold, 0, -.665).rotation.x = Math.PI / 2;
+
+  const star = cabin(hull, gold);
+  const blushGeo = new THREE.SphereGeometry(.068, 18, 12).scale(1.28, .72, .16);
+  const blush = new THREE.MeshPhysicalMaterial({
+    color: 0xff9ea6, emissive: 0xff7b89, emissiveIntensity: .14, roughness: .58,
+    clearcoat: .18, clearcoatRoughness: .4, transparent: true, opacity: .76,
+  });
+  const cheek = belly.getPoint(.54), tangent = belly.getTangent(.54);
+  for (const side of [-1, 1]) {
+    const az = side * .54;
+    const patch = part(hull, 'blush', blushGeo, blush, Math.sin(az) * (cheek.x + .002),
+      cheek.y, Math.cos(az) * (cheek.x + .002));
+    patch.rotation.set(Math.atan2(-tangent.x, tangent.y), az, -side * .12, 'YXZ');
+  }
+
+  const finShape = new THREE.Shape();
+  finShape.moveTo(.32, -.14);
+  finShape.bezierCurveTo(.65, -.17, .88, -.39, .84, -.66);
+  finShape.bezierCurveTo(.81, -.82, .64, -.86, .52, -.78);
+  finShape.bezierCurveTo(.41, -.70, .33, -.60, .22, -.56);
+  finShape.lineTo(.22, -.16);
+  finShape.closePath();
+  const fin = new THREE.ExtrudeGeometry(finShape, {
+    depth: .044, bevelThickness: .082, bevelSize: .07, bevelSegments: 7, curveSegments: 14,
+  }).translate(0, 0, -.022);
+  for (let i = 0; i < 3; ++i) {
+    part(hull, 'fin', fin, coral).rotation.y = Math.PI / 2 + i * TAU / 3;
+  }
+
+  const nozzle = new THREE.LatheGeometry([
+    vec(.185, -.74), vec(.235, -.885), vec(.268, -.885), vec(.285, -.855),
+    vec(.275, -.8), vec(.22, -.69), vec(.19, -.66),
+  ], 48);
+  part(hull, 'nozzle', nozzle, new THREE.MeshPhysicalMaterial({
+    color: 0x454e63, metalness: .62, roughness: .34, clearcoat: .25, clearcoatRoughness: .3,
+  }));
+  const ember = new THREE.MeshBasicMaterial({ color: 0xffc27a });
+  part(hull, 'ember', new THREE.CircleGeometry(.215, 32), ember, 0, -.785).rotation.x = Math.PI / 2;
+  const flames = [
+    exhaust(hull, 'outer-flame', .255, .8, -.80, 0xffaa64, 0xf25b4e, .92, 0),
+    exhaust(hull, 'inner-flame', .155, .55, -.79, 0xfffce0, 0xffd466, 1.25, 2.4),
+  ];
+  const light = new THREE.PointLight(0xff9f5a, 0, 2.1, 2);
+  light.name = 'nozzle-light';
+  light.position.set(0, -1.04, .16);
+  hull.add(light);
+  const nozzleAnchor = new THREE.Group();
+  nozzleAnchor.name = 'nozzle-anchor';
+  nozzleAnchor.position.y = -.885;
+  hull.add(nozzleAnchor);
+
+  function update(t, { throttle = 0, pitch = 0, yaw = 0, roll = 0, scan = false } = {}) {
+    // Cosmetic banking stays independent of the physics pose on root.
+    attitude.rotation.set(.045 * pitch, -.045 * yaw, -.13 * yaw - .08 * roll, 'YXZ');
+    star.rotation.z = Math.sin(t * 2.1) * .25;
+    star.position.y = Math.sin(t * 3) * .012;
+    const pulse = scan ? .5 + .5 * Math.sin(t * 7) : 0;
+    star.scale.setScalar(1 + .16 * pulse);
+    star.material.emissiveIntensity = 1.4 + pulse * 1.15;
+
+    // A negative throttle is reverse thrust. The aft engine stays dark.
+    const power = THREE.MathUtils.clamp(throttle, 0, 1);
+    const flicker = .9 + .1 * Math.sin(t * 28);
+    for (const flame of flames) {
+      flame.visible = power > 0;
+      const u = flame.material.uniforms;
+      u.uTime.value = t;
+      u.uFlamePower.value = power;
+      u.uFlameStretch.value = (.33 + power * 1.03) * (flame === flames[0] ? 1 : .95);
+    }
+    light.intensity = .38 * power * flicker;
+    ember.color.setRGB(.035 + power * .965, .025 + power * .875, .036 + power * .6);
+  }
+
+  function dispose() {
+    const resources = new Set();
+    root.traverse(object => {
+      if (object.isMesh) {
+        resources.add(object.geometry);
+        resources.add(object.material);
+      }
+      if (object.isInstancedMesh || object.isLight) resources.add(object);
+    });
+    root.removeFromParent();
+    for (const resource of resources) resource.dispose();
+    root.clear();
+  }
+
+  update(0);
+  return { root, nozzleAnchor, update, dispose };
+}

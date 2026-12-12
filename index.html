@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#060912">
+  <title>ASTRA · 星海漫游</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath fill='%23ffcc80' d='M15 0Q16 14 30 15Q16 16 15 30Q14 16 0 15Q14 14 15 0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <canvas id="space" aria-label="三维太空飞行，拖动环视"></canvas>
+  <div id="boot" role="status">正在点亮星空…</div>
+  <main id="hud" hidden>
+    <header>
+      <div id="identity">
+        <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+          <ellipse cx="24" cy="24" rx="23" ry="9" transform="rotate(-34 24 24)"/>
+          <path d="M24 3Q25 21 40 24Q25 26 24 45Q22 27 8 24Q22 22 24 3Z" fill="currentColor" stroke="none"/>
+          <circle cx="40" cy="10" r="2.6" fill="currentColor"/>
+        </svg>
+        <div><b>ASTRA</b><small>星 海 漫 游</small></div>
+      </div>
+      <div id="bearing"><span id="heading">000°</span><div class="scale"></div></div>
+      <nav>
+        <button id="log" aria-label="观测日志" title="观测日志 (L)">
+          <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg><span>日志</span>
+        </button>
+        <button id="pause" aria-label="暂停与驾驶设置" title="暂停与驾驶设置 (Esc)">
+          <svg viewBox="0 0 24 24"><path stroke-width="3" d="M8 5V19 M16 5V19"/></svg>
+        </button>
+      </nav>
+    </header>
+    <div class="reticle" aria-hidden="true"><i></i></div>
+    <div id="markers" hidden></div>
+    <div id="caution" role="status"></div>
+    <div id="message" role="status"></div>
+    <section id="telemetry" aria-label="飞行状态">
+      <small id="motion">惯性滑行</small>
+      <div><strong id="speed">0.00</strong> <span>u/s</span></div>
+      <div id="bar"><i></i></div>
+    </section>
+    <button id="scan" aria-label="按住扫描" data-key="KeyF">
+      <svg viewBox="0 0 24 24"><path d="M3 9V4H8M16 4H21V9M21 15V20H16M8 20H3V15M3 12H21"/><circle cx="12" cy="12" r="4"/></svg>
+      <span><span id="target">倾斜碎星带</span><small id="distance"></small></span>
+      <span id="action">按住扫描</span><kbd>F</kbd><i></i>
+    </button>
+    <aside id="hint"><div><kbd>W</kbd><kbd>S</kbd> 推进与逆推　<kbd>A</kbd><kbd>D</kbd> 转向</div>
+    <div><kbd>↑</kbd><kbd>↓</kbd> 俯仰　拖动环视　<kbd>N</kbd> 星标</div></aside>
+    <button id="center" aria-label="回正视角">回正视角 <kbd>C</kbd></button>
+    <section id="touch" aria-label="触控驾驶">
+      <div id="stick" aria-label="拖动转向和俯仰"><i></i></div>
+      <button id="boost" data-key="KeyW">推进</button>
+      <button id="reverse" data-key="KeyS">逆推</button>
+    </section>
+  </main>
+  <button id="show" hidden>显示仪表</button>
+  <dialog id="panel">
+    <button id="close" aria-label="继续飞行">×</button>
+    <section id="book">
+      <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
+      <p id="storage"></p>
+      <div id="entries"></div>
+    </section>
+    <section id="guide">
+      <small>ASTRA　/　FLIGHT</small><h1>飞行已暂停</h1>
+      <p>松开推力后，飞船会沿原来的速度滑行。转动船头，再推进，才能改变航迹。打开星标可寻找远处的天体。</p>
+      <dl>
+        <dt>W / S</dt><dd>推进 / 逆推</dd><dt>A / D</dt><dd>左右转向</dd>
+        <dt>↑ / ↓</dt><dd>抬头 / 低头</dd><dt>Q / E</dt><dd>左右滚转</dd>
+        <dt>拖动 / C</dt><dd>环视 / 回正</dd><dt>N / H</dt><dd>星标 / 隐藏仪表</dd>
+        <dt>按住 F</dt><dd>扫描船首附近</dd><dt>L</dt><dd>观测日志</dd>
+      </dl>
+      <div class="options">
+        <button id="nav" aria-pressed="false">星标</button>
+        <button id="detail">画质</button>
+        <button id="sound" aria-pressed="false">提示音</button>
+        <button id="hide">隐藏仪表</button>
+      </div>
+      <button id="return">返回初始航迹　R</button>
+    </section>
+    <button id="resume">继续飞行</button>
+  </dialog>
+  <noscript>请启用 JavaScript 与 WebGL 2 来驾驶小火箭。</noscript>
+  <script type="module" src="./src/main.mjs"></script>
+</body>
+</html>

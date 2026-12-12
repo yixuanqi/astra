@@ -1,0 +1,392 @@
+// ASTRA single-lens flight view. Noise, disk emission and RK2 ray equation adapted
+// from yixuanqi/PhotoGallery, docs/gravity-lens/index.html (blob 62ffee7).
+import * as THREE from 'three';
+
+const vertexShader = /* glsl */ `
+precision highp float;
+in vec3 position;
+out vec2 vNdc;
+out vec3 vWorldRay;
+uniform mat4 uRayBasis;
+void main() {
+  vNdc = position.xy;
+  vWorldRay = (uRayBasis * vec4(position.xy, 0.0, 1.0)).xyz;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+const fragmentShader = /* glsl */ `
+precision highp float;
+in vec2 vNdc;
+in vec3 vWorldRay;
+out vec4 fragColor;
+
+// All integration distances are in optical Schwarzschild radii, independent
+// of the flight simulation's safety boundary. p=0 is the black hole.
+uniform vec3 uObserver;
+uniform mat4 uClipFromLocal;
+uniform float uTime;
+uniform vec3 uDiskRight, uDiskNormal, uDiskForward;
+uniform bool uLow, uLensing;
+const float uDiskInner = 2.2;
+const float uDiskOuter = 8.0;
+
+/* ---------------- Procedural 3D Noise & Starfield ---------------- */
+float hash31(vec3 p) {
+  p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+  p += dot(p, p.yxz + 19.19);
+  return fract((p.x + p.y) * p.z);
+}
+
+vec3 hash33(vec3 p) {
+  p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+  p += dot(p, p.yxz + 19.19);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+
+// C2-continuous quintic value noise (eliminates grid creases in disk plasma)
+float noise3D(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+  float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+  float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+  float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+  float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+  float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+  float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+  float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+  float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+  return mix(
+    mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+    mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+    u.z
+  );
+}
+
+float fbm4(vec3 p) {
+  float val = 0.0;
+  float amp = 0.52;
+  for (int i = 0; i < 4; i++) {
+    val += amp * noise3D(p);
+    p = p * 2.03 + vec3(11.3, 7.7, 19.1);
+    amp *= 0.5;
+  }
+  return val;
+}
+
+vec3 starColorTemp(float t) {
+  vec3 blueWhite = vec3(0.43, 0.75, 1.0);
+  vec3 pureWhite = vec3(0.98, 0.97, 0.95);
+  vec3 warmGold  = vec3(1.00, 0.84, 0.56);
+  vec3 deepAmber = vec3(1.00, 0.69, 0.45);
+  if (t < 0.35) return mix(blueWhite, pureWhite, t / 0.35);
+  if (t < 0.72) return mix(pureWhite, warmGold, (t - 0.35) / 0.37);
+  return mix(warmGold, deepAmber, (t - 0.72) / 0.28);
+}
+
+vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float radius) {
+  vec3 p = dir * scale;
+  vec3 cell = floor(p);
+  vec3 f = fract(p);
+
+  vec3 rnd = hash33(cell);
+  vec3 diff = f - (0.16 + 0.68 * rnd);
+  float d2 = dot(diff, diff);
+
+  float prob = hash31(cell + 17.31);
+  float mag = pow(prob, densityPow);
+  float core = exp(-d2 / (radius * radius));
+  float halo = exp(-d2 / (radius * radius * 8.5)) * 0.13 * smoothstep(0.68, 1.0, prob);
+
+  return starColorTemp(hash31(cell + 91.7)) * (core + halo) * mag * brightness;
+}
+
+vec3 sampleDeepSpaceSky(vec3 dir) {
+  // The band is anchored in world space, with a turbulent dust lane.
+  float broad = fbm4(3.8 * dir + vec3(1.2, -0.5, 2.4));
+  float detail = fbm4(dir * 14.0 + broad * 2.5);
+  float height = dot(dir, vec3(-0.385, 0.917, -0.096)) + (broad - 0.48) * 0.32;
+  float band = exp(-height * height * 12.0);
+  float dust = height + (detail - 0.48) * 0.35;
+  float shadow = 1.0 - exp(-dust * dust * 150.0) * 0.79;
+  float knot = max(0.0, 0.82 * broad + 0.76 * detail - 0.5);
+  vec3 haze = mix(vec3(0.058, 0.036, 0.21), vec3(0.012, 0.19, 0.27),
+                  smoothstep(0.22, 0.82, broad + 0.14 * dir.x));
+  vec3 col = vec3(0.002, 0.005, 0.014);
+  col += haze * (0.035 + knot * knot * (0.24 + 1.85 * band)) * shadow;
+  col += vec3(0.19, 0.24, 0.38) * max(0.0, detail - 0.48) * band * broad * shadow;
+  float spread = 0.75 + 0.82 * band * shadow;
+  col += starLayer(dir, 52.0, 12.5, 3.4 * spread, 0.061);
+  col += starLayer(dir, 112.0, 8.7, 1.6 * spread, 0.076);
+  col += starLayer(dir, 217.0, 8.0, 0.86 * spread, 0.085);
+  if (!uLow) col += starLayer(dir, 353.0, 5.2, 0.50 * band * shadow, 0.115);
+  return col;
+}
+
+/* ---------------- Seamless Relativistic Accretion Disk ---------------- */
+vec2 rot2(vec2 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+
+// Smooth C1 blackbody temperature color ramp (zero branch jumps)
+vec3 blackbodyColor(float t) {
+  vec3 c0 = vec3(0.40, 0.055, 0.015); // Deep ember crimson-orange
+  vec3 c1 = vec3(0.95, 0.36, 0.075);  // Warm amber-orange
+  vec3 c2 = vec3(1.00, 0.76, 0.42);   // Luminous gold
+  vec3 c3 = vec3(1.00, 0.96, 0.90);   // Incandescent cream-white
+  vec3 c4 = vec3(0.78, 0.90, 1.00);   // Doppler-boosted pale ice-blue
+  if (t < 0.45) return mix(c0, c1, smoothstep(0.10, 0.45, t));
+  if (t < 0.92) return mix(c1, c2, smoothstep(0.45, 0.92, t));
+  if (t < 1.38) return mix(c2, c3, smoothstep(0.92, 1.38, t));
+  return mix(c3, c4, smoothstep(1.38, 2.10, t));
+}
+
+// Evaluates accretion disk emission & optical opacity at an exact 3D equatorial crossing
+void evalAccretionDiskHit(
+  vec3 relHit,
+  vec3 rayDirUnit,
+  out vec3 outEmission,
+  out float outAlpha
+) {
+  float lx = dot(relHit, uDiskRight);
+  float lz = dot(relHit, uDiskForward);
+  vec2 q = vec2(lx, lz);
+  float rHit = length(q);
+
+  if (rHit <= uDiskInner || rHit >= uDiskOuter) {
+    outEmission = vec3(0.0);
+    outAlpha = 0.0;
+    return;
+  }
+
+  float uNorm = (rHit - uDiskInner) / max(uDiskOuter - uDiskInner, 0.001);
+
+  // Smooth radial profile (soft ISCO ramp + power-law outer taper)
+  float innerEnv = smoothstep(0.0, 0.085, uNorm);
+  float outerEnv = pow(clamp(1.0 - uNorm, 0.0, 1.0), 1.12);
+  float radialEnv = innerEnv * outerEnv;
+
+  // Dual-Phase Flow Advection in rotated 2D Cartesian coordinates (zero atan seam!)
+  float rRatio = max(rHit / uDiskInner, 1.0);
+  float omega = 1.40 / pow(rRatio, 1.28);
+  float spiralWind = log(rRatio) * 5.4;
+
+  float cycle = uTime * 0.09;
+  float ph0 = fract(cycle);
+  float ph1 = fract(cycle + 0.5);
+  float w0 = 1.0 - abs(2.0 * ph0 - 1.0);
+  float w1 = 1.0 - w0;
+
+  vec2 q0 = rot2(q, -(ph0 * 5.2 * omega) + spiralWind);
+  vec2 q1 = rot2(q, -(ph1 * 5.2 * omega) + spiralWind);
+  float n0 = fbm4(vec3(q0 * 0.44, rHit * 0.52 + ph0 * 0.35));
+  float n1 = fbm4(vec3(q1 * 0.44, rHit * 0.52 + ph1 * 0.35));
+  float baseFlow = n0 * w0 + n1 * w1;
+
+  vec2 f0 = rot2(q, -(ph0 * 8.6 * omega) + spiralWind * 1.65);
+  vec2 f1 = rot2(q, -(ph1 * 8.6 * omega) + spiralWind * 1.65);
+  float fine0 = fbm4(vec3(f0 * 1.02, rHit * 1.08 - ph0 * 0.45));
+  float fine1 = fbm4(vec3(f1 * 1.02, rHit * 1.08 - ph1 * 0.45));
+  float fineFlow = fine0 * w0 + fine1 * w1;
+
+  // Seamless radial plasma rings sculpted by sheared turbulence
+  float rings = 0.62 + 0.38 * sin(rHit * 13.0 - uTime * 0.85 + baseFlow * 5.2);
+  rings *= 0.88 + 0.12 * sin(38.0 * rHit + fineFlow * 9.0 - uTime * 0.55);
+  float density = mix(0.28, 1.48, baseFlow * 0.60 + fineFlow * 0.40) * rings;
+
+  // Continuous Relativistic Doppler Beaming + Gravitational Redshift
+  vec3 phiHat = normalize(cross(uDiskNormal, relHit));
+  float rs0 = 1.0;
+  float beta = clamp(sqrt(0.5 * rs0 / max(rHit - 0.55 * rs0, 0.5 * rs0)), 0.06, 0.66);
+  float gammaInv = sqrt(1.0 - beta * beta);
+  float cosDoppler = dot(phiHat, -rayDirUnit);
+  float gravRedshift = sqrt(clamp(1.0 - rs0 / max(rHit, rs0 * 1.06), 0.20, 1.0));
+
+  float gRaw = (gammaInv / max(1.0 - beta * cosDoppler, 0.24)) * gravRedshift;
+  float g = mix(1.0, gRaw, 0.82);
+
+  // Temperature falls radially outward and shifts smoothly with Doppler factor g
+  float baseTemp = mix(1.18, 0.28, pow(uNorm, 0.62));
+  float effTemp = clamp(baseTemp * pow(g, 1.18), 0.12, 2.25);
+  vec3 col = blackbodyColor(effTemp);
+
+  float beamPower = pow(clamp(g, 0.38, 2.05), 2.75);
+  vec3 emission = col * density * radialEnv * beamPower * 3.50;
+
+  // Subtle incandescent ISCO inner edge
+  float iscoRim = exp(-uNorm * 13.5) * innerEnv * (0.65 + 0.35 * fineFlow);
+  emission += blackbodyColor(effTemp * 1.25) * iscoRim * beamPower * 1.30;
+
+  // Grazing incidence thickens optical depth smoothly
+  float cosInc = abs(dot(rayDirUnit, uDiskNormal));
+  float alpha = clamp(radialEnv * (0.42 + 0.58 * baseFlow) * (0.48 + 0.36 / (cosInc + 0.38)), 0.0, 0.92);
+
+  outEmission = emission;
+  outAlpha = alpha;
+}
+
+vec3 acesFilm(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+// First-order integral of the transverse acceleration along a straight ray.
+// z is the cosine to the local radial direction at the finite observer.
+vec3 weakField(vec3 p, vec3 v) {
+  if (!uLensing) return v;
+  float s = dot(p, v);
+  vec3 b = p - v*s;
+  float z = s / max(length(p), 0.0001);
+  return normalize(v - b * (1.0 - 1.5*z + 0.5*z*z*z) / max(dot(b,b), 0.01));
+}
+
+vec3 acceleration(vec3 p, float force) {
+  float r2 = max(dot(p,p), 0.25);
+  return p * (force * inversesqrt(r2) / (r2*r2));
+}
+
+void main() {
+  vec3 p = uObserver;
+  vec3 v = normalize(vWorldRay);
+  float s = dot(p, v);
+  float impact = length(cross(p,v));
+  float approach = s < 0.0 ? impact : length(p);
+  vec3 skyRay = weakField(p,v);
+  vec3 radiance = vec3(0.0);
+  float transmission = 1.0;
+  bool captured = false;
+  gl_FragDepth = 1.0;
+
+  if (approach < 14.0) {
+    // Skip the distant inbound segment. For an isolated Schwarzschild
+    // lens the angular momentum of the ray is conserved.
+    p += max(-s - 48.0, 0.0) * v;
+    float force = uLensing ? -1.5 * impact * impact : 0.0;
+    int budget = uLow ? 68 : 112;
+    for (int i = 0; i < budget; i++) {
+      float r = length(p);
+      if (r < 1.02) {
+        captured = true;
+        break;
+      }
+      if (r > 9.0 && dot(p,v) > 0.0) break;
+
+      // Adaptive midpoint integration, including all disk crossings.
+      float ds = clamp((r - 1.0) * (uLow ? 0.21 : 0.135), 0.028, 6.0);
+      float dt = ds / max(length(v), 1.0);
+      vec3 pm = p + dt * 0.5 * v;
+      vec3 vm = v + dt * 0.5 * acceleration(p,force);
+      vec3 pn = p + dt * vm;
+      vec3 vn = v + dt * acceleration(pm,force);
+      float h = dot(p, uDiskNormal);
+      float hn = dot(pn, uDiskNormal);
+      if ((h < 0.0) != (hn < 0.0)) {
+        float t = h / (h - hn);
+        vec3 emission;
+        float opacity;
+        evalAccretionDiskHit(mix(p,pn,t), normalize(mix(v,vn,t)), emission, opacity);
+        radiance += transmission * emission;
+        transmission *= 1.0 - opacity;
+      }
+
+      // Optically thin atmosphere and a narrow glow near the photon sphere.
+      float rm = length(pm);
+      if (rm < 9.0) {
+        float height = dot(pm, uDiskNormal);
+        float envelope = smoothstep(2.0, 2.7, rm) * (1.0 - smoothstep(3.0, 9.0, rm));
+        float fog = exp(-height * height * 1.4) * envelope;
+        float ring = (rm - 1.5) * 11.0;
+        radiance += transmission * ds * (
+          vec3(0.047,0.013,0.003) * fog +
+          vec3(0.043,0.023,0.011) * exp(-ring*ring)
+        );
+      }
+      p = pn;
+      v = vn;
+    }
+    vec3 outgoing = weakField(p,normalize(v));
+    skyRay = normalize(mix(outgoing, skyRay, smoothstep(10.0, 14.0, approach)));
+  }
+
+  if (captured || length(p) < 1.5) {
+    vec4 clip = uClipFromLocal * vec4(p,1.0);
+    gl_FragDepth = clamp(0.5 + 0.5 * clip.z / max(clip.w, 0.00001), 0.0, 1.0);
+  } else {
+    radiance += transmission * sampleDeepSpaceSky(skyRay);
+  }
+  float vignette = 1.0 - 0.115 * dot(vNdc, vNdc);
+  fragColor = vec4(pow(acesFilm(radiance * vignette), vec3(1.0/2.2)), 1.0);
+}
+`;
+
+export function createSky() {
+  const uniforms = {
+    uRayBasis: { value: new THREE.Matrix4() },
+    uClipFromLocal: { value: new THREE.Matrix4() },
+    uObserver: { value: new THREE.Vector3() },
+    uTime: { value: 0 },
+    uDiskRight: { value: new THREE.Vector3() },
+    uDiskNormal: { value: new THREE.Vector3() },
+    uDiskForward: { value: new THREE.Vector3() },
+    uLow: { value: false },
+    uLensing: { value: true },
+  };
+  const material = new THREE.RawShaderMaterial({
+    uniforms, vertexShader, fragmentShader, glslVersion: THREE.GLSL3,
+    depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth,
+  });
+  const geometry = new THREE.PlaneGeometry(2, 2);
+  const quad = new THREE.Mesh(geometry, material);
+  quad.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(quad);
+
+  const center = new THREE.Vector3();
+  const spawnForward = new THREE.Vector3(0, 0, -1);
+  const alignment = new THREE.Quaternion();
+  const model = new THREE.Matrix4();
+  const roll = 0.12;
+  const tilt = 0.16;
+
+  function render(renderer, camera, elapsedSeconds, body, quality) {
+    camera.updateWorldMatrix(true, false);
+    const rs = body.radius * 0.5;
+    center.fromArray(body.position);
+    model.makeScale(rs, rs, rs).setPosition(center);
+    uniforms.uClipFromLocal.value.copy(camera.projectionMatrix)
+      .multiply(camera.matrixWorldInverse).multiply(model);
+    uniforms.uRayBasis.value.copy(camera.matrixWorld).setPosition(0, 0, 0)
+      .multiply(camera.projectionMatrixInverse);
+    uniforms.uObserver.value.setFromMatrixPosition(camera.matrixWorld)
+      .sub(center).multiplyScalar(1 / rs);
+
+    // Keep the disk plane fixed in world space as the player flies around it.
+    alignment.setFromUnitVectors(spawnForward, center.normalize());
+    const right = uniforms.uDiskRight.value.set(Math.cos(roll), Math.sin(roll), 0)
+      .applyQuaternion(alignment);
+    const normal = uniforms.uDiskNormal.value.set(
+      -Math.sin(roll) * Math.cos(tilt), Math.cos(roll) * Math.cos(tilt), Math.sin(tilt)
+    ).applyQuaternion(alignment);
+    uniforms.uDiskForward.value.crossVectors(right, normal);
+    uniforms.uLow.value = quality === 'low';
+    uniforms.uLensing.value = body.lensing !== false;
+    uniforms.uTime.value = elapsedSeconds;
+    renderer.render(scene, camera);
+  }
+
+  function dispose() {
+    geometry.dispose();
+    material.dispose();
+  }
+
+  return { render, dispose };
+}
