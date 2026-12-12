@@ -193,10 +193,10 @@ export function createAudio(bodies) {
         oscillator.start(at);oscillator.stop(at+.83);
       }
     },
-    // The title uses the flight score without firing any vehicle cues.
-    preview(state,camera) {
+    // The title never observes a planet or fires any vehicle cues.
+    preview() {
       if (enabled && !paused && !disposed && ctx.state==='running' && mix.values.music>0)
-        music.update(state,camera);
+        music.preview();
     },
     setEnabled,update,setVolume,get volumes(){return {...mix.values};},
     set onChange(listener){notify=listener;},

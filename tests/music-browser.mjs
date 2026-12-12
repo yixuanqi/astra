@@ -88,8 +88,8 @@ async function fly(check,limit,stride=1) {
 }
 // Let the actual audio clock run while the simulated pilot advances only
 // 16 ms per check. A fast workstation must not outrun MP3 decoding.
-async function audioWait(name,check) {
-  for(let i=0;i<72;i++){
+async function audioWait(name,check,attempts=72) {
+  for(let i=0;i<attempts;i++){
     await step(1,16);
     const s=await read();
     if(check(s)){
@@ -116,7 +116,7 @@ async function quiet(name) {
 }
 async function open(kind) {
   mode=kind;
-  const local=kind==='offline';
+  const local=kind==='offline', title=kind==='title';
   page=await browser.newPage({offline:local,viewport:hardware?{width:1040,height:650}:{width:670,height:430}});
   page.setDefaultTimeout(30000);
   await page.addInitScript(observeOutput);
@@ -133,7 +133,7 @@ async function open(kind) {
   if(kind==='damage')await page.route('**/music/blue-*.mp3',r=>r.fulfill({status:200,contentType:'audio/mpeg',body:'damaged'}));
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
-  await page.goto(local?offline:web);
+  await page.goto(title?url+'astra/?metrics=1&quality=low':local?offline:web);
   await step(3);
   report.renderer.push(await page.evaluate(()=>{
     const gl=document.querySelector('#space').getContext('webgl2');
@@ -141,9 +141,39 @@ async function open(kind) {
   }));
   assert.equal(report.renderer.at(-1).offline,local);
   const init=await read(kind+'-init');
-  assert.ok(+init.tick>0 && init.sound==='false' && init.taps===0);
+  if (title) {
+    assert.equal(await page.locator('#opening').getAttribute('data-stage'),'intro');
+    assert.ok(init.sound==='false' && init.taps===0);
+  } else assert.ok(+init.tick>0 && init.sound==='false' && init.taps===0);
   assert.equal(report.requests.filter(r=>r.mode===kind).length,0);
 }
+async function firstListen() {
+  await open('title');
+  await key('u');
+  // Listen beyond the confirmation chime, while the display clock
+  // is still inside the flyby. No planet may be scored from the menu.
+  const title=await audioWait('title-alone',s=>s.clock>1.6 && s.peak>.001 && s.peak<1);
+  assert.equal(title.musicTrack,'title');
+  assert.equal(+title.musicStarts,1);
+  assert.equal(+title.musicVoices,1);
+  const requests=()=>report.requests.filter(r=>r.mode==='title').map(r=>r.path.split('/').at(-1));
+  assert.deepEqual(requests(),['prologue.mp3']);
+  await key('Escape'); await step();
+  await click('#startFlight'); await step(14);
+  const first=await audioWait('first-blue',s=>s.musicTrack==='blue' &&
+    s.musicCue==='distant' && +s.musicCursor>1.3 && s.peak>.0001,160);
+  assert.equal(+first.musicStarts,2);
+  assert.deepEqual(requests().sort(),['blue-opening-bed.mp3','blue-opening-lead.mp3','prologue.mp3']);
+  await key('m'); await click('#objects [data-body="hole"]'); await key('b');
+  await fly(s=>s.musicId==='hole',70,2);
+  await audible('first-hole','hole','distant');
+  assert.equal(+report.states['first-hole'].musicStarts,3);
+  assert.equal(requests().filter(path=>path.startsWith('blue-')).length,2);
+  assert.ok(requests().includes('hole-opening-bed.mp3'));
+  assert.deepEqual(report.errors,[]);
+  await page.close();
+}
+
 async function checkSoundEntry() {
   await open('quick');
   await click('#enableFlightSound');
@@ -331,6 +361,7 @@ try {
   assert.deepEqual(report.errors,[]);
   await page.close();
 
+  await firstListen();
   await checkSoundEntry();
   await turnAway();
 

@@ -1,4 +1,4 @@
-import {assetPath,layers} from './music-score.mjs';
+import {assetPath,layers,prologue} from './music-score.mjs';
 
 async function readAsset(path,signal) {
   const block = document.getElementById(path);
@@ -35,14 +35,15 @@ export function createBank(ctx,read=readAsset) {
     if (cache.size===2) evict(cache.values().next().value);
     const request=new AbortController(), entry={key,request,buffers:null};
     cache.set(key,entry);
-    const decode=async layer=>{
-      const data=await read(assetPath(id,part,layer),request.signal);
+    const paths=id==='title' ? [prologue.file] : layers.map(layer=>assetPath(id,part,layer));
+    const decode=async path=>{
+      const data=await read(path,request.signal);
       if (request.signal.aborted) return;
       return ctx.decodeAudioData(data);
     };
     // Never start a source from a promise. The next live frame re-evaluates
     // the camera, reset epoch and mute state before using the result.
-    entry.ready=Promise.all(layers.map(decode)).then(buffers=>{
+    entry.ready=Promise.all(paths.map(decode)).then(buffers=>{
       if (!request.signal.aborted) entry.buffers=buffers;
     }).catch(()=>{
       if (request.signal.aborted) return;

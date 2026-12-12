@@ -1,7 +1,7 @@
 // Package an existing build without starting a server or modifying dist/.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
-import {musicFiles} from '../src/music-score.mjs';
+import {soundtrackFiles} from '../src/music-score.mjs';
 import {dist, publicFiles} from './build.mjs';
 
 function read(path) {
@@ -35,8 +35,8 @@ function inlineModule(path) {
 }
 const main = inlineModule(entry[1]).replace(/<\/script/gi, '<\\/script');
 // Inert data blocks keep audio out of import maps and JavaScript parsing.
-// Decode only the selected pair, using the same path keys as the web build.
-const music = musicFiles.map(path => {
+// Decode only the selected cue, using the same path keys as the web build.
+const music = soundtrackFiles.map(path => {
   if (!publicFiles.has(path)) throw new Error('Unexpected music asset '+path);
   const data = readFileSync(join(dist,path)).toString('base64');
   return '<script type="application/octet-stream" id="'+path+'">'+data+'</script>';

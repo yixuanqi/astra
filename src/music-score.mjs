@@ -7,11 +7,11 @@ export const scores = Object.freeze({
   rings: {title:'众神之环', approach:8.4,  crest:20.5, second:39,   settle:60, coda:65.6},
 });
 // Absolute positions in each master, chosen at the end of a melodic line
-// or in the trough before the next swell. Keep the piano pickups in the
-// coda, including the silence before the first surviving note at the lens.
+// or in the trough before the next swell. At the lens retain just the last
+// piano note of the coda as an echo after capture.
 export const phrases = Object.freeze({
   blue:  {spaceEnd:8.7,  distantEnd:16.2, entrance:20.2, firstEnd:53.6, returnEnd:53.6, rest:65.7},
-  hole:  {spaceEnd:11,   distantEnd:17.2, entrance:17.2, firstEnd:38.4, returnEnd:54.5, rest:66.9},
+  hole:  {spaceEnd:11, distantStart:5.6, distantEnd:17.2, entrance:17.2, firstEnd:38.4, returnEnd:54.5, rest:73.6},
   drift: {spaceEnd:12.1, distantEnd:15.3, entrance:30.9, firstEnd:59.7, returnEnd:59.7, rest:60.0},
   rings: {spaceEnd:11,   distantEnd:18.9, entrance:18.9, firstEnd:37.7, returnEnd:59.7, rest:64.5},
 });
@@ -30,3 +30,7 @@ export function assetPath(id,part,layer) {
 }
 export const musicFiles = Object.keys(scores).flatMap(id=>
   Object.keys(sections(id)).flatMap(part=>layers.map(layer=>assetPath(id,part,layer))));
+
+// The title is a short, self-contained stereo cue. It has no planet or stems.
+export const prologue=Object.freeze({title:'初航',file:'music/prologue.mp3',seconds:11.6});
+export const soundtrackFiles=[...musicFiles,prologue.file];

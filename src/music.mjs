@@ -1,12 +1,12 @@
 import {createMusicDirector} from './music-director.mjs';
 import {createBank} from './music-bank.mjs';
 import {envelope,retarget} from './envelope.mjs';
-import {scores,sections,phrases} from './music-score.mjs';
+import {scores,sections,phrases,prologue} from './music-score.mjs';
 
 // Each phrase is finite. The opening can build into a close approach, but
 // only an on-screen encounter can start the orchestral entrance.
 const gaps={echo:38,space:54,distant:41,approach:19,reveal:12,near:39,surface:46};
-const quiet={echo:.7,space:.34,distant:.65,approach:.88,reveal:1,near:.58,surface:.75};
+const quiet={title:.34,echo:.7,space:.34,distant:.65,approach:.88,reveal:1,near:.58,surface:.75};
 const cooldown=95;
 
 // Timings in audio seconds. Natural endings have the longest tails.
@@ -14,20 +14,23 @@ const cooldown=95;
 const transition={depart:5.2,world:3.8,surface:4.4,reveal:2.65,near:3.2,
   distant:5,loadGrace:1.8,return:1.5,urgent:.72};
 
-function plan(id,cue,returning,alternate,fast) {
+function plan(id,cue,returning,alternate,fast,lateApproach) {
   const {approach,crest,second,settle}=scores[id];
   const cut=phrases[id];
   switch (cue) {
-    case 'space': return ['opening',0,cut.spaceEnd,3.2];
-    case 'distant': return ['opening',0,crest-.12,2.15];
-    case 'approach': return ['opening',approach-1.2,crest-.12,1.85];
+    // Keep the piano pickup exclusive to the ocean. The lens enters
+    // through the organ pedal, with the high glass moving in stereo.
+    case 'space': return ['rest',settle+1,settle+1+cut.spaceEnd,3.2];
+    case 'distant': return ['opening',cut.distantStart??0,crest-.12,2.15];
+    case 'approach': return lateApproach ? ['rest',settle,settle+13,2.1] :
+      ['opening',approach-1.2,crest-.12,1.85];
     case 'reveal': {
       const at=returning ? second : crest;
       const from=fast ? at-1.05 : returning ? at-1.85 : cut.entrance;
       return ['panorama',from,returning ? cut.returnEnd : cut.firstEnd,fast ? 1.3 : 2.1];
     }
-    case 'echo': return ['rest',cut.rest,81.7,1.5];
-    case 'near': return ['rest',id==='hole'?cut.rest:settle,81.7,id==='hole'?1.5:2.8];
+    case 'echo': return ['rest',cut.rest,81.7,1.3];
+    case 'near': return ['rest',settle,81.7,id==='hole'?1.5:2.8];
     case 'surface': return ['rest',alternate?settle+.8:cut.rest,81.7,2.35];
   }
 }
@@ -38,7 +41,7 @@ export function createMusic(ctx,bodies,destination,track,release,
   bank=createBank(ctx),director=createMusicDirector(bodies)) {
   const playing=new Set(), lastReveal=new Map(), lastOpening=new Map();
   let active, previous, recovered, next=0, scene, serial=0, closed=false;
-  let visit, counter=0, echo=false, receding, waitingSince;
+  let visit, counter=0, echo=false, receding, waitingSince, titlePlayed=false;
 
   function remove(p) {
     if (!playing.delete(p)) return;
@@ -55,7 +58,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     if (end<=now || p.stop<=end) return;
     // Let the melody yield to sustained harmony before the last wash
     // of sound. Do not bring a new foreground note in on the way out.
-    retarget(p.lead,0,now,(end-now)*.63);
+    if (p.lead) retarget(p.lead,0,now,(end-now)*.63);
     retarget(p.exit,0,now,end-now);
     p.stop=end;
     for (const src of p.sources) src.stop(Math.min(p.end,end+.01));
@@ -86,7 +89,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     waitingSince=undefined;
   }
   function start(buffers,id,cue,part,from,to,attack,returning,bedOnly) {
-    const when=ctx.currentTime+.02,offset=from-sections(id)[part][0];
+    const when=ctx.currentTime+.02,offset=part==='title'?0:from-sections(id)[part][0];
     const duration=Math.min(to-from,...buffers.map(b=>b.duration-offset));
     if (duration<=.3) return;
     // Only retire the old phrase once both new stems are ready.
@@ -105,7 +108,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     level.connect(exit);
     const peak=quiet[cue]*(returning && cue==='reveal' ? .76:1);
     envelope(level.gain,0,peak,when,Math.min(attack,duration*.28));
-    const tail=Math.min(part==='rest'?3.5:5.6,duration*.42);
+    const tail=Math.min(part==='title'?2.2:part==='rest'?3.5:5.6,duration*.42);
     envelope(level.gain,peak,0,p.end-tail,tail-.015);
     let remaining=buffers.length;
     const levels=[];
@@ -122,10 +125,23 @@ export function createMusic(ctx,bodies,destination,track,release,
     [p.bed,p.lead]=levels;
     playing.add(p);
     active=p;
-    p.next=next=p.end+gaps[cue]+(serial%3)*5;
+    p.next=next=cue==='title' ? 0 : p.end+gaps[cue]+(serial%3)*5;
     serial++;
     if (cue==='reveal') lastReveal.set(id,when);
     if (part==='opening' && cue!=='space') lastOpening.set(id,when);
+  }
+
+  // A one-shot cue with its own clock. Waiting in the menu cannot consume
+  // a first encounter, and a late decode cannot start after takeoff.
+  function preview() {
+    if (closed || titlePlayed || playing.size>=2) return;
+    const item=bank.load('title','title');
+    if (!item?.buffers) return;
+    start(item.buffers,'title','title','title',0,prologue.seconds,.42);
+    if (active?.cue==='title') {
+      active.bed.value=1;
+      titlePlayed=true;
+    }
   }
 
   function mix(p,s,rover) {
@@ -134,8 +150,9 @@ export function createMusic(ctx,bodies,destination,track,release,
     const ground=p.cue==='surface';
     const building=p.cue==='approach'||p.cue==='distant';
     const quietPass=p.cue==='near'||p.cue==='space';
-    const bed=building ? .57+.43*intensity : ground&&rover ? .64:1;
-    const lead=p.bedOnly ? .06 : quietPass ? .36 : ground ? (rover ? .63:.9) :
+    const distantBed=p.id==='hole' ? .85+.15*intensity : .57+.43*intensity;
+    const bed=building ? distantBed : ground&&rover ? .64:1;
+    const lead=p.bedOnly ? 0 : quietPass ? .36 : ground ? (rover ? .63:.9) :
       building ? .62+.38*intensity : s.phase==='near' ? .68:1;
     if (p.bedLevel!==bed) { p.bed.setTargetAtTime(bed,now,.45); p.bedLevel=bed; }
     if (p.leadLevel!==lead) { p.lead.setTargetAtTime(lead,now,.54); p.leadLevel=lead; }
@@ -153,6 +170,10 @@ export function createMusic(ctx,bodies,destination,track,release,
       visit=previous=null;
     }
     recovered=state.recoveries;
+    // With no deliberate approach, let the opening crest and make room
+    // for a choice of heading before scoring the launch point.
+    if (active?.cue==='title' && (s.phase==='space' ||
+        (s.phase==='distant' && now<active.end-3.6))) return;
     const changed=previous && previous.id!==s.id;
     const entered=previous?.phase!==s.phase;
     previous=s;
@@ -167,7 +188,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     }
     if (visit!==s.id) { visit=s.id; counter=0; }
     if (s.id) echo=false;
-    const id=s.id || active?.id || (echo?'hole':serial%2?'drift':'blue');
+    const id=s.id || active?.id || (echo?'hole':serial%2?'drift':'rings');
     let cue=echo ? 'echo' : s.phase;
     if (cue==='reveal' && now-(lastReveal.get(id)??-Infinity)<cooldown) cue='near';
     if (!active && receding && receding.id===s.id && receding.stop>now+.08 &&
@@ -202,7 +223,10 @@ export function createMusic(ctx,bodies,destination,track,release,
       if (active) depart(transition.world);
       return;
     }
-    const [part,from,to,attack]=plan(id,cue,s.revisit,counter>2 && counter%2===1,s.approach>16);
+    // After the distant phrase has faded, don't rewind to its middle
+    // when the pilot finally accelerates. Use the instrumental bridge.
+    const lateApproach=cue==='approach' && now-(lastOpening.get(id)??-Infinity)<60;
+    const [part,from,to,attack]=plan(id,cue,s.revisit,counter>2 && counter%2===1,s.approach>16,lateApproach);
     const item=bank.load(id,part);
     if (!item?.buffers) {
       // A slow or broken download should neither cut a chord immediately
@@ -217,7 +241,9 @@ export function createMusic(ctx,bodies,destination,track,release,
       releasePhrase(playing.values().next().value,transition.urgent);
       return;
     }
-    const sparse=cue==='space' || (counter%2===1 && ['distant','near'].includes(cue));
+    const sparse=cue==='space' || lateApproach ||
+      (id==='hole' && ['distant','approach','near'].includes(cue)) ||
+      (counter%2===1 && ['distant','near'].includes(cue));
     start(item.buffers,id,cue,part,from,to,attack,s.revisit,sparse);
     if (active) {
       mix(active,s,rover);
@@ -231,6 +257,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     // already silent, so discard those stems before a later unmute.
     if (ctx.state==='suspended') for (const p of playing) remove(p);
     director.reset();
+    titlePlayed=false;
     lastOpening.clear();
     previous=scene=visit=null;
     next=counter=0;
@@ -239,7 +266,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     bank.clear();
   }
   return {
-    update,reset,
+    update,preview,reset,
     get metrics() {
       return {musicId:scene?.id??'',musicPhase:scene?.phase??'space',musicTrack:active?.id??'',
         musicCue:active?.cue??'',musicStarts:serial,musicCache:bank.size,musicErrors:bank.errors,

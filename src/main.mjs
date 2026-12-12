@@ -492,7 +492,10 @@ function start() {
       if (!paused && !opening.resting) quality.sample(elapsed);
       opening.draw(paused?0:elapsed/1000,state,dirty);
       dirty=false;
-      if (opening.active && !paused) sound.preview(state,rig.camera);
+      if (opening.active && !paused) {
+        sound.preview();
+        if (metrics) Object.assign(hud.dataset,sound.metrics);
+      }
       return;
     }
     if (photo || paused) { if (dirty) draw(0); return; }

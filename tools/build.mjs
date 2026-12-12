@@ -1,7 +1,7 @@
 import {copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {musicFiles} from '../src/music-score.mjs';
+import {soundtrackFiles} from '../src/music-score.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 export const dist = join(root, 'dist');
@@ -9,7 +9,7 @@ export const dist = join(root, 'dist');
 // Shared allow-list for the distributable and preview server. Never publish
 // the archived HTML, repository metadata, test fixtures or browser reports.
 const assets = new Map([
-  ...musicFiles.map(path => [path, path]),
+  ...soundtrackFiles.map(path => [path, path]),
   ...['index.html', 'src/style.css', 'src/main.mjs', 'src/opening.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
     'src/world.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
     'src/instruments.mjs', 'src/audio.mjs', 'src/sound-controls.mjs', 'src/foley.mjs', 'src/mechanical-motion.mjs', 'src/vehicle-motion.mjs', 'src/mechanics.mjs',

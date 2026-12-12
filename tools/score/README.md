@@ -6,9 +6,10 @@
 node tools/score/render.mjs
 node tools/score/compare.mjs
 node tools/score/encode.mjs
+node tools/score/prologue.mjs
 ```
 
-三个命令都可以追加一个或多个天体 ID，例如 `node tools/score/render.mjs blue`。前两个命令仅依赖 Node.js。压缩步骤使用项目开发依赖，首次使用请先运行 `npm ci`。
+前三个命令都可以追加一个或多个天体 ID，例如 `node tools/score/render.mjs blue`。前两个命令仅依赖 Node.js。压缩步骤使用项目开发依赖，首次使用请先运行 `npm ci`。
 
 | ID | 曲目 | 可独立调节的旋律声部 |
 | --- | --- | --- |
@@ -16,6 +17,10 @@ node tools/score/encode.mjs
 | hole | 时间尽头 | 毛毡钢琴、玻璃琴、延展的弦乐和合唱 |
 | drift | 永夜微光 | 毛毡钢琴、玻璃琴、无词独唱 |
 | rings | 众神之环 | 毛毡钢琴、圆号、竖琴和主旋律弦乐、合唱 |
+
+## 片头《初航》
+
+最后一个命令独立合成序曲。它复用同一套乐器和混响，按一条 11.6 秒的立体声音轨混音，用 160 kbps 编码写入 `music/prologue.mp3`。前半段由玻璃琴的上行五度和合唱引出，最后收在 E 和 B。片头与主菜单共用一次播放机会。调整乐谱后可单独运行 `node tools/score/prologue.mjs`。
 
 ## 轨道与母带
 

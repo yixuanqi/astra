@@ -5,7 +5,7 @@ import {createBank} from '../src/music-bank.mjs';
 import {envelope} from '../src/envelope.mjs';
 import {createMusic} from '../src/music.mjs';
 import {createVolumes} from '../src/audio.mjs';
-import {musicFiles,scores,sections,phrases} from '../src/music-score.mjs';
+import {musicFiles,scores,sections,phrases,soundtrackFiles,prologue} from '../src/music-score.mjs';
 
 test('all 24 MP3s are stereo, paired and have headroom for their cuts',()=>{
   assert.equal(new Set(musicFiles).size,24);
@@ -84,7 +84,7 @@ function rig() {
   const gain=()=>({value:1,cancelScheduledValues(){},setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(v){this.value=v;}});
   const ctx={currentTime:0,
     createGain:()=>({gain:gain(),connect:x=>x}),
-    createBufferSource:()=>({connect:x=>x,start(when,offset,len){
+    createBufferSource:()=>({connect(x){this.level=x.gain;return x;},start(when,offset,len){
       starts.push({when,offset,len});
       this.end=when+len;
       srcs.add(this);
@@ -214,4 +214,90 @@ test('each panorama finishes its own phrase inside the real cut, including revis
     assert.ok(len>6);
     m.dispose();
   }
+});
+
+test('the stereo prologue is shipped beside, and distinct from, all planetary stems',async()=>{
+  const calls=[],bank=createBank({currentTime:0,decodeAudioData:b=>b},async path=>{
+    calls.push(path);
+    return readFileSync(new URL('../'+path,import.meta.url));
+  });
+  assert.deepEqual(soundtrackFiles,[...musicFiles,prologue.file]);
+  assert.equal(new Set(soundtrackFiles).size,25);
+  const item=bank.load('title','title');
+  await item.ready;
+  assert.deepEqual(calls,[prologue.file]);
+  const [clip]=item.buffers;
+  assert.equal(item.buffers.length,1);
+  assert.equal(clip.readUInt16BE(0),0xfffb);
+  assert.notEqual(clip[3]>>6,3);
+  assert.ok(Math.abs(clip.length*8/160000-prologue.seconds)<.1);
+  bank.dispose();
+});
+
+test('time spent watching or replaying the title cannot consume a first encounter',()=>{
+  const {m,bank,run,starts,nodes}=rig();
+  const loaded=[],load=bank.load;
+  bank.load=(id,part)=>{
+    loaded.push([id,part]);
+    return id==='title'?{buffers:[{duration:prologue.seconds}]}:load();
+  };
+  for(let i=0;i<800;i++)m.preview();
+  assert.deepEqual(loaded,[['title','title']]);
+  assert.equal(starts.length,1);
+  assert.equal(run(2,'distant').musicTrack,'title');
+  assert.equal(run(8.4,'distant').musicTrack,'blue');
+  assert.equal(starts.at(-1).offset,0);
+  assert.equal(run(10,'distant').musicVoices,2);
+  assert.equal(run(15,'distant').musicVoices,1);
+  assert.equal(run(16,'approach').musicStarts,2);
+  m.dispose();
+  assert.equal(nodes.size,0);
+
+  const direct=rig();
+  direct.m.preview();
+  assert.equal(direct.run(1,'approach','hole').musicTrack,'hole');
+  assert.equal(direct.run(2,'approach','hole').musicStarts,2);
+  direct.m.dispose();
+
+  const idle=rig();
+  idle.m.preview();
+  assert.equal(idle.run(90,'distant').musicTrack,'blue');
+  assert.equal(idle.starts.at(-1).offset,0);
+  idle.m.dispose();
+});
+
+test('the lens opens on the organ without repeating the ocean piano, then restores the orchestra',()=>{
+  const {run,m,starts,srcs}=rig();
+  run(0,'distant');
+  assert.equal(starts[0].offset,0);
+  assert.ok([...srcs][1].level.value>.5);
+  const lens=run(4,'distant','hole');
+  assert.equal(lens.musicTrack,'hole');
+  assert.ok(starts.at(-1).offset>5.46);
+  const [bed,lead]=[...srcs].slice(-2);
+  assert.ok(bed.level.value>.8);
+  assert.equal(lead.level.value,0);
+  assert.equal(run(6,'approach','hole').musicStarts,2);
+  assert.equal(lead.level.value,0);
+  run(9,'reveal','hole');
+  assert.ok([...srcs].at(-1).level.value>.5);
+  assert.equal(run(15,'near','hole').musicStarts,3);
+  m.dispose();
+});
+
+test('late acceleration uses a bridge and open space cannot replay the ocean intro',()=>{
+  const {m,run,bank}=rig(),loaded=[];
+  const load=bank.load;
+  bank.load=(id,part)=>{loaded.push([id,part]);return load();};
+  run(0,'distant');
+  run(12,'distant');
+  assert.equal(run(18,'distant').musicVoices,0);
+  assert.equal(run(20,'approach').musicCue,'approach');
+  assert.deepEqual(loaded.at(-1),['blue','rest']);
+  assert.equal(run(23,'reveal').musicCue,'reveal');
+  run(26,'space',null);
+  assert.equal(run(40,'space',null).musicCue,'space');
+  assert.notEqual(loaded.at(-1)[0],'blue');
+  assert.equal(loaded.at(-1)[1],'rest');
+  m.dispose();
 });
