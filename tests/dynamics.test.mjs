@@ -1,3 +1,4 @@
+import {itineraries} from './itineraries.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFlightSession} from '../src/flight.mjs';
@@ -38,7 +39,7 @@ test('engine ramps smoothly, coasts at either speed limit and reverses without r
   const boost = ship.snapshot();
   assert.ok(boost.cruise > 0 && boost.cruise < .5);
   assert.ok(speed(boost) > flightConfig.maxSpeed);
-  ship.advance(4, () => ({cruise:true}));
+  ship.advance(7, () => ({cruise:true}));
   const fast = ship.snapshot();
   close(speed(fast), flightConfig.cruiseSpeed);
   ship.advance(.5);
@@ -162,28 +163,23 @@ test('mixed cruise, reverse, braking and assistance changes are invariant at 30/
 });
 
 test('continuous free flight supports different orders and a distant first scan without recovery', () => {
-  const scan = {scan:true}, brake = {brake:true}, push = {throttle:1};
-  const routes = [
-    {ids:['blue','hole','belt'], legs:[
-      [.5,{yaw:-1}], [1,scan], [.5,{yaw:1}], [1.8,push], [1,scan],
-      [.8,brake], [.5,{pitch:-1}], [1,scan],
-    ]},
-    {ids:['belt','hole','blue'], legs:[
-      [1,scan], [1.8,push], [1,scan], [.8,brake], [.9,{yaw:-1}], [1,scan],
-    ]},
-    {ids:['rings'], legs:[
-      [.5,{yaw:1}], [.2,{pitch:1}], [.5,{}], [5.6,{cruise:true}], [2.6,brake], [1,scan],
-    ]},
-  ];
-  for (const {ids,legs} of routes) {
+  for (const {ids,keys} of itineraries) {
     const fly = rate => {
       const ship = createFlightSession({...flightConfig, bodies});
       ship.advance(.1);
-      for (const [seconds, command] of legs) {
-        for (let i = 0; i < Math.round(seconds * rate); ++i) ship.advance(1/rate, () => command);
+      let aim=null;
+      for (const [key,frames] of keys) {
+        if(key.startsWith('@')) {
+          const b=bodies.find(b=>b.id===key.slice(1));
+          const p=ship.snapshot().position, delta=b.position.map((v,i)=>v-p[i]);
+          aim=delta.map(v=>v/Math.hypot(...delta));
+        }
+        const command={mode:'guided',aim,cruise:key==='Shift',throttle:Number(key==='Shift'),
+          brake:key==='x',scan:key==='f',yaw:key==='ArrowLeft'?-1:0};
+        for (let i=0;i<frames*rate/10;i++) ship.advance(1/rate,()=>command);
       }
       const s = ship.snapshot();
-      assert.deepEqual(s.records.map(r => r.id), ids);
+      assert.deepEqual(s.records.map(r => r.id), ids.split(','));
       assert.equal(s.recoveries, 0);
       return s;
     };

@@ -11,6 +11,7 @@ const vertexShader = /* glsl */ `
   uniform float uTime, uFocal, uHeight;
   varying vec4 tint;
   varying float facet;
+  varying vec2 spin;
   void main() {
     vec3 seed = position;
     vec3 p;
@@ -18,6 +19,8 @@ const vertexShader = /* glsl */ `
     float age = uContact.x, strength = uContact.y;
     float sliding = uContact.z, ice = uContact.w;
     float sparkle = fract(29.73*seed.z);
+    float rotation = 6.28*seed.y + uTime*(sparkle-.5)*3.;
+    spin = vec2(cos(rotation),sin(rotation));
     if (strength>0.) {
       // Expand the first impact as a crown. Continuous lateral spray
       // inherits less forward speed than the skimming hull.
@@ -59,11 +62,13 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   varying vec4 tint;
   varying float facet;
+  varying vec2 spin;
   void main() {
-    vec2 q = abs(gl_PointCoord*2.-1.);
+    vec2 uv = mat2(spin,vec2(-spin.y,spin.x))*(gl_PointCoord*2.-1.);
+    vec2 q = abs(uv);
     float r = mix(length(q),dot(q,vec2(1.34,.94)),facet);
     float alpha = tint.a*(1.-smoothstep(mix(.18,.85,facet),1.,r));
-    float sheen = mix(1.,.46+.54*step(gl_PointCoord.x,.47),facet);
+    float sheen = mix(1.,.46+.54*step(uv.x,.0),facet);
     gl_FragColor = vec4(tint.rgb*sheen,alpha);
   }
 `;
@@ -121,4 +126,69 @@ export function createSpray(byId,random,time) {
     geometry.setDrawRange(0,active ? (quality==='high' ? 768 : 384) : 0);
   }
   return {points,update};
+}
+
+// At a fraction of a pixel a sphere would blink with the sample grid. One
+// batch of filtered points carries that light into the resolved view. The
+// fragment footprint follows projected angular size, including optical zoom.
+export function createDistantLights(bodies,transmission) {
+  const stars = bodies.filter(b=>b.radius>0);
+  const geometry = new T.BufferGeometry();
+  const offsets = new T.BufferAttribute(new Float32Array(stars.length*3),3)
+    .setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('position',offsets);
+  const tints = stars.flatMap(b=>new T.Color(b.color).convertLinearToSRGB().toArray());
+  geometry.setAttribute('tint',new T.Float32BufferAttribute(tints,3));
+  const radii = stars.map(b=>b.kind==='lens' ? 2.6*b.opticalRadius : b.radius);
+  geometry.setAttribute('radius',new T.Float32BufferAttribute(radii,1));
+  geometry.setAttribute('resolveAt',new T.Float32BufferAttribute(stars.map(b=>b.kind==='lens' ? 1.5 : 9),1));
+  const uniforms = {uFocal:{value:0},uFar:{value:0},uTransmission:{value:transmission}};
+  const material = new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute float radius,resolveAt;
+      attribute vec3 tint;
+      uniform float uFocal,uFar;
+      uniform vec3 uTransmission;
+      varying vec4 light;
+      void main() {
+        float d = max(.01,length(position));
+        float pixels = uFocal*radius/d;
+        float fade = smoothstep(.025,.37,pixels)*(1.-smoothstep(.2*resolveAt,resolveAt,pixels));
+        light = vec4(tint*uTransmission,fade);
+        // Put the glow at its own near limb. A foreground world and the
+        // accretion disk both still occlude it through the depth buffer.
+        vec3 ray = mat3(viewMatrix)*position/d;
+        vec3 eye = ray*clamp(d-1.02*radius,.01,.98*uFar);
+        gl_Position = projectionMatrix*vec4(eye,1.);
+        gl_PointSize = 15.;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec4 light;
+      void main() {
+        vec2 q = abs(gl_PointCoord-.5)*15.;
+        float r2 = dot(q,q);
+        float core = .69*exp(-.74*r2);
+        float bloom = .16*exp(-.092*r2);
+        float flare = .18*exp(-.38*(q.x+q.y)-1.6*min(q.x,q.y));
+        gl_FragColor = vec4(light.rgb,light.a*(core+bloom+flare));
+      }
+    `,
+  });
+  const lights = new T.Points(geometry,material);
+  lights.name = 'unresolved';
+  lights.renderOrder = -2;
+  lights.frustumCulled = false;
+  const eye = new T.Vector3();
+  function update(camera,focal) {
+    uniforms.uFocal.value = focal;
+    uniforms.uFar.value = camera.far;
+    for (let i=0;i<stars.length;i++) {
+      eye.fromArray(stars[i].position).sub(camera.position);
+      offsets.setXYZ(i,eye.x,eye.y,eye.z);
+    }
+    offsets.needsUpdate = true;
+  }
+  return {lights,update};
 }

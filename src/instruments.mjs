@@ -1,7 +1,8 @@
 import * as T from 'three';
-import {flightConfig} from './tuning.mjs';
+import {flightConfig,recoveryConfig} from './tuning.mjs';
+import {orbitLimits} from './orbit.mjs';
 import {capability} from './catalog.mjs';
-import {contactRadius} from './recovery.mjs';
+import {contactRadius, firstContact} from './recovery.mjs';
 const $ = id=>document.getElementById(id);
 function write(id,text) {
   const node = $(id);
@@ -14,11 +15,47 @@ const fields = {
   ring:'冰环', belt:'碎石', dust:'尘埃', aurora:'极光', cloud:'云量', pulse:'脉冲', atmosphere:'大气',
 };
 const fieldOrder = Object.keys(fields);
+// X cancels the whole velocity vector, so compare distances along that
+// vector. Include an extra second of powered flight before the pilot reacts.
+export function approachWarning(s,command,bodies,safeBody,out={}) {
+  const [vx,vy,vz] = s.velocity, speed = Math.hypot(vx,vy,vz);
+  out.body = null;
+  if (s.landed || speed<.12) return out;
+  const a = command.cruise ? flightConfig.cruiseAccel : Math.abs(command.throttle || 0)*flightConfig.thrustAccel;
+  const cap = command.cruise ? flightConfig.cruiseSpeed : Math.max(speed,flightConfig.maxSpeed);
+  const nextSpeed = Math.min(cap,speed+a);
+  let nearest = Infinity;
+  for (const b of bodies) {
+    if (!b.radius || b.id===safeBody || b.id===s.sliding) continue;
+    const radius = contactRadius(b);
+    const x = b.position[0]-s.position[0], y = b.position[1]-s.position[1], z = b.position[2]-s.position[2];
+    const d = Math.hypot(x,y,z), along = (x*vx+y*vy+z*vz)/speed;
+    const gap = d-radius, closing = along*speed/d;
+    if (closing<=0 || (capability(b).surface && speed<flightConfig.touchdownSpeed)) continue;
+    const gravity = (b.mu ?? 0)/(radius*radius);
+    if (command.maneuver?.id===b.id && s.piloting && closing*closing < 2*(orbitLimits.accel-gravity)*gap) continue;
+    const pad = Math.min(recoveryConfig.clearance,.25*speed);
+    const chord2 = (radius+pad)**2 - Math.max(0,d*d-along*along);
+    if (chord2<0 && gap>=pad) continue;
+    const entry = Math.max(0,along-Math.sqrt(Math.max(0,chord2)));
+    const decel = Math.max(.01,flightConfig.brakeAccel-gravity);
+    const stop = speed*speed/(2*decel);
+    if (entry>nextSpeed+nextSpeed*nextSpeed/(2*decel) || entry>=nearest) continue;
+    nearest = entry;
+    out.body = b;
+    out.gap = gap;
+    out.closing = closing;
+    out.stop = stop;
+    out.margin = entry-stop;
+  }
+  return out;
+}
 export function instruments(bodies,rig) {
   const {camera} = rig;
   const hud = $('hud'), data = hud.dataset;
   const byId = new Map(bodies.map(b=>[b.id,b]));
   const v = new T.Vector3(), velocity = new T.Vector3();
+  const eye = [], direction = [], alert = {};
   let expires = 0, pin = null, all = false, flown = false, contactTick = -1;
   const labels = bodies.map(body=>{
     const div = document.createElement('div');
@@ -29,6 +66,12 @@ export function instruments(bodies,rig) {
     return {body,div,arrow,name,x:0,y:0};
   });
   function locate() {
+    const beacon = $('beacon');
+    beacon.hidden = true;
+    $('align').hidden = !pin;
+    data.pin = pin ?? '';
+    if (!pin) data.range = data.closing = data.occluded = '';
+    camera.position.toArray(eye);
     for (const item of labels) {
       const {body,div,arrow,name} = item;
       const selected = body.id === pin;
@@ -37,32 +80,53 @@ export function instruments(bodies,rig) {
       div.classList.toggle('pinned',selected);
       v.fromArray(body.position);
       const distance = v.distanceTo(camera.position);
+      const covered = firstContact(eye,body.position,bodies,body,null,false);
+      div.classList.toggle('occluded',!!covered);
+      const closing = distance ? ((v.x-eye[0])*velocity.x+(v.y-eye[1])*velocity.y+
+        (v.z-eye[2])*velocity.z)/distance : 0;
       v.applyMatrix4(camera.matrixWorldInverse);
       const behind = v.z >= 0;
       v.z = -Math.max(.001,Math.abs(v.z));
       v.applyMatrix4(camera.projectionMatrix);
       const outside = behind || Math.abs(v.x)>.82 || Math.abs(v.y)>.64;
-      const angle = Math.atan2(-v.y,v.x);
-      if (outside) {
-        const radius = 1/Math.max(Math.abs(Math.cos(angle))/.88,Math.abs(Math.sin(angle))/.62);
-        v.x = Math.cos(angle)*radius; v.y = -Math.sin(angle)*radius;
+      if (selected && !behind && Math.abs(v.x)<.96 && Math.abs(v.y)<.94) {
+        beacon.hidden = false;
+        beacon.style.left = (1+v.x)*50+'%';
+        beacon.style.top = (1-v.y)*50+'%';
+        beacon.classList.toggle('occluded',!!covered);
       }
-      arrow.textContent = outside ? '➜' : '◇';
+      if (outside) {
+        const radius = Math.max(Math.abs(v.x)/.88,Math.abs(v.y)/.62);
+        if (radius<1e-6) v.y = -.62;
+        else {v.x/=radius;v.y/=radius;}
+      }
+      const angle = Math.atan2(-v.y*innerHeight,v.x*innerWidth);
+      arrow.textContent = outside ? '➜' : covered ? '◌' : '◇';
       arrow.style.transform = 'rotate('+(outside?angle:0)+'rad)';
-      name.textContent = body.name+' · '+Math.round(distance)+' u';
+      let text = body.name+' · '+Math.round(distance)+' u';
+      if (selected) {
+        if (covered) text+='\n'+covered.name+' 遮挡';
+        else if (Math.abs(closing)>.5) text+='\n'+(closing>0?'接近 ':'远离 ')+Math.abs(closing).toFixed(1)+' u/s';
+        data.range = distance.toFixed(3);
+        data.closing = closing.toFixed(3);
+        data.occluded = covered?.id ?? '';
+      }
+      if (name.textContent!==text) name.textContent = text;
       let left = T.MathUtils.clamp((1+v.x)*innerWidth/2,82,innerWidth-82);
-      const top = (1-v.y)*innerHeight/2-(outside?0:32);
+      const top = (1-v.y)*innerHeight/2-(outside?0:selected?46:32);
       // Resolve crowded off-screen clusters without covering flight controls.
       if (!rig.cockpit && Math.abs(left-innerWidth/2)<125 && top>innerHeight*.55 && top<innerHeight*.82)
         left = T.MathUtils.clamp(innerWidth/2+(left<=innerWidth/2?-1:1)*154,82,innerWidth-82);
       let y = top;
-      for (let step=0;step<18;step++) {
+      for (let step=0;step<30;step++) {
         y = top+Math.ceil(step/2)*(step%2?26:-26);
-        if (y<66 || y>innerHeight-88) continue;
+        if (y<86 || y>innerHeight-78) continue;
+        if (selected && left>innerWidth-180 && y<135) continue;
+        if (left<172 && y<(innerHeight<600?165:222) && (innerWidth<761 || innerHeight<520)) continue;
         let free = true;
         for (const prev of labels) {
           if (prev===item) break;
-          if (!prev.div.hidden && Math.abs(prev.x-left)<150 && Math.abs(prev.y-y)<25) { free = false; break; }
+          if (!prev.div.hidden && Math.abs(prev.x-left)<163 && Math.abs(prev.y-y)<25) { free = false; break; }
         }
         if (free) break;
       }
@@ -150,19 +214,12 @@ export function instruments(bodies,rig) {
     $('scan').lastElementChild.style.width = known?'0':s.scanProgress*100+'%';
     if (command.scan && !focus) tell('将船头朝向天体，靠近后扫描');
     if (performance.now()>expires) write('message','');
-    let warning = '';
-    for (const b of bodies) {
-      if (!b.radius) continue;
-      v.fromArray(b.position).sub(camera.position);
-      const radius = contactRadius(b);
-      const gap = v.length()-radius, closing = v.normalize().dot(velocity);
-      const stop = closing*closing/(2*flightConfig.brakeAccel);
-      const miss = (gap+radius)*Math.sqrt(Math.max(0,1-(closing/Math.max(.001,speed))**2));
-      if (b.id===safeBody || s.landed || b.id===s.sliding ||
-          (command.maneuver?.id===b.id && s.piloting && closing*closing/20 < gap)) continue;
-      if ((gap<3 && closing>.12) || (closing>0 && miss<radius+3 && gap<stop+closing*.9+2))
-        warning = b.name+'　'+gap.toFixed(1)+' u · 接近 '+closing.toFixed(1)+' u/s　请制动或避让';
-    }
+    approachWarning(s,command,bodies,safeBody,alert);
+    data.threat = alert.body?.id ?? '';
+    data.brakeDistance = alert.body ? alert.stop.toFixed(2) : '';
+    data.brakeMargin = alert.body ? alert.margin.toFixed(2) : '';
+    const warning = alert.body ? alert.body.name+'　'+alert.gap.toFixed(1)+' u · 接近 '+
+      alert.closing.toFixed(1)+' u/s　制动距 '+alert.stop.toFixed(1)+' u　'+(alert.margin<0?'紧急避让':'请制动') : '';
     write('caution',warning);
     if (pin || all) locate();
     project($('aim'),nose,true,true);
@@ -180,7 +237,15 @@ export function instruments(bodies,rig) {
     data.view = rig.looking ? 'look' : rig.cockpit ? 'cockpit' : 'chase';
     data.cabin = rig.cockpit; data.danger = !!warning;
   }
-  return {update,tell,recovered,get pin(){return pin;},get all(){return all;},
+  function point() {
+    const target = byId.get(pin);
+    if (!target) return tell('打开星图，点选天体名称标记方向');
+    v.fromArray(target.position).sub(camera.position);
+    if (v.lengthSq()>1e-12) api.onPoint(v.normalize().toArray(direction));
+  }
+  $('align').onclick = point;
+  const api = {update,tell,recovered,point,get pin(){return pin;},get all(){return all;},
     select(id){pin=id; all=false; locate();},
     markers(){all=!all; pin=null; locate();}};
+  return api;
 }

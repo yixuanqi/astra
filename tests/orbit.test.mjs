@@ -15,6 +15,15 @@ const computer = createOrbitComputer(bodies);
 const guided = {mode:'guided',maneuver:plan,burn:true};
 const auto = {mode:'explore',maneuver:plan};
 
+// Keep the original insertion budget once the v0.3 approach distance is
+// reached. Only the added deep-space leg gets more time, at the pilot's
+// configured transfer speed. The local orbit and descent criteria stay fixed.
+const oldRange={blue:Math.hypot(20,2,31),drift:Math.hypot(8,104,96),rings:Math.hypot(111,42,152)};
+function addedTransferTime(b) {
+  const range=norm(b.position.map((v,i)=>v-flightConfig.position[i]));
+  return Math.max(0,range-oldRange[b.id])/(.75*flightConfig.cruiseSpeed);
+}
+
 test('instantaneous apsides, escape, collision and landed states use the selected body', () => {
   const planet = {id:'blue',mu:40,radius:6,position:[0,0,0]};
   const cpu = createOrbitComputer([planet]);
@@ -152,7 +161,7 @@ test('real catalog, 18 approaches with finite thrust and a full unpowered revolu
     const command = ()=>input;
     const context = [id,direction,height].join(' ');
     let previous, lastTangent;
-    for (let i=0;i<15*flightConfig.stepHz;i++) {
+    for (let i=0;i<(15+addedTransferTime(b))*flightConfig.stepHz;i++) {
       previous = [...s.position];
       ship.advance(frame,command);
       ship.snapshot(s);
@@ -190,7 +199,7 @@ test('continuous orbit, controlled descent, surface hold, launch and reverse-dir
     const sim = session(), s = sim.snapshot();
     const maneuver = {...plan,id};
     const command = ()=>({...auto,maneuver});
-    sim.advance(13,command);
+    sim.advance(13+addedTransferTime(bodies.find(b=>b.id===id)),command);
     sim.snapshot(s);
     assert.equal(computer.read(s,maneuver).stable,true);
     maneuver.kind = 'land';
@@ -241,6 +250,53 @@ test('guidance and replay stay deterministic at 30, 60 and 120 Hz, including a c
   const expected = play(120);
   assert.deepEqual(play(30),expected);
   assert.deepEqual(play(60),expected);
+});
+
+test('full-speed smart cruise starts braking before the stopping limit and holds above both distant planets',()=>{
+  for (const id of ['rings','drift']) {
+    const b=bodies.find(body=>body.id===id);
+    const sim=session();
+    const command={mode:'explore',aim:b.position,cruise:true};
+    let top=0, nearest=Infinity, margin=null;
+    const altitude=s=>norm(s.position.map((v,j)=>v-b.position[j]))-b.radius;
+    sim.advance(22+addedTransferTime(b),(tick,s)=>{
+      const h=altitude(s), speed=norm(s.velocity);
+      nearest=Math.min(nearest,h);
+      top=Math.max(top,speed);
+      if (s.approachId===id && margin===null) {
+        margin=h-flightConfig.approachHeight-speed**2/(2*flightConfig.brakeAccel);
+      }
+      return command;
+    });
+    const end=sim.snapshot();
+    close(top,flightConfig.cruiseSpeed);
+    assert.ok(margin>flightConfig.cruiseSpeed,id+' insufficient braking margin '+margin);
+    assert.ok(nearest>flightConfig.approachHeight-.01,id);
+    assert.equal(end.recoveries,0);
+    assert.equal(end.approachId,id);
+    close(altitude(end),flightConfig.approachHeight,.01);
+    assert.ok(norm(end.velocity)<.01);
+    sim.advance(1/120,()=>({mode:'explore'}));
+    assert.deepEqual(sim.snapshot().engine,[0,0,0]);
+  }
+});
+
+test('emergency braking from cruise against gravity preserves the computed clearance',()=>{
+  const {cruiseSpeed,brakeAccel}=flightConfig;
+  for (const b of bodies.filter(b=>b.radius>0)) {
+    const reserve=3;
+    const worstGravity=b.mu/(b.radius+reserve)**2;
+    const stop=cruiseSpeed**2/(2*(brakeAccel-worstGravity));
+    const position=[...b.position];
+    position[2]+=b.radius+reserve+stop;
+    const sim=createFlightSession({...flightConfig,bodies:[b],position,velocity:[0,0,-cruiseSpeed]});
+    sim.advance(cruiseSpeed/(brakeAccel-worstGravity)+.1,()=>({mode:'manual',brake:true}));
+    const end=sim.snapshot();
+    assert.equal(end.recoveries,0,b.id);
+    assert.ok(end.position[2]-b.position[2]-b.radius>=reserve-1e-8,b.id);
+    assert.ok(position[2]-end.position[2]>=cruiseSpeed**2/(2*brakeAccel)-.01,b.id);
+    close(norm(end.velocity),0);
+  }
 });
 
 test('automatic tracking uses the current tick pose and a throttle takeover is identical at 30/60/120 Hz', () => {

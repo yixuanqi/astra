@@ -1,0 +1,74 @@
+{
+  "name": "B1-reconstructed",
+  "base": "7d0c891",
+  "groups": {
+    "blue": [
+      "blue",
+      "belt"
+    ],
+    "hole": [
+      "hole"
+    ],
+    "rings": [
+      "rings"
+    ],
+    "pulse": [
+      "pulse",
+      "veil"
+    ],
+    "dawn": [
+      "dawn",
+      "dusk"
+    ],
+    "drift": [
+      "drift"
+    ]
+  },
+  "positions": {
+    "blue": [
+      -20,
+      2,
+      -31
+    ],
+    "belt": [
+      0,
+      -4.5,
+      -21
+    ],
+    "hole": [
+      208,
+      48,
+      -848
+    ],
+    "rings": [
+      888,
+      336,
+      -1216
+    ],
+    "pulse": [
+      -1080,
+      240,
+      680
+    ],
+    "veil": [
+      -1125,
+      252,
+      750
+    ],
+    "dawn": [
+      1528,
+      656,
+      504
+    ],
+    "dusk": [
+      1552,
+      660,
+      488
+    ],
+    "drift": [
+      64,
+      -832,
+      -768
+    ]
+  }
+}

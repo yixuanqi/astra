@@ -4,6 +4,7 @@ export const flightConfig = Object.freeze({
   position: Object.freeze([0, 0, 0]),
   velocity: Object.freeze([0, 0, -.23]),
   stepHz: 120,
+  frameLimit: .1,        // seconds accepted from one display frame
   scanSeconds: .8,
   scanHalfAngle: 22 * Math.PI / 180,
   assist: true,
@@ -13,7 +14,7 @@ export const flightConfig = Object.freeze({
   thrustAccel: 4.8,
   maxSpeed: 13,
   cruiseAccel: 11,
-  cruiseSpeed: 32,
+  cruiseSpeed: 76,
   cruiseResponse: 2.4,
   brakeAccel: 13,
   slowAccel: 5.4,

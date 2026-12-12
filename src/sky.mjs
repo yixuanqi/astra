@@ -297,7 +297,9 @@ void main() {
   vec3 surfacePoint = p;
   gl_FragDepth = 1.0;
 
-  if (approach < 14.0) {
+  // When a pixel spans the entire disk the world layer supplies the
+  // unresolved glow. Avoid expensive, unstable intersections in that limit.
+  if (approach < 14.0 && pixelWidth < 16.) {
     // Skip the distant inbound segment. For an isolated Schwarzschild
     // lens the angular momentum of the ray is conserved.
     p += max(-s - 48.0, 0.0) / dot(v,v) * v;

@@ -1,3 +1,4 @@
+import {itineraries,point} from './itineraries.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -106,17 +107,17 @@ async function views() {
 }
 
 async function routes() {
-  for (const route of [
-    {keys:[['f',10],['w',18],['f',10],['x',8],['ArrowLeft',9],['f',10]],ids:'belt,hole,blue'},
-    {keys:[['ArrowLeft',5],['f',10],['ArrowRight',5],['w',18],['f',10],['x',8],['ArrowDown',5],['f',10]],ids:'blue,hole,belt'},
-    {keys:[['ArrowRight',5],['ArrowUp',2],[null,5],['Shift',56],['x',26],['f',10]],ids:'rings'},
-  ]) {
+  for (const route of itineraries) {
     await open(hardware?1280:640,hardware?720:360);
     // A scripted 100 ms frame isn't a slow GPU. Lock the requested pixel density.
     await press('Escape'); await click('auto'); await click('resume'); await fly(null,1);
     for(const [key,n] of route.keys) {
-      if(key==='Shift') {
-        await fly(key,29); await capture('cruise'); await fly(key,n-29);
+      if(key.startsWith('@')) {
+        await point(page,key.slice(1));
+        await fly(null,n+1); // the first frame after the chart restores the wall clock
+        assert.equal((await state()).pin,key.slice(1));
+      } else if(key==='Shift' && route.ids==='rings') {
+        await fly(key,85); await capture('cruise'); await fly(key,n-85);
       } else await fly(key,n);
     }
     await capture(route.ids.replaceAll(',','-'));

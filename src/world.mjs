@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {sceneryQuality} from './catalog.mjs';
 import {addPhenomenon} from './phenomena.mjs';
 import {addSurface} from './surface.mjs';
-import {createSpray} from './encounters.mjs';
+import {createSpray,createDistantLights} from './encounters.mjs';
 
 const V = THREE.Vector3;
 const SUN = new V(.86, .51, -.34).normalize();
@@ -150,7 +150,8 @@ function debris(center, marker) {
   stone.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       vec3 center = (modelViewMatrix*instanceMatrix[3]).xyz;
-      float fade = smoothstep(.38,1.68,length(center));
+      float d = length(center);
+      float fade = smoothstep(.38,1.68,d)*(1.-smoothstep(190.,430.,d));
       vec3 transformed = position * fade;
     `);
   };
@@ -189,6 +190,7 @@ export function createWorld(bodies) {
   const byId = new Map(bodies.map(b => [b.id,b]));
   const spray = createSpray(byId,generator(452),uTime);
   const transmission = new V(1,1,1);
+  const distant = createDistantLights(bodies,transmission);
   const shared = {
     sphere:new THREE.SphereGeometry(1,112,64),
     uniforms:{uTime,uLayers,uSamples,uSun:{value:SUN},uField:{value:field},
@@ -199,13 +201,14 @@ export function createWorld(bodies) {
       return {value:offset};
     },
   };
-  const animate = [];
+  const animate = [], belts = [];
   for (const body of bodies) {
     if (body.kind === 'ocean' || body.kind === 'rogue') addSurface(scene,body,shared);
     else if (body.kind === 'belt') {
       const parent = byId.get(body.parent);
       const {belt,normal} = debris(new V().fromArray(parent.position),new V().fromArray(body.position));
       belt.name = body.id;
+      belts.push(belt);
       scene.add(belt);
       animate.push(t => belt.quaternion.setFromAxisAngle(normal,t*.0018));
     } else if (body.kind !== 'lens') {
@@ -217,7 +220,22 @@ export function createWorld(bodies) {
   const sun = new THREE.DirectionalLight(0xffe3c1, 3.5);
   sun.position.copy(SUN);
   const sky = new THREE.HemisphereLight(0xb7d6ff, 0x485da8, 1.04);
-  scene.add(motes,spray.points,sun,sky);
+  scene.add(motes,spray.points,distant.lights,sun,sky);
+
+  // Low tessellation only below 32 px radius. At this threshold the
+  // projected sagitta is below 0.2 px. Shell intersections remain analytic.
+  const small = new THREE.SphereGeometry(1,40,24);
+  const spheres = [], size = new THREE.Vector2();
+  scene.traverse(o => { if (o.geometry===shared.sphere) spheres.push(o); });
+  scene.onBeforeRender = (renderer,scene,camera) => {
+    const focal = .5*camera.projectionMatrix.elements[5]*renderer.getDrawingBufferSize(size).y;
+    distant.update(camera,focal);
+    for (const mesh of spheres) {
+      const d = mesh.material.uniforms.uEye.value.length();
+      mesh.geometry = focal*mesh.scale.x<32*d ? small : shared.sphere;
+    }
+    for (const belt of belts) belt.visible = camera.position.distanceToSquared(belt.position)<465**2;
+  };
 
   function update(seconds,state,quality='high',motion=true,camera) {
     const settings = sceneryQuality[quality];
@@ -241,7 +259,7 @@ export function createWorld(bodies) {
   }
 
   function dispose() {
-    const resources = new Set([field,shared.sphere]);
+    const resources = new Set([field,shared.sphere,small]);
     scene.traverse(object => {
       if (object.geometry) resources.add(object.geometry);
       if (object.material) resources.add(object.material);

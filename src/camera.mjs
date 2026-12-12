@@ -1,8 +1,8 @@
 import * as T from 'three';
 import {flightConfig} from './tuning.mjs';
 
-export function createRig() {
-  const camera = new T.PerspectiveCamera(56,1,.006,5000);
+export function createRig(bodies=[]) {
+  const camera = new T.PerspectiveCamera(56,1,.006,8000);
   const chase = new T.PerspectiveCamera(39,1,.1,60);
   const ship = new T.Quaternion(), follow = new T.Quaternion(), swivel = new T.Quaternion();
   const relative = new T.Quaternion();
@@ -60,7 +60,17 @@ export function createRig() {
     camera.position.fromArray(s.position);
     camera.quaternion.copy(follow).multiply(swivel);
     const targetFov = Math.min(115,(fov+speed*10)*zoom);
-    if (Math.abs(camera.fov-targetFov) > .001 || camera.aspect !== camera.userData.aspect) {
+    // Tighten the frustum in interplanetary space without clipping spray,
+    // ground or the inside of the giant's cloud deck on descent.
+    let clearance=Infinity;
+    for(const body of bodies) {
+      if(!body.radius) continue;
+      const [x,y,z]=body.position;
+      clearance=Math.min(clearance,Math.hypot(x-s.position[0],y-s.position[1],z-s.position[2])-body.radius);
+    }
+    const near=.006+.194*T.MathUtils.smoothstep(clearance,1,12);
+    if (Math.abs(camera.fov-targetFov) > .001 || camera.aspect !== camera.userData.aspect || camera.near!==near) {
+      camera.near=near;
       camera.fov = targetFov;
       camera.userData.aspect = camera.aspect;
       camera.updateProjectionMatrix();

@@ -1,3 +1,4 @@
+import {point} from './itineraries.mjs';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -135,7 +136,7 @@ async function desktop() {
   assert.equal(start.focus, 'belt');
   assert.equal(start.discoveries, '');
   await capture('desktop');
-  await capture('lens-on', true);
+  await capture('outer-system', true);
 
   // Capturing screenshots can take several seconds on a loaded software GPU.
   // Restore the known initial flight path before targeting the belt.
@@ -217,10 +218,39 @@ async function desktop() {
   await page.goto(url + 'PhotoGallery/astra/?quality=low&lens=off');
   await ready();
   await state('opticalControl');
-  await capture('lens-off', true);
-  const [on, off] = report.graphics.filter(g => g.contrast).map(g => g.contrast.arc);
-  assert.ok(on > off + 20, 'upper lensed arc absent: ' + on + ' vs ' + off);
+  await capture('outer-straight', true);
   await page.close();
+}
+
+// The lens is now a separate group. Fly both controls to the same near-field
+// viewpoint before measuring the original arc patch. No pose injection.
+async function lensPass(enabled) {
+  await openPage(false);
+  await page.setViewportSize({width:640,height:360});
+  await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
+  await page.goto(url+'astra/?quality=low&lens='+(enabled?'on':'off'));
+  async function pilot(key,n) {
+    if(key) await page.keyboard.down(key);
+    for(let i=0;i<n;i++) await page.clock.fastForward(100);
+    if(key) await page.keyboard.up(key);
+  }
+  await pilot(null,2);
+  await ready();
+  await point(page,'hole');
+  await pilot(null,37);
+  await pilot('Shift',116);
+  await pilot('x',61);
+  await pilot('ArrowLeft',2);
+  await page.keyboard.down('ArrowDown'); await page.clock.fastForward(50);
+  await page.keyboard.up('ArrowDown');
+  await pilot(null,8);
+  const control=await state(enabled?'lensed':'straight');
+  assert.equal(control.recoveries,'0');
+  assert.ok(+control.range>48 && +control.range<54);
+  await capture(enabled?'lens-on':'lens-off',true);
+  await page.close();
+  return report.graphics.at(-1).contrast.arc;
 }
 
 // Drive an independent pilot through the real star system. The Playwright
@@ -246,7 +276,11 @@ async function alternateRoute() {
   await fly('f',10);
   assert.equal((await state('planetFirst')).discoveries,'blue');
   await fly('ArrowRight',5);
-  await fly('w',18);
+  await point(page,'hole');
+  await fly(null,37);
+  await fly('Shift',119);
+  await fly('x',61);
+  assert.equal((await state()).recoveries,'0');
   assert.equal((await state('approach')).focus,'hole');
   await fly('f',10);
   assert.equal((await state('blackHole')).discoveries,'blue,hole');
@@ -302,6 +336,9 @@ try {
   });
   report.browser = browser.version();
   await desktop();
+  const on=await lensPass(true), off=await lensPass(false);
+  assert.ok(on > off + 20, 'upper lensed arc absent: ' + on + ' vs ' + off);
+  for(const key of ['x','y','z','tick']) assert.equal(report.states.lensed[key],report.states.straight[key]);
   await mobile();
   await alternateRoute();
   assert.deepEqual(report.errors, []);

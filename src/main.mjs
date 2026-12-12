@@ -42,7 +42,7 @@ function start() {
   const renderer = new THREE.WebGLRenderer({canvas,context});
   renderer.autoClear = false;
   renderer.info.autoReset = !metrics;
-  const world = createWorld(bodies), sky = createSky(), rig = createRig(), cabin = createCabin();
+  const world = createWorld(bodies), sky = createSky(), rig = createRig(bodies), cabin = createCabin();
   const quality = createQuality(context,renderer,rig,params.get('quality'));
   const sound = createAudio(bodies), ui = instruments(bodies,rig);
   const ship = new THREE.Scene();
@@ -155,6 +155,7 @@ function start() {
     else if (code === 'KeyL') menu(paused?null:'book');
     else if (code === 'KeyM') menu(paused?null:'atlas');
     else if (paused) return false;
+    else if (code === 'KeyB') ui.point();
     else if (code === 'KeyH') hide();
     else if (code === 'KeyV') view();
     else if (code === 'KeyN') markers();
@@ -166,6 +167,7 @@ function start() {
     rig,clean:()=>clean,override:navigation.takeover,aimed:navigation.detach,
     key:handleKey,zoom,look(x,y){rig.look(x,y); dirty = true;},doubleTap(){if (clean && !photo) hide(); else center();},
   },()=>lost || paused?'paused':photo?'photo':'fly');
+  ui.onPoint = input.point;
   canvas.ondblclick = ()=>{if (clean && !photo) hide();};
   $('log').onclick = ()=>menu('book');
   $('map').onclick = ()=>menu('atlas');
@@ -294,7 +296,7 @@ function start() {
     const ms = last ? Math.max(0,now-last) : 0;
     last = now;
     quality.sample(ms);
-    const dt = Math.min(.1,ms/1000);
+    const dt = Math.min(flightConfig.frameLimit,ms/1000);
     simulate(dt);
     draw(dt);
   }

@@ -175,7 +175,8 @@ async function localOrbit() {
   await click('pilotLabel');await click('modeExplore');await click('resume');await frames();
   await key('o');
   await page.locator('[data-id="drift"]').click();
-  await click('landStart'); await frames(170);
+  await click('landStart');
+  for(let i=0;i<40 && !(await state()).landed;i++) await frames(10);
   const ice=await capture('ice-landing');
   assert.equal(ice.landed,'drift');assert.equal(ice.recoveries,'1');assert.equal(ice.speed,0);
   await page.close();

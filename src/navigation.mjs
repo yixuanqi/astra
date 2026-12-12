@@ -90,6 +90,7 @@ export function createNavigation(bodies,state,ui,menu) {
   const followHorizon = createTracking(bodies);
   let safeBody = null;
   const coords = new Float32Array(129*3);
+  const positions = new Float64Array(coords.length);
   const path = new T.BufferGeometry();
   path.setAttribute('position',new T.BufferAttribute(coords,3).setUsage(T.DynamicDrawUsage));
   const ring = new T.Line(path,new T.LineBasicMaterial({color:0x86edff,transparent:true,opacity:.55,depthWrite:false}));
@@ -261,7 +262,10 @@ export function createNavigation(bodies,state,ui,menu) {
     if (state.tick-lastTick>=6) {
       lastTick = state.tick;
       if (ring.visible) {
-        path.setDrawRange(0,computer.preview(state,plan,coords));
+        const count = computer.preview(state,plan,positions);
+        ring.position.fromArray(body.position);
+        for (let i=0;i<count*3;i++) coords[i] = positions[i]-body.position[i%3];
+        path.setDrawRange(0,count);
         path.attributes.position.needsUpdate = true;
       }
       if (!folded) plot($('dial'),body,state,o);

@@ -211,6 +211,10 @@ const ground = common + /* glsl */ `
       float cracks = smoothstep(.32,.51,filaments(n*14.));
       vec3 glacier = mix(vec3(.018,.032,.08),vec3(.13,.24,.35),cracks);
       glacier *= .055 + .44*max(0.,incidence);
+      // Scattered auroral light outlines the fractured ice on the night
+      // side as the pinprick resolves into an otherwise dark disk.
+      float scatter = .46+.54*filaments(n*5.);
+      glacier += vec3(.009,.056,.119)*scatter*(1.-smoothstep(-.15,.32,incidence));
       return glacier + vec3(.04,.17,.31)*pow(limb,3.) + aurora(n);
     }
     vec3 p = spin(n,-.009*uTime);
@@ -238,7 +242,8 @@ const ground = common + /* glsl */ `
     vec3 ray = normalize(vRay);
     float b = dot(eye,ray);
     float c = dot(eye,eye)-uRadius*uRadius;
-    float disc = b*b-c;
+    vec3 offset = eye-ray*b;
+    float disc = uRadius*uRadius-dot(offset,offset);
     if (b>=0. || disc<0.) discard;
     // Helpers across the limb still participate in dFdx/dFdy on SwiftShader.
     // Keep the extension finite even for discarded rays just above the horizon.
