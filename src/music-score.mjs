@@ -6,6 +6,15 @@ export const scores = Object.freeze({
   drift: {title:'永夜微光', approach:15.1, crest:33.5, second:51.5, settle:58, coda:61},
   rings: {title:'众神之环', approach:8.4,  crest:20.5, second:39,   settle:60, coda:65.6},
 });
+// Absolute positions in each master, chosen at the end of a melodic line
+// or in the trough before the next swell. Keep the piano pickups in the
+// coda, including the silence before the first surviving note at the lens.
+export const phrases = Object.freeze({
+  blue:  {spaceEnd:8.7,  distantEnd:16.2, entrance:20.2, firstEnd:53.6, returnEnd:53.6, rest:65.7},
+  hole:  {spaceEnd:11,   distantEnd:17.2, entrance:17.2, firstEnd:38.4, returnEnd:54.5, rest:66.9},
+  drift: {spaceEnd:12.1, distantEnd:15.3, entrance:30.9, firstEnd:59.7, returnEnd:59.7, rest:60.0},
+  rings: {spaceEnd:11,   distantEnd:18.9, entrance:18.9, firstEnd:37.7, returnEnd:59.7, rest:64.5},
+});
 export const layers = ['bed','lead'];
 
 export function sections(id) {

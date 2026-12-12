@@ -2,6 +2,7 @@ import {flightConfig} from './tuning.mjs';
 import {Vector3} from 'three';
 import {createMechanics} from './mechanics.mjs';
 import {createMusic} from './music.mjs';
+import {retarget} from './envelope.mjs';
 
 export const levels=Object.freeze({music:.84,environment:.5,mechanical:.54});
 const volumeKey='astra:mix:1';
@@ -29,7 +30,7 @@ export function createVolumes(storage=()=>localStorage) {
 export function createAudio(bodies) {
   const mix=createVolumes(),buses={},live=new Set();
   let ctx,master,music,cabin,mechanics,air,filter,drift,source,pan;
-  let focus=1,onGround=false,enabled=false,paused=false,disposed=false,timer;
+  let focus=1,onGround=false,enabled=false,paused=false,disposed=false,freezeAtEnd;
   let notify=()=>{};
   const relative=new Vector3(),right=new Vector3();
   function track(node) { live.add(node); return node; }
@@ -88,20 +89,37 @@ export function createAudio(bodies) {
       else mechanics.reset();
     }
   }
-  // Fade first, then freeze the *audio* clock. Returning from a menu does
-  // not consume the rest of a phrase or unpause on a late decode.
+  function cancelFreeze() {
+    if (!freezeAtEnd) return;
+    freezeAtEnd.onended=null;
+    freezeAtEnd.stop();
+    release(freezeAtEnd);
+    freezeAtEnd=null;
+  }
+  // Schedule the freeze on the audio clock, so a delayed or throttled UI
+  // timer cannot truncate a fade or suspend a newly resumed phrase.
   function gate(unlock=false) {
-    clearTimeout(timer);
     if (!ctx || disposed) return;
-    const on=enabled && !paused;
-    master.gain.cancelScheduledValues(ctx.currentTime);
-    master.gain.setTargetAtTime(on ? .83 : 0,ctx.currentTime,.018);
-    // Unlock in the gesture, including when the player opts in from a
-    // paused menu. The master stays silent there until flight resumes.
+    cancelFreeze();
+    const now=ctx.currentTime,on=enabled && !paused;
+    if (on) {
+      // Keep the first ignition crisp. Returning from a menu opens slowly.
+      retarget(master.gain,.83,now,unlock ? .055 : .56);
+    }
     if (on || unlock) ctx.resume().catch(()=>{if(!disposed) notify();});
-    if (!on) timer=setTimeout(()=>{
+    if (on || (!unlock && ctx.state==='suspended')) return;
+    const length=enabled ? .38 : .16;
+    retarget(master.gain,0,now,length);
+    const clock=freezeAtEnd=track(ctx.createConstantSource());
+    clock.offset.value=0;
+    clock.connect(master);
+    clock.onended=()=>{
+      release(clock);
+      freezeAtEnd=null;
       if (!disposed && (!enabled || paused)) ctx.suspend().catch(()=>{});
-    },160);
+    };
+    clock.start(now);
+    clock.stop(now+length+.01);
   }
   function setEnabled(on,state,rover) {
     if (disposed || (!on && !enabled)) return;
@@ -121,7 +139,7 @@ export function createAudio(bodies) {
     // or the player's volume. A music-only mix bypasses this entirely.
     const targetLevel=1-foreground*Math.min(1,mix.values.mechanical/.54);
     if (targetLevel!==focus) {
-      cabin.gain.setTargetAtTime(targetLevel,ctx.currentTime,targetLevel<focus ? .27 : .68);
+      cabin.gain.setTargetAtTime(targetLevel,ctx.currentTime,targetLevel<focus ? .48 : .82);
       focus=targetLevel;
     }
     const t=ctx.currentTime;
@@ -185,7 +203,7 @@ export function createAudio(bodies) {
     pause(value){paused=value;gate();notify();},
     dispose(){
       disposed=true;
-      clearTimeout(timer);
+      cancelFreeze();
       music?.dispose();
       mechanics?.dispose();
       for (const node of live) release(node);

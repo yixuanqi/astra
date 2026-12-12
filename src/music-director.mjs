@@ -12,10 +12,10 @@ const space = Object.freeze({id:null,phase:'space',coverage:0,approach:0,revisit
 export function createMusicDirector(bodies) {
   const themes = bodies.filter(b=>['blue','hole','drift','rings'].includes(b.id)).map(body=>({body,visited:false,rearmRange:0}));
   const eye = [], lens = new Quaternion(), v = new Vector3();
-  let active, pending, pendingSince, failedAt, revealed, revisit, phase, recoveries, last;
+  let active, pending, pendingSince, failedAt, revealed, revisit, phase, recoveries, last, departed;
 
   function reset() {
-    active = pending = null;
+    active = pending = departed = null;
     failedAt = revealed = null;
     phase = 'space';
     // Releasing the current shot, including during rescue, never erases a visit.
@@ -75,9 +75,14 @@ export function createMusicDirector(bodies) {
     const best=choose(s,camera,s.landed ?? s.sliding ?? rover?.id);
     const select=best && (!active || best===active || best.weight>1.25*active.weight) ? best : active;
     if (select!==pending) { pending=select; pendingSince=now; }
+    // A returning camera can sweep across another planet for only a
+    // frame. Reclaim the old theme immediately, but give a different
+    // distant target the same dwell as a direct change between worlds.
     if (select && select!==active &&
-        (!active || select.ground || select.range<=settings.local || now-pendingSince>=settings.change)) {
+        ((!active && (!departed || select===departed)) || select.ground || select.range<=settings.local ||
+          select.approach*settings.lead>(select.range-1)*select.body.radius || now-pendingSince>=settings.change)) {
       active=select;
+      departed=null;
       const id=active.body.id;
       revisit=active.visited || !!s.records?.some(r=>r.id===id);
       // Losing sight of a world or a short rescue is not a fresh arrival.
@@ -89,7 +94,12 @@ export function createMusicDirector(bodies) {
     const {body:{id,radius},approach,coverage,range,visible,ground}=active;
     if (!active.weight) {
       failedAt??=now;
-      if (now-failedAt>=settings.release) { reset(); return space; }
+      if (now-failedAt>=settings.release) {
+        const prior=active;
+        reset();
+        departed=prior;
+        return space;
+      }
       if (now-failedAt>=settings.grace) phase='depart';
     } else {
       failedAt=null;

@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createBank} from '../src/music-bank.mjs';
+import {envelope} from '../src/envelope.mjs';
 import {createMusic} from '../src/music.mjs';
 import {createVolumes} from '../src/audio.mjs';
-import {musicFiles,scores,sections} from '../src/music-score.mjs';
+import {musicFiles,scores,sections,phrases} from '../src/music-score.mjs';
 
 test('all 24 MP3s are stereo, paired and have headroom for their cuts',()=>{
   assert.equal(new Set(musicFiles).size,24);
@@ -80,7 +81,7 @@ test('decodes are coalesced, obsolete results dropped and damaged pairs retried 
 // verifies actual decoding, destination samples and user-gesture unlocking.
 function rig() {
   const nodes=new Set(),starts=[],srcs=new Set();
-  const gain=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(v){this.value=v;}});
+  const gain=()=>({value:1,cancelScheduledValues(){},setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(v){this.value=v;}});
   const ctx={currentTime:0,
     createGain:()=>({gain:gain(),connect:x=>x}),
     createBufferSource:()=>({connect:x=>x,start(when,offset,len){
@@ -98,7 +99,7 @@ function rig() {
     assert.ok(nodes.size<=12 && srcs.size<=4);
     return m.metrics;
   }
-  return {run,m,nodes,starts};
+  return {run,m,nodes,starts,bank,srcs};
 }
 test('a fast flight crosses into its score once, lands, then makes room for silence over 30 minutes',()=>{
   const {run,m,nodes,starts}=rig();
@@ -139,4 +140,78 @@ test('turning between worlds never creates a third simultaneous pair',()=>{
   for(let i=0;i<800;i++)run(i*.09,i%4?'approach':'reveal',['drift','blue','rings','hole'][i%4]);
   m.dispose();
   assert.equal(nodes.size,0);
+});
+
+
+test('curved attacks and releases are monotonic and flatten at both ends',()=>{
+  for (const [a,b] of [[0,.95],[.8,0],[.45,1]]) {
+    const points=[];
+    const put=(value,time)=>points.push({value,time});
+    envelope({setValueAtTime:put,linearRampToValueAtTime:put},a,b,4,5);
+    assert.equal(points[0].value,a);
+    assert.equal(points.at(-1).value,b);
+    assert.equal(points.at(-1).time,9);
+    const step=(p,i)=>Math.abs(p.value-points[i-1].value);
+    const slopes=[];
+    for (let i=1;i<points.length;i++) {
+      assert.ok(points[i].time>points[i-1].time);
+      assert.ok((points[i].value-points[i-1].value)*(b-a)>0);
+      slopes.push(step(points[i],i)/(points[i].time-points[i-1].time));
+    }
+    const max=Math.max(...slopes);
+    assert.ok(slopes[0]<max*.15 && slopes.at(-1)<max*.15);
+  }
+});
+
+test('glancing away and reversing a departure retain the same audible phrase',()=>{
+  const {run,m,starts,srcs}=rig();
+  run(0,'distant');
+  assert.equal(run(2,'depart').musicTrack,'blue');
+  assert.equal(run(2.6,'distant').musicStarts,1);
+  run(3,'depart');
+  run(4.3,'space',null);
+  assert.equal(run(6,'space',null).musicVoices,1);
+  assert.equal(run(6.4,'distant').musicTrack,'blue');
+  assert.ok(run(10,'approach').musicCursor>9.9);
+  assert.equal(starts.length,2);
+  assert.ok([...srcs].every(s=>s.end>20));
+  run(10.5,'space',null);
+  assert.equal(run(15.4,'space',null).musicVoices,1);
+  assert.equal(run(15.8,'space',null).musicVoices,0);
+  m.dispose();
+});
+
+test('landing and world changes wait for the incoming pair, with a finite fallback',()=>{
+  const {run,m,bank,nodes}=rig();
+  const ready=bank.load;
+  run(0,'reveal');
+  bank.load=()=>({buffers:null});
+  assert.equal(run(5,'surface').musicTrack,'blue');
+  assert.equal(run(6.1,'surface').musicStarts,1);
+  bank.load=ready;
+  assert.equal(run(6.2,'surface').musicVoices,2);
+  assert.equal(run(10.3,'surface').musicVoices,2);
+  assert.equal(run(10.7,'surface').musicVoices,1);
+  bank.load=()=>null;
+  assert.equal(run(11,'approach','rings').musicTrack,'blue');
+  assert.equal(run(12.5,'approach','rings').musicTrack,'blue');
+  assert.equal(run(13,'approach','rings').musicTrack,'');
+  assert.equal(run(17,'approach','rings').musicVoices,0);
+  assert.equal(nodes.size,0);
+  bank.load=ready;
+  assert.equal(run(19,'approach','drift').musicTrack,'drift');
+  m.dispose();
+});
+
+test('each panorama finishes its own phrase inside the real cut, including revisits',()=>{
+  for (const id of Object.keys(scores)) for (const revisit of [false,true]) {
+    const {run,m,starts}=rig();
+    run(0,'reveal',id,{revisit});
+    const {offset,len}=starts[0];
+    const [from,to]=sections(id).panorama;
+    assert.ok(offset>=0 && from+offset+len<=to);
+    assert.ok(Math.abs(from+offset+len-phrases[id][revisit?'returnEnd':'firstEnd'])<1e-6);
+    assert.ok(len>6);
+    m.dispose();
+  }
 });

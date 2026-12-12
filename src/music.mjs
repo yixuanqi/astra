@@ -1,6 +1,7 @@
 import {createMusicDirector} from './music-director.mjs';
 import {createBank} from './music-bank.mjs';
-import {scores,sections} from './music-score.mjs';
+import {envelope,retarget} from './envelope.mjs';
+import {scores,sections,phrases} from './music-score.mjs';
 
 // Each phrase is finite. The opening can build into a close approach, but
 // only an on-screen encounter can start the orchestral entrance.
@@ -8,19 +9,26 @@ const gaps={echo:38,space:54,distant:41,approach:19,reveal:12,near:39,surface:46
 const quiet={echo:.7,space:.34,distant:.65,approach:.88,reveal:1,near:.58,surface:.75};
 const cooldown=95;
 
+// Timings in audio seconds. Natural endings have the longest tails.
+// Changing worlds leaves more room than continuing the same theme.
+const transition={depart:5.2,world:3.8,surface:4.4,reveal:2.65,near:3.2,
+  distant:5,loadGrace:1.8,return:1.5,urgent:.72};
+
 function plan(id,cue,returning,alternate,fast) {
-  const {approach,crest,second,settle,coda}=scores[id];
+  const {approach,crest,second,settle}=scores[id];
+  const cut=phrases[id];
   switch (cue) {
-    case 'space': return ['opening',0,Math.min(11,crest-4)];
-    case 'distant': return ['opening',0,crest-.32];
-    case 'approach': return ['opening',approach-1.2,crest-.32];
+    case 'space': return ['opening',0,cut.spaceEnd,3.2];
+    case 'distant': return ['opening',0,crest-.12,2.15];
+    case 'approach': return ['opening',approach-1.2,crest-.12,1.85];
     case 'reveal': {
       const at=returning ? second : crest;
-      return ['panorama',at-(fast ? .66:1.6),Math.min(at+(returning?10:21),settle+1)];
+      const from=fast ? at-1.05 : returning ? at-1.85 : cut.entrance;
+      return ['panorama',from,returning ? cut.returnEnd : cut.firstEnd,fast ? 1.3 : 2.1];
     }
-    case 'echo': return ['rest',coda,79.5];
-    case 'near': return id==='hole' ? ['rest',coda,79.5] : ['rest',settle,Math.min(coda+5,78)];
-    case 'surface': return ['rest',alternate?settle+.8:coda-.36,79.8];
+    case 'echo': return ['rest',cut.rest,81.7,1.5];
+    case 'near': return ['rest',id==='hole'?cut.rest:settle,81.7,id==='hole'?1.5:2.8];
+    case 'surface': return ['rest',alternate?settle+.8:cut.rest,81.7,2.35];
   }
 }
 
@@ -30,38 +38,75 @@ export function createMusic(ctx,bodies,destination,track,release,
   bank=createBank(ctx),director=createMusicDirector(bodies)) {
   const playing=new Set(), lastReveal=new Map(), lastOpening=new Map();
   let active, previous, recovered, next=0, scene, serial=0, closed=false;
-  let visit, counter=0, echo=false;
+  let visit, counter=0, echo=false, receding, waitingSince;
 
   function remove(p) {
     if (!playing.delete(p)) return;
+    for (const src of p.sources) src.onended=null;
     for (const node of p.nodes) release(node);
     if (active===p) active=null;
+    if (receding===p) receding=null;
   }
-  function fade(seconds) {
+  function releasePhrase(p,seconds) {
+    const now=ctx.currentTime;
+    // The scored envelope keeps its attack and its natural ending. A
+    // separate gain can shorten a release but must never restart it.
+    const end=Math.min(p.end,now+seconds);
+    if (end<=now || p.stop<=end) return;
+    // Let the melody yield to sustained harmony before the last wash
+    // of sound. Do not bring a new foreground note in on the way out.
+    retarget(p.lead,0,now,(end-now)*.63);
+    retarget(p.exit,0,now,end-now);
+    p.stop=end;
+    for (const src of p.sources) src.stop(Math.min(p.end,end+.01));
+  }
+  function depart(seconds) {
     if (!active) return;
-    const now=ctx.currentTime,p=active;
-    // A separate exit gain never cancels the scored attack or tail.
-    p.exit.gain.setValueAtTime(1,now);
-    p.exit.gain.linearRampToValueAtTime(0,now+seconds);
-    for (const src of p.sources) src.stop(Math.min(p.end,now+seconds+.01));
+    receding=active;
+    releasePhrase(active,seconds);
     active=null;
   }
-  function start(buffers,id,cue,part,from,to,returning,bedOnly) {
+  function rejoin(now) {
+    // AudioBufferSourceNode.stop can be rescheduled until the stop
+    // actually occurs. Keep both stems on their original sample clock.
+    active=receding;
+    receding=null;
+    for (const src of active.sources) src.stop(active.end);
+    active.stop=Infinity;
+    const level=active.lead.value;
+    active.lead.cancelScheduledValues(now);
+    active.lead.setValueAtTime(level,now);
+    active.leadLevel=undefined;
+    retarget(active.exit,1,now,transition.return);
+    next=active.next;
+  }
+  function releaseAll(seconds) {
+    for (const p of playing) releasePhrase(p,seconds);
+    active=receding=null;
+    waitingSince=undefined;
+  }
+  function start(buffers,id,cue,part,from,to,attack,returning,bedOnly) {
     const when=ctx.currentTime+.02,offset=from-sections(id)[part][0];
     const duration=Math.min(to-from,...buffers.map(b=>b.duration-offset));
     if (duration<=.3) return;
-    const p={id,cue,part,when,end:when+duration,nodes:[],sources:[],bedOnly};
+    // Only retire the old phrase once both new stems are ready.
+    if (active) {
+      const overlap=active.id===id ? transition[cue]??transition.world : transition.world;
+      releasePhrase(active,overlap);
+    }
+    receding=null;
+    waitingSince=undefined;
+    const p={id,cue,part,from,when,end:when+duration,stop:Infinity,nodes:[],sources:[],bedOnly};
     function own(node) { p.nodes.push(track(node));return node; }
-    p.exit=own(ctx.createGain());
-    p.exit.connect(destination);
-    const envelope=own(ctx.createGain());
-    envelope.connect(p.exit);
-    const attack=cue==='reveal' ? .58:cue==='space'?2.7:1.14;
+    const exit=own(ctx.createGain());
+    p.exit=exit.gain;
+    exit.connect(destination);
+    const level=own(ctx.createGain());
+    level.connect(exit);
     const peak=quiet[cue]*(returning && cue==='reveal' ? .76:1);
-    envelope.gain.setValueAtTime(0,when);
-    envelope.gain.linearRampToValueAtTime(peak,when+Math.min(attack,duration*.28));
-    envelope.gain.setValueAtTime(peak,p.end-Math.min(3.35,duration*.37));
-    envelope.gain.linearRampToValueAtTime(0,p.end-.015);
+    envelope(level.gain,0,peak,when,Math.min(attack,duration*.28));
+    const tail=Math.min(part==='rest'?3.5:5.6,duration*.42);
+    envelope(level.gain,peak,0,p.end-tail,tail-.015);
     let remaining=buffers.length;
     const levels=[];
     for (const buffer of buffers) {
@@ -69,7 +114,7 @@ export function createMusic(ctx,bodies,destination,track,release,
       src.buffer=buffer;
       gain.gain.value=0;
       levels.push(gain.gain);
-      src.connect(gain).connect(envelope);
+      src.connect(gain).connect(level);
       src.onended=()=>{if (!--remaining) remove(p);};
       p.sources.push(src);
       src.start(when,offset,duration);
@@ -77,10 +122,10 @@ export function createMusic(ctx,bodies,destination,track,release,
     [p.bed,p.lead]=levels;
     playing.add(p);
     active=p;
-    next=p.end+gaps[cue]+(serial%3)*5;
+    p.next=next=p.end+gaps[cue]+(serial%3)*5;
     serial++;
     if (cue==='reveal') lastReveal.set(id,when);
-    if (part==='opening') lastOpening.set(id,when);
+    if (part==='opening' && cue!=='space') lastOpening.set(id,when);
   }
 
   function mix(p,s,rover) {
@@ -92,79 +137,88 @@ export function createMusic(ctx,bodies,destination,track,release,
     const bed=building ? .57+.43*intensity : ground&&rover ? .64:1;
     const lead=p.bedOnly ? .06 : quietPass ? .36 : ground ? (rover ? .63:.9) :
       building ? .62+.38*intensity : s.phase==='near' ? .68:1;
-    if (p.bedLevel!==bed) { p.bed.setTargetAtTime(bed,now,.23); p.bedLevel=bed; }
-    if (p.leadLevel!==lead) { p.lead.setTargetAtTime(lead,now,.29); p.leadLevel=lead; }
+    if (p.bedLevel!==bed) { p.bed.setTargetAtTime(bed,now,.45); p.bedLevel=bed; }
+    if (p.leadLevel!==lead) { p.lead.setTargetAtTime(lead,now,.54); p.leadLevel=lead; }
   }
 
   function update(state,camera,rover) {
     if (closed) return;
     const now=ctx.currentTime;
     const s=scene=director.update(state,camera,rover);
+    if (active && active.end<=now) active=null;
     if (recovered!==undefined && recovered!==state.recoveries) {
-      fade(.35);
-      next=now+2.2;
       echo=state.contact?.kind==='capture';
-      visit=null;
-      previous=null;
+      releaseAll(state.contact?.kind==='manual' ? .8 : echo ? 2.1 : 2.8);
+      next=now+2.2;
+      visit=previous=null;
     }
     recovered=state.recoveries;
-    if (s.phase==='depart') {
-      fade(1.45);
-      previous=s;
-      next=now+3;
-      return;
-    }
     const changed=previous && previous.id!==s.id;
+    const entered=previous?.phase!==s.phase;
+    previous=s;
+    // The director marks a possible departure while the player glances
+    // away. Only a confirmed change of scene hands the phrase back.
+    if (s.phase==='depart') return;
     if (changed) {
-      fade(1.53);
-      next=now+(s.id ? .16:5.5);
+      waitingSince=undefined;
+      if (!s.id) depart(transition.depart);
+      next=now+(s.id ? 0 : transition.depart+5.5);
       echo=false;
     }
     if (visit!==s.id) { visit=s.id; counter=0; }
-    const entered=previous?.phase!==s.phase;
-    previous=s;
-    if (active && active.end<=now) active=null;
-
     if (s.id) echo=false;
     const id=s.id || active?.id || (echo?'hole':serial%2?'drift':'blue');
     let cue=echo ? 'echo' : s.phase;
     if (cue==='reveal' && now-(lastReveal.get(id)??-Infinity)<cooldown) cue='near';
-    if (active && active.id===id) {
+    if (!active && receding && receding.id===s.id && receding.stop>now+.08 &&
+        (changed || cue==='approach')) rejoin(now);
+
+    if (active && active.id===id && !(active.cue==='space' && s.id)) {
       const p=active;
-      // Retain the running chord as the ship moves from distant to approach
-      // and from climax to orbit. Never restart on small throttle changes.
-      if (cue==='surface' && p.cue!=='surface' || cue==='reveal' && p.cue!=='reveal') {
-        fade(cue==='surface'?1.65:1.03);
-        next=now;
-      } else if (cue==='near' && p.part==='opening') {
-        fade(1.2);
-        next=now;
-      } else {
+      const replace=cue==='surface' && p.cue!=='surface' ||
+        cue==='reveal' && p.cue!=='reveal' || cue==='near' && p.part==='opening';
+      if (!replace) {
+        waitingSince=undefined;
         if (cue==='approach' && p.cue==='distant') p.cue='approach';
+        if (cue==='near' && p.cue==='reveal' && now-p.when>=5) p.cue='near';
         if (p.part==='opening' && s.phase==='distant' &&
-            now-p.when>Math.min(11,scores[id].approach+1.2)) {
-          fade(2.68);
-          next=now+gaps.distant;
+            p.from+now-p.when>=phrases[id].distantEnd-transition.distant) {
+          depart(transition.distant);
+          next=now+transition.distant+gaps.distant;
           return;
         }
         if (!p.prefetched) {
           if (cue==='approach' && p.part==='opening') p.prefetched=bank.load(id,'panorama');
-          if (p.cue==='reveal' && (id==='blue'||id==='drift') && s.coverage>.67)
+          if (p.part==='panorama' && (id==='blue'||id==='drift') && s.coverage>.67)
             p.prefetched=bank.load(id,'rest');
         }
         mix(p,s,rover);
         return;
       }
     }
-    if (entered && ['approach','reveal','surface'].includes(cue)) next=now;
-    if (now<next || playing.size>=2) return;
-    if (cue==='distant' && now-(lastOpening.get(id)??-Infinity)<24) return;
-    const [part,from,to]=plan(id,cue,s.revisit,counter>2 && counter%2===1,s.approach>16);
+    if (active || (entered && ['approach','reveal','surface'].includes(cue))) next=now;
+    if (now<next) return;
+    if (cue==='distant' && now-(lastOpening.get(id)??-Infinity)<24) {
+      if (active) depart(transition.world);
+      return;
+    }
+    const [part,from,to,attack]=plan(id,cue,s.revisit,counter>2 && counter%2===1,s.approach>16);
     const item=bank.load(id,part);
-    if (!item) { next=now+1; return; }
-    if (!item.buffers) return;
+    if (!item?.buffers) {
+      // A slow or broken download should neither cut a chord immediately
+      // nor leave the previous planet's theme playing indefinitely.
+      waitingSince??=now;
+      if (active && now-waitingSince>=transition.loadGrace) depart(transition.world);
+      if (!item) next=now+1;
+      return;
+    }
+    if (playing.size>=2) {
+      // On a third rapid change shorten only the oldest outgoing tail.
+      releasePhrase(playing.values().next().value,transition.urgent);
+      return;
+    }
     const sparse=cue==='space' || (counter%2===1 && ['distant','near'].includes(cue));
-    start(item.buffers,id,cue,part,from,to,s.revisit,sparse);
+    start(item.buffers,id,cue,part,from,to,attack,s.revisit,sparse);
     if (active) {
       mix(active,s,rover);
       counter++;
@@ -172,7 +226,10 @@ export function createMusic(ctx,bodies,destination,track,release,
     }
   }
   function reset() {
-    fade(.16);
+    releaseAll(.16);
+    // While paused the clock cannot advance a release. The master is
+    // already silent, so discard those stems before a later unmute.
+    if (ctx.state==='suspended') for (const p of playing) remove(p);
     director.reset();
     lastOpening.clear();
     previous=scene=visit=null;
@@ -191,7 +248,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     dispose(){
       closed=true;
       for (const p of playing) {
-        for (const src of p.sources) { src.onended=null;src.stop(); }
+        for (const src of p.sources) src.stop();
         remove(p);
       }
       bank.dispose();

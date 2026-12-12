@@ -106,7 +106,7 @@ async function audible(name,id,cue) {
   // label. Overlap alone must not make an inaudible new track pass.
   const after=cue==='surface'?1.9:cue==='reveal'||cue==='approach'?1.7:.68;
   const s=await audioWait(name,d=>d.audio==='running' && d.musicTrack===id &&
-    d.musicCue===cue && +d.musicCursor>after && d.peak>.0001);
+    d.musicCue===cue && +d.musicVoices===1 && +d.musicCursor>after && d.peak>.0001);
   assert.ok(s.peak<1 && +s.musicCache>=1);
 }
 async function quiet(name) {
@@ -194,6 +194,42 @@ async function musicOnly() {
     await control.press(id==='music'?'End':'Home');
     assert.equal(await control.getAttribute('aria-valuetext'),id==='music'?'100%':'0%');
   }
+}
+
+async function turnAway() {
+  await open('departure');
+  await musicOnly();
+  await enable();
+  const first=await audioWait('before-look',s=>s.musicTrack==='blue' && +s.musicCursor>1.2 && s.peak>.0001);
+  const {width,height}=page.viewportSize();
+  async function lookBack() {
+    const dx=Math.PI/Math.min(.008,4.2/height);
+    await page.mouse.move((width-dx)/2,height/2);
+    await page.mouse.down({button:'right'});
+    await page.mouse.move((width+dx)/2,height/2,{steps:4});
+    await fly(s=>s.musicPhase==='depart',10);
+  }
+  await lookBack();
+  await step(4);
+  await page.mouse.up({button:'right'});
+  await fly(s=>s.musicPhase==='distant',8);
+  const back=await read('short-look');
+  assert.equal(back.musicTrack,'blue');
+  assert.equal(back.musicStarts,first.musicStarts);
+  assert.ok(+back.musicCursor>+first.musicCursor);
+  await lookBack();
+  const away=await fly(s=>s.musicPhase==='space',16);
+  assert.equal(+away.musicVoices,1);
+  // The score runs on real audio time. Only the music bus is audible.
+  const tail=await audioWait('departure-tail',s=>s.clock>away.clock+2 &&
+    +s.musicVoices===1 && s.peak>.0001);
+  await shot('departure');
+  const end=await audioWait('departure-silent',s=>+s.musicVoices===0 && s.peak<.00001);
+  assert.ok(end.clock>tail.clock && end.clock-away.clock>4.6);
+  assert.equal(end.musicStarts,first.musicStarts);
+  await page.mouse.up({button:'right'});
+  assert.deepEqual(report.errors,[]);
+  await page.close();
 }
 
 async function mixRoundTrip() {
@@ -296,6 +332,7 @@ try {
   await page.close();
 
   await checkSoundEntry();
+  await turnAway();
 
   // Broken music must fail quietly, with the cockpit and controls still live.
   await open('damage');await key('Escape');await enable();

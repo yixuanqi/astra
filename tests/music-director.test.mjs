@@ -89,6 +89,26 @@ test('the visible body wins after a dwell, a smaller occluded body cannot win',(
   assert.equal(step(.66).id,'hole');
   assert.equal(scene([blue,{id:'star',position:[0,0,-30],radius:2}]).step(0).id,null);
 });
+test('a recentering sweep after departure does not steal the returning theme',()=>{
+  const hole={id:'hole',position:[114,0,-100],radius:5};
+  const {camera,step}=scene([blue,hole]);
+  assert.equal(step(0).id,'blue');
+  camera.lookAt(0,0,100);
+  step(.1);
+  assert.equal(step(1.9).phase,'space');
+  camera.lookAt(...hole.position);
+  assert.equal(step(2).id,null);
+  assert.equal(step(2.14).id,null);
+  camera.lookAt(...blue.position);
+  assert.equal(step(2.2).id,'blue');
+  camera.lookAt(0,0,100);
+  step(3);
+  assert.equal(step(5).phase,'space');
+  camera.lookAt(...hole.position);
+  assert.equal(step(5.2).id,null);
+  assert.equal(step(5.7).id,'hole');
+});
+
 test('fast pass anticipates capture, quiet departure permits a subsequent visit',()=>{
   const {s,step}=scene([{id:'hole',position:[0,0,-105],radius:5}]);
   s.velocity[2]=-32;
