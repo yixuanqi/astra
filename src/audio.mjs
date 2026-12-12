@@ -146,6 +146,20 @@ export function createAudio(bodies) {
     source.level.setTargetAtTime(signal*best*pulse*e.signal,t,.075);
   }
   return {
+    check(){
+      if(!enabled || paused || disposed) return;
+      for(const [i,hz] of [493.88,659.25].entries()) {
+        const at=ctx.currentTime+.045+i*.115;
+        const oscillator=track(ctx.createOscillator()),gain=track(ctx.createGain());
+        oscillator.frequency.value=hz;
+        gain.gain.setValueAtTime(0,at);
+        gain.gain.linearRampToValueAtTime(.066,at+.016);
+        gain.gain.exponentialRampToValueAtTime(.0001,at+.81);
+        oscillator.connect(gain).connect(buses.mechanical);
+        oscillator.onended=()=>{ release(oscillator); release(gain); };
+        oscillator.start(at);oscillator.stop(at+.83);
+      }
+    },
     toggle,update,setVolume,get volumes(){return {...mix.values};},
     get nodes(){return live.size;},
     get metrics(){return {...music?.metrics,...mechanics?.metrics};},

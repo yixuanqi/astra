@@ -16,7 +16,8 @@ async function serve(req, res) {
   const redirect = mounts.find(prefix => path + '/' === prefix);
   if (redirect) return res.writeHead(308, {Location:redirect + (query ? '?' + query : '')}).end();
   const mount = mounts.find(prefix => path.startsWith(prefix));
-  const file = mount && (path.slice(mount.length) || 'index.html');
+  const relative = mount && path.slice(mount.length);
+  const file = relative==='listen/' ? 'listen/index.html' : relative || 'index.html';
   if (file === 'favicon.ico') return res.writeHead(204).end();
   if (!publicFiles.has(file)) return res.writeHead(404).end();
   try {

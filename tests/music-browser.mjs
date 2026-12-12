@@ -144,6 +144,39 @@ async function open(kind) {
   assert.ok(+init.tick>0 && init.sound==='false' && init.taps===0);
   assert.equal(report.requests.filter(r=>r.mode===kind).length,0);
 }
+async function checkSoundEntry() {
+  await open('quick');
+  await click('#enableFlightSound');
+  // Outlast the two confirmation notes and observe the decoded score.
+  const flight=await audioWait('quick-flight',s=>s.sound==='true' && s.audio==='running' &&
+    s.musicTrack==='blue' && +s.musicCursor>1.2 && s.peak>.0001);
+  assert.equal(flight.taps,1);
+  assert.ok(await page.locator('#listenStart').isHidden());
+
+  await page.reload();await step(3);
+  await click('#listenStart a');
+  await page.waitForURL(url+'astra/listen/');
+  const marker=page.getByRole('button',{name:'主机点火',exact:true});
+  const offset=Number(await marker.getAttribute('data-sec'));
+  assert.ok(offset>0);
+  await marker.click();
+  // The media clock advances even while the display clock is paused.
+  for(let i=0;i<80;i++){
+    const clip=await page.locator('article audio').first().evaluate(audio=>{
+      const ranges=audio.played;
+      return !audio.paused && !audio.seeking && ranges.length ?
+        {start:ranges.start(ranges.length-1),time:audio.currentTime}:null;
+    });
+    if(clip && clip.time>offset+.1){
+      report.states.ignitionClip=clip;
+      break;
+    }
+    await sleep(80);
+  }
+  assert.ok(Math.abs(report.states.ignitionClip?.start-offset)<.15,'recording did not seek to ignition');
+  assert.deepEqual(report.errors,[]);
+  await page.close();
+}
 async function mixer() {
   await key('Escape');
   await click('#mixToggle');
@@ -261,6 +294,8 @@ try {
   assert.equal(report.requests.filter(r=>r.mode==='offline').length,0);
   assert.deepEqual(report.errors,[]);
   await page.close();
+
+  await checkSoundEntry();
 
   // Broken music must fail quietly, with the cockpit and controls still live.
   await open('damage');await key('Escape');await enable();

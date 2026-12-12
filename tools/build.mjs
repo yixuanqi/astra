@@ -1,4 +1,4 @@
-import {copyFileSync, mkdirSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {musicFiles} from '../src/music-score.mjs';
@@ -19,7 +19,8 @@ const assets = new Map([
   ['vendor/three.module.min.js', 'node_modules/three/build/three.module.min.js'],
   ['vendor/LICENSE', 'node_modules/three/LICENSE'],
 ]);
-export const publicFiles = new Set(assets.keys());
+const listeningPage='listen/index.html';
+export const publicFiles = new Set([...assets.keys(),listeningPage]);
 
 export function build() {
   for (const source of assets.values()) {
@@ -31,9 +32,17 @@ export function build() {
     throw new Error('index.html must map three to ./vendor/three.module.min.js');
   }
   rmSync(dist, {force:true, recursive:true});
-  for (const folder of ['src', 'vendor', 'music']) mkdirSync(join(dist, folder), {recursive:true});
+  for (const folder of ['src', 'vendor', 'music', 'listen']) mkdirSync(join(dist, folder), {recursive:true});
   for (const [target, source] of assets) copyFileSync(join(root, source), join(dist, target));
-  console.log('Built ' + assets.size + ' files in dist/');
+  // The recordings belong only to the listening page. Embed them there
+  // so chapter seeking works even on static hosts without byte ranges.
+  let listening=readFileSync(join(root,listeningPage),'utf8');
+  for (const name of ['machine','ocean','frozen']) {
+    const audio=readFileSync(join(root,'listen',name+'.mp3')).toString('base64');
+    listening=listening.replace('./'+name+'.mp3','data:audio/mpeg;base64,'+audio);
+  }
+  writeFileSync(join(dist,listeningPage),listening);
+  console.log('Built ' + publicFiles.size + ' files in dist/');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) build();

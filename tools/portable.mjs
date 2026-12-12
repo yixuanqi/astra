@@ -42,6 +42,7 @@ const music = musicFiles.map(path => {
   return '<script type="application/octet-stream" id="'+path+'">'+data+'</script>';
 }).join('\n');
 const packed = html
+  .replace(/<a id="listenLink"[^>]*>[^<]*<\/a>/, '')
   .replace(style[0], () => '<style>\n' + read(style[1]) + '\n</style>')
   .replace(map[0], () => '<!-- Three.js\n' + license + '\n-->\n<script type="importmap">' +
     JSON.stringify({imports}) + '</script>')

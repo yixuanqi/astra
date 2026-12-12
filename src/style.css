@@ -1,4 +1,13 @@
 *{box-sizing:border-box}
+#listenStart{position:absolute;z-index:8;display:flex;align-items:center;justify-content:center;left:50%;top:max(14px,3.5vh,env(safe-area-inset-top));transform:translateX(-50%);padding:4px;background:#071426ed;box-shadow:0 4px 28px #02091a6b;border:1px solid #9ecae555;border-radius:30px;white-space:nowrap;pointer-events:auto}
+#listenStart:not([hidden])+#bearing{visibility:hidden}
+#hud.roving #listenStart,#hud:has(#flightPlan:not([hidden])) #listenStart{display:none}
+#listenStart button{min-height:40px;border:0;border-radius:24px;font-size:1rem}
+#listenStart a{font-size:.9rem;color:#bcecef;text-decoration:none;padding:8px 11px}
+#listenStart a:hover{text-decoration:underline}
+#listenStart #enableFlightSound{background:var(--gold);font-weight:600;color:#102032}
+#listenStart #quietFlight{background:transparent;min-width:39px;color:#b6cdde;font-size:1.46rem;padding:0}
+@media(max-width:560px),(max-height:450px){#listenStart{top:max(7px,env(safe-area-inset-top));left:auto;right:8px;transform:none}#listenStart button{font-size:.9rem;min-height:36px;padding:0 10px}#listenStart a{font-size:.875rem;padding:8px}#listenStart #quietFlight{min-width:31px}}
 :root{color-scheme:dark;--ice:#a8f0f1;--gold:#ffd388;--ink:#070d19;--line:#c3e3ff47;--gap:clamp(20px,3.4vw,54px);--bottom:max(4.8vh,env(safe-area-inset-bottom),22px)}
 body{margin:0;background:#050914;color:#f5faff;font:14px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;overscroll-behavior:none;user-select:none;overflow:hidden;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}

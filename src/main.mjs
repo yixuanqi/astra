@@ -272,12 +272,27 @@ function start() {
   $('detail').onclick = ()=>{quality.cycle();resizePending=true;sync();};
   $('auto').onclick = ()=>{quality.toggle();resizePending=true;sync();};
   $('motionToggle').onclick = ()=>{prefs.motion = !prefs.motion;sync();};
-  $('sound').onclick = async()=>{
+  const listenStart=$('listenStart');
+  function dismissStart(){ listenStart.hidden=true; }
+  $('quietFlight').onclick=dismissStart;
+  $('sound').onclick = $('enableFlightSound').onclick = async event=>{
+    const quick=event.currentTarget.id==='enableFlightSound';
+    $('enableFlightSound').disabled=$('sound').disabled=true;
     try {
-      prefs.sound = await sound.toggle();
-      $('sound').textContent = prefs.sound ? '声音 · 开' : '声音 · 关';
+      prefs.sound=await sound.toggle();
+      $('sound').textContent=prefs.sound?'声音 · 开':'声音 · 关';
+      dismissStart();
       sync();
-    } catch { $('sound').textContent = '不可用'; }
+      if(quick && prefs.sound) {
+        sound.check();
+        ui.tell('声音已开启');
+      }
+    } catch {
+      $('sound').textContent='重试开启';
+      ui.tell('未能启动声音，请重试');
+    } finally {
+      $('enableFlightSound').disabled=$('sound').disabled=false;
+    }
   };
   function showMixer(open) {
     $('mixToggle').setAttribute('aria-expanded',String(open));
@@ -352,7 +367,10 @@ function start() {
     command = input.read(navigation.mode,state.inputEpoch);
     const count = state.records.length, recoveries = state.recoveries;
     if (command.yaw || command.pitch || command.roll || command.aim || command.brake ||
-        command.throttle || command.burn || command.lift || command.strafe) interrupted=state.eventSeq;
+        command.throttle || command.burn || command.lift || command.strafe) {
+      interrupted=state.eventSeq;
+      if (!listenStart.hidden) dismissStart();
+    }
     if (rover.state) {
       // Keep the parked capsule, journal and sky running on the same clock.
       // Even a held scan or accelerator must never drive both vehicles.

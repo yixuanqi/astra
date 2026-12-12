@@ -13,6 +13,11 @@
   <canvas id="space" aria-label="三维太空飞行，拖动环视"></canvas>
   <div id="boot" role="status">正在点亮星空…</div>
   <main id="hud" hidden>
+    <div id="listenStart">
+      <button id="enableFlightSound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>开启声音</button>
+      <a id="listenLink" href="./listen/" title="无需 WebGL 的实录试听">试听录音</a>
+      <button id="quietFlight" aria-label="保持静音" title="保持静音">×</button>
+    </div>
     <div id="bearing"><span id="heading">000°</span><div class="scale"></div></div>
     <div id="aim" class="reticle" aria-hidden="true"><i></i></div>
     <div id="drift" hidden></div>
