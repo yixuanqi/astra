@@ -58,7 +58,7 @@ async function iceFirst({key,down,up,state,step,until,plan,point,shot,stop,visit
   assert.ok(gap(last,'belt')<2 && +last.recoveries===0 && !last.discoveries);
 }
 
-async function deep({step,state,shot,point,visit,stop,down,up,report}) {
+async function deep({page,key,step,state,shot,point,visit,stop,down,up,report}) {
   await stop();
   const veil=center('veil'),pulse=center('pulse'),red=center('dawn'),white=center('dusk');
   const axis=white.clone().sub(red).normalize(),side=new Vector3(-axis.z,0,axis.x).normalize();
@@ -75,6 +75,7 @@ async function deep({step,state,shot,point,visit,stop,down,up,report}) {
   await point('pulse');
   const flank=pulse.clone().add(new Vector3(4,17,2.4));
   await visit(flank,1.8);
+  await point('pulse');
   const levels=report.pulse=[];
   await down('x');
   for(let i=0;i<=50;i++){
@@ -104,5 +105,17 @@ async function deep({step,state,shot,point,visit,stop,down,up,report}) {
   await visit(frontGap,1.5);
   const end=await shot('reverse');
   assert.ok(+end.recoveries===0 && JSON.parse(end.crossings).dust.exits>0);
+  await point('pulse');await key('h');await step();
+  assert.ok(await page.locator('#hud').isHidden());
+  await visit(flank,1.8);
+  const returning=await shot('return-pulse');
+  assert.equal(returning.sound,'false');
+  await visit(veil,1.5);
+  assert.ok(+(await shot('return-dust')).dust>.8);
+  await visit(back,2);
+  const outside=await shot('return-clear');
+  assert.ok(+outside.signal>.95 && !+outside.recoveries);
+  assert.ok(JSON.parse(outside.crossings).dust.exits>=2);
+  assert.ok(await page.locator('#hud').isHidden());
 }
 await replay('roaming',{B01:blueFirst,B02:iceFirst,B03:deep});

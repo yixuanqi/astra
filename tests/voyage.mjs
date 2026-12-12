@@ -18,6 +18,7 @@ export const nose=s=>new Vector3(+s.fx,+s.fy,+s.fz);
 
 export async function replay(name,routes) {
   const hardware=process.argv.includes('--hardware');
+  if(process.env.ASTRA_ROUTE)assert.ok(Object.hasOwn(routes,process.env.ASTRA_ROUTE),'Unknown route');
   const {server,url}=await startServer();
   const browser=await launchBrowser({hardware});
   try {
@@ -94,7 +95,8 @@ export async function replay(name,routes) {
           if(ray.z<-.99999998) return;
           const x=w/2,y=h/2,sens=Math.min(.008,4.2/h),scale=y/Math.tan(+s.fov*Math.PI/360);
           const dx=-ray.x*scale/ray.z,dy=ray.y*scale/ray.z;
-          if(ray.z<0 && Math.abs(dx)<w*.26 && Math.abs(dy)<h*.21) {
+          const clean=await page.locator('#hud').isHidden();
+          if(!clean && ray.z<0 && Math.abs(dx)<w*.26 && Math.abs(dy)<h*.21) {
             log('click-ray',x+dx,y+dy);
             await page.mouse.click(x+dx,y+dy);
             await step(17);
@@ -104,6 +106,8 @@ export async function replay(name,routes) {
           const endY=y-Math.asin(ray.y)/sens;
           log('drag',x,y,endX,endY);
           await page.mouse.move(x,y);await page.mouse.down();
+          // H hides click targets. Start a real drag, including for small corrections.
+          if(clean)await page.mouse.move(x+10,y);
           await page.mouse.move(endX,endY);await page.mouse.up();
           await step(37);
         }
