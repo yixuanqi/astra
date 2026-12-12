@@ -190,3 +190,12 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
 }
 @media(max-width:510px){#hud[data-cabin=true] #scan{bottom:calc(var(--bottom) + 88px)}}
 @media(max-height:500px) and (min-width:511px) {#hud[data-cabin=true] #scan{bottom:20%}}
+/* Keep the chart's resume control above the fold on 720p displays. */
+@media(min-height:650px) and (max-height:810px){
+  #panel[data-section=atlas]{padding-block:16px}
+  #atlas h1{margin:2px 0 7px;font-size:21px}
+  #atlas p{margin:5px 0}
+  #objects button{padding-block:5px}
+  #chart{max-height:clamp(200px,calc(91dvh - 380px),39dvh)}
+  #panel[data-section=atlas] #resume{margin-top:8px}
+}
