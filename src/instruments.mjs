@@ -107,7 +107,7 @@ export function instruments(bodies,rig) {
       const miss = (gap+b.radius)*Math.sqrt(Math.max(0,1-(closing/Math.max(.001,speed))**2));
       if (b.id===safeBody || s.landed || (command.maneuver?.id===b.id && s.piloting && closing*closing/20 < gap)) continue;
       if ((gap<3 && closing>.12) || (closing>0 && miss<b.radius+3 && gap<stop+closing*.9+2))
-        warning = b.name+'　距边界 '+gap.toFixed(1)+' u　注意避让';
+        warning = b.name+'　'+gap.toFixed(1)+' u · 接近 '+closing.toFixed(1)+' u/s　请制动或避让';
     }
     write('caution',warning);
     if (pin || all) locate();

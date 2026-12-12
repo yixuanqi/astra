@@ -170,6 +170,14 @@ async function recovery() {
   await fly(null,32);
   assert.equal((await state()).danger,'true');
   await capture('approach-warning');
+  const warning=page.locator('#caution');
+  assert.ok(await warning.isVisible());
+  assert.match(await warning.innerText(),/沧蓝星.*接近.*u\/s.*制动/);
+  assert.ok(await page.locator('#approach').isHidden(),'duplicate approach label');
+  const warningBox=await warning.boundingBox();
+  const speedBox=await page.locator('#telemetry').boundingBox();
+  assert.ok(warningBox.x>=speedBox.x+speedBox.width || warningBox.y>=speedBox.y+speedBox.height,
+    'collision alert overlaps speed indicator');
   await fly(null,6);
   const returned = await state();
   assert.equal(returned.recoveries,'2');

@@ -224,7 +224,8 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
 #drift { border-width:1.6px; width:18px; height:18px; color:var(--ice) }
 #drift:after { left:7px }
 #drift:before { content:""; position:absolute; top:7px; left:-6px; width:5px; height:1px; background:var(--ice); box-shadow:21px 0 var(--ice) }
-#approach { position:absolute; left:var(--gap); bottom:calc(var(--bottom) + 125px); font-size:12px; color:#d7f7ff; background:#041022a1; padding:6px 12px; border-radius:12px; font-variant-numeric:tabular-nums }
+#hud[data-danger=true] :is(#message,#approach), #hud:has(#message:not(:empty)) #approach { display:none }
+#approach { position:absolute; left:0; bottom:calc(100% + 10px); width:max-content; max-width:calc(100vw - 2 * var(--gap)); font-size:12px; color:#d7f7ff; background:#041022a1; padding:6px 12px; border-radius:12px; font-variant-numeric:tabular-nums }
 #flightPlan { position:absolute; top:clamp(88px,18vh,185px); left:var(--gap); width:256px; border:1px solid #c3ebff45; border-radius:18px; padding:13px 15px 15px; background:linear-gradient(140deg,#081728df,#040c19bf); backdrop-filter:blur(14px); box-shadow:0 7px 27px #010b1a33; font-size:12px; font-variant-numeric:tabular-nums }
 .routeTitle,.burnRow,#orbitData,.readings div,#parameters,.commitRow,#routeSummary { display:flex; align-items:center; gap:8px }
 #routeName { font-size:15px; letter-spacing:.06em; font-weight:600 }
@@ -277,7 +278,8 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
   #burn { min-width:78px; flex:1.5 }
   #flightPlan { top:calc(4vh + 62px); left:auto; right:var(--gap); width:238px; padding:8px 11px 11px }
   #pilotLabel { font-size:10px }
-  #approach { top:calc(4vh + 167px); bottom:auto }
+  #hud #telemetry { bottom:auto }
+  #approach { top:calc(100% + 9px); bottom:auto }
   #dial { width:92px; height:92px }
   #orbitData { margin:2px 0 }
   #hud:has(#flightPlan:not([hidden])) :is(#caution,#message) { top:46% }
@@ -317,8 +319,15 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
   .burnRow { margin-top:4px }
   #burn {min-width:80px}
   #burn kbd {display:none}
-  #approach { top:164px; bottom:auto }
   #hud:has(#flightPlan:not([hidden])) :is(#caution,#message) { top:51% }
+}
+@media(max-height:500px) {
+  #hud #telemetry { bottom:auto; min-width:86px }
+  #telemetry strong { font-size:22px }
+  #approach { top:calc(100% + 9px); bottom:auto }
+}
+@media(max-width:600px) {
+  #hud #caution:not(:empty) { font-size:11px; padding:6px 10px; max-width:94vw; white-space:normal }
 }
 @media(min-width:761px) and (max-height:680px) {
   #flightPlan { top:84px }
