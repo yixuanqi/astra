@@ -1,4 +1,4 @@
-# ASTRA · 星海漫游　v0.5.0-alpha.1
+# ASTRA · 星海漫游　v0.5.0-alpha.2
 
 **[在线游玩 ASTRA](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
@@ -18,7 +18,9 @@
 
 本开发版接入《沧蓝初见》《时间尽头》《永夜微光》《众神之环》。按 **Esc** 或点齿轮，点「声音 · 关」开启声音，再继续飞行。「音量」可单独调节音乐、环境音和机械音。总开关初始关闭，分项音量会保存。靠近、环绕和着陆会改变旋律与伴奏，长时间停留时会自然留白。
 
-[配乐试听与技术说明](docs/16-adaptive-music.md) · [乐谱与合成](tools/score/README.md)
+试着听一次小火箭的着陆过程。起落架伸展后，两声锁扣合拢，紧接着是海面溅水或冰层余振。下放探测车时，三根车轴会依次经过坡道末端。水面采样会听到泵吸，冰面采样有冰钻的颗粒声。
+
+[驾驶舱机械音效与试听路线](docs/17-mechanical-audio.md) · [配乐试听与技术说明](docs/16-adaptive-music.md) · [乐谱与合成](tools/score/README.md)
 
 ## 去找一颗远星
 
@@ -71,7 +73,7 @@ npx playwright install chromium
 npm run verify
 ```
 
-`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。`npm run test:music` 验证四条航线及实际音频输出。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
+`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。`npm run test:music` 验证四条航线及实际音频输出。`npm run test:mechanical` 在海面和冰面检查动作同步、独立混音与静音。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
 
 [GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十一组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
 
