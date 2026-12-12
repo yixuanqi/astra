@@ -242,9 +242,26 @@
         <button id="nav" aria-pressed="false">星标</button>
         <button id="detail">画质</button>
         <button id="motionToggle" aria-pressed="true">镜头动态</button>
-        <button id="sound" aria-pressed="false">座舱音效</button>
+        <div id="audioOptions" role="group" aria-label="声音设置">
+          <button id="sound" aria-pressed="false" aria-label="游戏声音">声音 · 关</button>
+          <button id="mixToggle" aria-expanded="false" aria-controls="mixer" aria-label="调节音量">音量</button>
+        </div>
         <button id="predict" aria-pressed="false">滑行预测 · 8 秒</button>
         <button id="auto" aria-pressed="true">自适应分辨率</button>
+        <div id="mixer" role="group" aria-label="分项音量" hidden>
+          <div><label for="musicVolume">音乐</label>
+            <input id="musicVolume" type="range" min="0" max="100" step="1">
+            <output for="musicVolume"></output>
+          </div>
+          <div><label for="environmentVolume">环境音</label>
+            <input id="environmentVolume" type="range" min="0" max="100" step="1">
+            <output for="environmentVolume"></output>
+          </div>
+          <div><label for="mechanicalVolume">机械音</label>
+            <input id="mechanicalVolume" type="range" min="0" max="100" step="1">
+            <output for="mechanicalVolume"></output>
+          </div>
+        </div>
       </div>
       <div class="returnOptions">
         <button id="safeReturn" disabled>返回最近安全航迹<small id="safeInfo">尚无可用的安全点</small></button>

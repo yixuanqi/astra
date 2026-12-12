@@ -1,6 +1,7 @@
 // Package an existing build without starting a server or modifying dist/.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
+import {musicFiles} from '../src/music-score.mjs';
 import {dist, publicFiles} from './build.mjs';
 
 function read(path) {
@@ -33,11 +34,18 @@ function inlineModule(path) {
   });
 }
 const main = inlineModule(entry[1]).replace(/<\/script/gi, '<\\/script');
+// Inert data blocks keep audio out of import maps and JavaScript parsing.
+// Decode only the selected pair, using the same path keys as the web build.
+const music = musicFiles.map(path => {
+  if (!publicFiles.has(path)) throw new Error('Unexpected music asset '+path);
+  const data = readFileSync(join(dist,path)).toString('base64');
+  return '<script type="application/octet-stream" id="'+path+'">'+data+'</script>';
+}).join('\n');
 const packed = html
   .replace(style[0], () => '<style>\n' + read(style[1]) + '\n</style>')
   .replace(map[0], () => '<!-- Three.js\n' + license + '\n-->\n<script type="importmap">' +
     JSON.stringify({imports}) + '</script>')
-  .replace(entry[0], () => '<script type="module">\n' + main + '\n</script>');
+  .replace(entry[0], () => music + '\n<script type="module">\n' + main + '\n</script>');
 const folder = new URL('../offline/', import.meta.url);
 mkdirSync(folder, {recursive:true});
 writeFileSync(new URL('ASTRA.html', folder), packed);

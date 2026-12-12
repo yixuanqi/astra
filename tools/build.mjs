@@ -1,6 +1,7 @@
 import {copyFileSync, mkdirSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {musicFiles} from '../src/music-score.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 export const dist = join(root, 'dist');
@@ -8,9 +9,10 @@ export const dist = join(root, 'dist');
 // Shared allow-list for the distributable and preview server. Never publish
 // the archived HTML, repository metadata, test fixtures or browser reports.
 const assets = new Map([
+  ...musicFiles.map(path => [path, path]),
   ...['index.html', 'src/style.css', 'src/main.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
     'src/world.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
-    'src/instruments.mjs', 'src/audio.mjs', 'src/journal.mjs', 'src/chart.mjs',
+    'src/instruments.mjs', 'src/audio.mjs', 'src/music-score.mjs', 'src/music-director.mjs', 'src/music.mjs', 'src/music-bank.mjs', 'src/journal.mjs', 'src/chart.mjs',
     'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/ground.mjs', 'src/bay.mjs', 'src/buggy.mjs', 'src/terrain.mjs', 'src/landforms.mjs',
     'src/rocket.mjs', 'src/sky.mjs'].map(path => [path, path]),
   ['vendor/three.module.min.js', 'node_modules/three/build/three.module.min.js'],
@@ -28,7 +30,7 @@ export function build() {
     throw new Error('index.html must map three to ./vendor/three.module.min.js');
   }
   rmSync(dist, {force:true, recursive:true});
-  for (const folder of ['src', 'vendor']) mkdirSync(join(dist, folder), {recursive:true});
+  for (const folder of ['src', 'vendor', 'music']) mkdirSync(join(dist, folder), {recursive:true});
   for (const [target, source] of assets) copyFileSync(join(root, source), join(dist, target));
   console.log('Built ' + assets.size + ' files in dist/');
 }

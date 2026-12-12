@@ -151,6 +151,7 @@ function start() {
   function closePanel() {
     panel.close();
     $('instructions').open = false;
+    showMixer(false);
     document.activeElement?.blur();
   }
   function menu(section) {
@@ -272,9 +273,36 @@ function start() {
   $('auto').onclick = ()=>{quality.toggle();resizePending=true;sync();};
   $('motionToggle').onclick = ()=>{prefs.motion = !prefs.motion;sync();};
   $('sound').onclick = async()=>{
-    try { prefs.sound = await sound.toggle(); sync(); }
-    catch { $('sound').textContent = '音频不可用'; }
+    try {
+      prefs.sound = await sound.toggle();
+      $('sound').textContent = prefs.sound ? '声音 · 开' : '声音 · 关';
+      sync();
+    } catch { $('sound').textContent = '不可用'; }
   };
+  function showMixer(open) {
+    $('mixToggle').setAttribute('aria-expanded',String(open));
+    $('mixer').hidden = !open;
+  }
+  $('mixToggle').onclick = event=>{
+    showMixer($('mixer').hidden);
+    if (!$('mixer').hidden) {
+      if (!event.detail) $('musicVolume').focus({preventScroll:true});
+      $('resume').scrollIntoView({block:'nearest'});
+    }
+  };
+  for (const channel of ['music','environment','mechanical']) {
+    const slider = $(channel+'Volume'), output = slider.nextElementSibling;
+    slider.value = Math.round(sound.volumes[channel]*100);
+    function showValue() {
+      output.value = slider.value+'%';
+      slider.setAttribute('aria-valuetext',output.value);
+    }
+    showValue();
+    slider.oninput = ()=>{
+      sound.setVolume(channel,slider.valueAsNumber/100);
+      showValue();
+    };
+  }
   $('photo').onclick = $('leave').onclick = studio;
   $('shipToggle').onclick = ()=>{withShip = !withShip;sync();};
   $('zoomOut').onclick = ()=>zoom(1.22);
@@ -435,6 +463,7 @@ function start() {
       hud.dataset.eventSlots=Number(!!state.contact);
       hud.dataset.candidateSlots=recoveryConfig.historySeconds*recoveryConfig.sampleHz;
       hud.dataset.audioNodes=sound.nodes ?? 0;
+      Object.assign(hud.dataset,sound.metrics);
       hud.dataset.fov=rig.camera.fov;
       hud.dataset.programs = renderer.info.programs.length;
       hud.dataset.geometries = renderer.info.memory.geometries;

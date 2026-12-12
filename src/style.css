@@ -338,6 +338,25 @@ dialog button{touch-action:manipulation}
 #guide .options {grid-template-columns:repeat(3,1fr);gap:7px}
 #guide .options button {font-size:13px;padding:0 4px;gap:6px}
 #panel.roving .options {grid-template-columns:1fr 1fr}
+#audioOptions {display:grid;grid-template-columns:1.3fr 1fr;white-space:nowrap}
+#guide #sound {border-radius:10px 0 0 10px;gap:4px}
+#guide #mixToggle {border-radius:0 10px 10px 0;margin-left:-1px}
+#mixToggle::after {content:"";width:5px;height:5px;border-right:1px solid;border-bottom:1px solid;
+  transform:rotate(45deg);margin:-3px 0 0 1px}
+#mixToggle[aria-expanded=true] {color:var(--ice);background:#17465180}
+#mixToggle[aria-expanded=true]::after {transform:rotate(225deg);margin-top:3px}
+#mixer {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;grid-column:1/-1;
+  padding:9px 13px 0;background:#06132696;border:1px solid #afddff26;border-radius:12px;font-size:13px}
+#mixer > div {display:grid;grid-template-columns:auto 1fr;grid-template-areas:"name value" "slider slider";align-items:center}
+#mixer input {grid-area:slider;width:100%;min-width:0;height:36px;accent-color:var(--ice);cursor:pointer;margin:0;touch-action:pan-y}
+#mixer output {grid-area:value;font-variant-numeric:tabular-nums;text-align:right;color:var(--ice)}
+@media(max-width:510px), (max-height:510px) {
+  #mixer {gap:12px;padding:7px 9px 0;font-size:12px}
+}
+@media(max-width:360px) {
+  #mixer {gap:9px;padding-inline:7px;font-size:11px}
+}
+#mixer input:focus-visible {outline:1px solid var(--ice);outline-offset:2px}
 .returnOptions {display:grid;grid-template-columns:1.3fr 1fr;gap:7px;
   border-top:1px solid #b3d9ff29;padding-top:12px;margin-top:12px}
 .returnOptions button {padding:5px;font-size:13px}
@@ -388,9 +407,22 @@ dialog button{touch-action:manipulation}
   #guide .returnOptions button {font-size:12px}
   #guideModes {grid-area:modes}
   #modeHelp {grid-area:help}
-  #guide .options {grid-area:options;grid-template-columns:1fr 1fr;gap:5px}
+  #guide .options {grid-area:options;gap:5px}
+  #guide .options button {font-size:12px;min-height:36px;gap:3px}
+  #guide .options #audioOptions button {font-size:11px;gap:3px}
+  #guide #modeHelp {margin:5px 0;padding:5px 10px}
+  #mixer {padding-top:4px}
+  #mixer input {height:32px}
   #guide dl {grid-template-columns:auto 1fr}
   #panel.roving #guide {grid-template-areas:"label label" "title title" "tools options" "manual options" "return options"}
+}
+@media(min-width:720px) and (max-height:380px) {
+  #panel[data-section=guide] {padding-block:6px;max-height:98dvh}
+  #panel[data-section=guide] #close {top:1px}
+  #guide #modeHelp {margin:3px 0;padding:3px 8px}
+}
+@media(min-width:720px) and (max-height:360px) {
+  #guide > small {display:none}
 }
 @media(pointer:coarse),(max-width:760px) {
   #burn kbd {display:none}

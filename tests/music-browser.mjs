@@ -1,0 +1,284 @@
+// Drive the production map, maneuver panel and cockpit. Only the display clock
+// is stepped. The decoded buffers, Web Audio clock and output are all real.
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+import {startServer} from '../tools/serve.mjs';
+import {launchBrowser} from './launch.mjs';
+
+const hardware=process.argv.includes('--gpu');
+const out=fileURLToPath(new URL('../reports/browser/music/',import.meta.url));
+mkdirSync(out,{recursive:true});
+const report={passed:false,scope:'Chromium, simulated display clock, real Web Audio before the device. No speaker measurement.',
+  renderer:[],requests:[],errors:[],states:{},changes:[],captures:[]};
+const {url,server}=await startServer();
+const web=url+'astra/?metrics=1&quality=low';
+const offline=new URL('../offline/ASTRA.html?metrics=1&quality=low',import.meta.url).href;
+let browser,page,mode;
+
+// A parallel, unconnected analyser observes the signal feeding the destination.
+// It never replaces a node or modifies the gain in the production signal path.
+function observeOutput() {
+  const connect=AudioNode.prototype.connect, taps=[],samples=new Float32Array(4096);
+  AudioNode.prototype.connect=function(...args) {
+    const result=connect.apply(this,args);
+    if (args[0]===this.context.destination) {
+      const tap=this.context.createAnalyser();
+      tap.fftSize=samples.length;
+      connect.call(this,tap);
+      taps.push(tap);
+    }
+    return result;
+  };
+  window.readOutput=()=>{
+    let peak=0;
+    for(const tap of taps){
+      tap.getFloatTimeDomainData(samples);
+      for(const v of samples)peak=Math.max(peak,Math.abs(v));
+    }
+    return {taps:taps.length,peak,clock:taps[0]?.context.currentTime,audio:taps[0]?.context.state};
+  };
+}
+
+const key=k=>page.keyboard.press(k);
+async function step(n=1,ms=100) {
+  for(let i=0;i<n;i++)await page.clock.fastForward(ms);
+}
+async function read(label) {
+  const data=await page.evaluate(()=>{
+    const d=document.getElementById('hud').dataset;
+    const {tick,mode,sound,paused,musicId,musicTrack,musicCue,musicPhase,musicCache,musicErrors,musicCursor,musicVoices,musicStarts,
+      contact,contactBody,recoveries,stable,landed,accel,roverPhase}=d;
+    return {tick,mode,sound,paused,musicId,musicTrack,musicCue,musicPhase,musicCache,musicErrors,musicCursor,musicVoices,musicStarts,
+      contact,contactBody,recoveries,stable,landed,accel,roverPhase,...window.readOutput()};
+  });
+  if(label)report.states[label]=data;
+  const line=[mode,data.musicId,data.musicPhase,data.musicTrack,data.musicCue].join('/');
+  if(report.changes.at(-1)?.line!==line)report.changes.push({tick:data.tick,line});
+  if(data.sound==='true'){
+    assert.ok(+data.musicVoices<=2,'crossfade bound '+data.musicVoices);
+    assert.ok(+data.musicCache<=2,'section cache bound '+data.musicCache);
+    if(mode!=='damage')assert.equal(+data.musicErrors,0,JSON.stringify(data));
+  }
+  return data;
+}
+async function shot(label) {
+  await read(label);
+  await page.screenshot({path:join(out,label+'.png'),timeout:60000});
+  report.captures.push(label+'.png');
+}
+async function click(selector) {
+  const el=page.locator(selector);
+  await el.scrollIntoViewIfNeeded();
+  const r=await el.boundingBox();
+  assert.ok(r,selector+' hidden');
+  const x=r.x+r.width/2,y=r.y+r.height/2;
+  assert.ok(await el.evaluate((e,[x,y])=>e.contains(document.elementFromPoint(x,y)),[x,y]),selector+' occluded');
+  await page.mouse.click(x,y);
+}
+async function fly(check,limit,stride=1) {
+  for(let i=0;i<=limit;i+=stride){
+    const s=await read();
+    if(check(s))return s;
+    if(i+stride<=limit)await step(stride);
+  }
+  throw Error('Route timeout '+check+' '+JSON.stringify(await read()));
+}
+// Let the actual audio clock run while the simulated pilot advances only
+// 16 ms per check. A fast workstation must not outrun MP3 decoding.
+async function audioWait(name,check) {
+  for(let i=0;i<72;i++){
+    await step(1,16);
+    const s=await read();
+    if(check(s)){
+      report.states[name]=s;
+      console.log(name,s.tick,s.musicPhase,s.musicTrack,s.musicCue,s.audio,s.peak.toFixed(5));
+      return s;
+    }
+    await sleep(80);
+  }
+  throw Error('Audio timeout '+name+' '+JSON.stringify(await read()));
+}
+async function audible(name,id,cue) {
+  // Wait beyond the release of the previous section, not just the latest
+  // label. Overlap alone must not make an inaudible new track pass.
+  const after=cue==='surface'?1.9:cue==='reveal'||cue==='approach'?1.7:.68;
+  const s=await audioWait(name,d=>d.audio==='running' && d.musicTrack===id &&
+    d.musicCue===cue && +d.musicCursor>after && d.peak>.0001);
+  assert.ok(s.peak<1 && +s.musicCache>=1);
+}
+async function quiet(name) {
+  await sleep(500);
+  const s=await read(name);
+  assert.ok(s.taps && (s.audio==='suspended'||s.peak<.0001),JSON.stringify(s));
+}
+async function open(kind) {
+  mode=kind;
+  const local=kind==='offline';
+  page=await browser.newPage({offline:local,viewport:hardware?{width:1040,height:650}:{width:670,height:430}});
+  page.setDefaultTimeout(30000);
+  await page.addInitScript(observeOutput);
+  page.on('pageerror',e=>report.errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text().slice(0,300));});
+  page.on('request',r=>{
+    if(local&&!r.url().startsWith('file:'))report.errors.push('offline request '+r.url().slice(0,140));
+    if(r.url().endsWith('.mp3')){
+      if(!r.url().startsWith(url+'astra/music/'))report.errors.push('unexpected asset '+r.url());
+      report.requests.push({mode:kind,path:new URL(r.url()).pathname});
+    }
+  });
+  page.on('response',r=>{if(r.status()>=400)report.errors.push(r.status()+' '+r.url());});
+  if(kind==='damage')await page.route('**/music/blue-*.mp3',r=>r.fulfill({status:200,contentType:'audio/mpeg',body:'damaged'}));
+  await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
+  await page.goto(local?offline:web);
+  await step(3);
+  report.renderer.push(await page.evaluate(()=>{
+    const gl=document.querySelector('#space').getContext('webgl2');
+    return {offline:!navigator.onLine,gpu:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)};
+  }));
+  assert.equal(report.renderer.at(-1).offline,local);
+  const init=await read(kind+'-init');
+  assert.ok(+init.tick>0 && init.sound==='false' && init.taps===0);
+  assert.equal(report.requests.filter(r=>r.mode===kind).length,0);
+}
+async function mixer() {
+  await key('Escape');
+  await click('#mixToggle');
+  assert.ok(await page.locator('#mixer').isVisible());
+}
+async function enable() {
+  await click('#sound');
+  await audioWait(mode+'-enable',s=>s.sound==='true'&&s.taps>0);
+  await click('#resume');
+}
+async function musicOnly() {
+  await mixer();
+  for(const id of ['music','environment','mechanical']){
+    const control=page.locator('#'+id+'Volume');
+    await control.press(id==='music'?'End':'Home');
+    assert.equal(await control.getAttribute('aria-valuetext'),id==='music'?'100%':'0%');
+  }
+}
+
+async function mixRoundTrip() {
+  await musicOnly();
+  await shot('mixer');
+  assert.equal((await read()).taps,0);
+  assert.equal(report.requests.length,0);
+  const saved=JSON.parse(await page.evaluate(()=>localStorage.getItem('astra:mix:1')));
+  assert.deepEqual([saved.music,saved.environment,saved.mechanical],[1,0,0]);
+  await page.reload();
+  await step(3);
+  await mixer();
+  assert.deepEqual(await page.locator('#mixer input').evaluateAll(list=>list.map(x=>x.valueAsNumber)),[100,0,0]);
+  await enable();
+  await audible('opening','blue','distant');
+  assert.ok(report.requests.length>=2 && report.requests.every(r=>r.path.includes('blue-')));
+  await key('Escape');await step(2);
+  await quiet('menu');
+  assert.equal(report.states.menu.audio,'suspended');
+  await click('#resume');
+  await audible('resume','blue','distant');
+  await key('p');await step(2);
+  await quiet('photography');
+  await key('p');
+  await audible('flight','blue','distant');
+  assert.equal(report.states.opening.musicStarts,report.states.flight.musicStarts);
+  await mixer();
+  await page.locator('#musicVolume').press('Home');
+  await click('#resume');await step(3);
+  await quiet('music-muted');
+  await mixer();
+  await page.locator('#musicVolume').press('End');
+  await click('#resume');
+  await audible('music-restored','blue','distant');
+}
+
+async function flyTo(id) {
+  const orbit=id==='rings',capture=id==='hole';
+  if(capture){
+    await key('m');await click('#objects [data-body="hole"]');await key('b');
+    await step(36);
+    assert.equal((await read()).musicId,id);
+  }else{
+    await key('o');await click('#destinations [data-id="'+id+'"]');
+    await click(orbit?'#orbitStart':'#landStart');await step();
+  }
+  const input=capture?'Shift':'g';
+  await page.keyboard.down(input);
+  await fly(s=>s.musicId===id&&s.musicPhase==='approach',280,3);
+  await audible(id+'-approach',id,'approach');
+  await fly(s=>s.musicId===id&&s.musicPhase==='reveal',135,2);
+  await audible(id+'-reveal',id,'reveal');
+  await shot(id+'-crest');
+  await fly(s=>capture?s.contact==='capture':orbit?s.stable==='true':s.landed===id,160,2);
+  await page.keyboard.up(input);
+  await step(4);
+  const s=await read(id+'-end');
+  if(capture){
+    assert.equal(s.contactBody,id);
+    assert.equal(+s.accel,0);
+    assert.notEqual(s.musicPhase,'reveal');
+  }else if(orbit){
+    const held=await fly(d=>d.musicPhase==='near',25);
+    assert.equal(held.stable,'true');
+    assert.equal(held.musicTrack,'rings');
+  }else{
+    assert.equal(s.musicPhase,'surface');
+    await audible(id+'-land',id,'surface');
+    if(id==='drift'){
+      await key('j');await step(3);await key('e');await step(48);
+      const rover=await read('rover');
+      assert.equal(rover.roverPhase,'drive');
+      assert.equal(rover.musicPhase,'surface');
+      assert.equal(rover.musicId,id);
+      await shot('ice-drive');
+    }
+  }
+}
+
+try {
+  browser=await launchBrowser({hardware});
+  report.browser=browser.version();
+  await open('web');await mixRoundTrip();
+  for(const id of ['blue','hole','rings']){
+    if(id!=='blue'){await key('r');await step(3);}
+    await flyTo(id);
+  }
+  await key('Escape');await click('#sound');await step(2);
+  await click('#resume');await step(4);
+  await quiet('master-off');
+  assert.equal((await read()).sound,'false');
+  assert.deepEqual(report.errors,[]);
+  await page.close();
+
+  await open('offline');await musicOnly();await enable();
+  await audible('embedded','blue','distant');
+  await flyTo('drift');
+  assert.equal(report.requests.filter(r=>r.mode==='offline').length,0);
+  assert.deepEqual(report.errors,[]);
+  await page.close();
+
+  // Broken music must fail quietly, with the cockpit and controls still live.
+  await open('damage');await key('Escape');await enable();
+  await audioWait('decode-error',s=>+s.musicErrors>0);
+  await page.keyboard.down('w');await step(6);
+  const thrust=await audioWait('engine-only',s=>+s.accel>1 && s.peak>.0001);
+  await page.keyboard.up('w');
+  assert.ok(!thrust.musicTrack);
+  assert.ok(report.requests.filter(r=>r.mode==='damage').length<=4);
+  assert.deepEqual(report.errors,[]);
+  report.passed=true;
+  console.log('PASS dynamic music, four routes, mix persistence, offline and damaged audio');
+} catch (error) {
+  report.failure=error.stack;
+  await shot('failure').catch(()=>{});
+  throw error;
+} finally {
+  writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2));
+  await browser?.close();
+  server.close();
+}

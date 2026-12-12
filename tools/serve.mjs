@@ -22,7 +22,7 @@ async function serve(req, res) {
   try {
     const data = await readFile(join(dist, file));
     res.writeHead(200, {
-      'Content-Type': (types[extname(file)] ?? 'text/plain') + '; charset=utf-8',
+      'Content-Type': extname(file)==='.mp3' ? 'audio/mpeg' : (types[extname(file)] ?? 'text/plain') + '; charset=utf-8',
       'Content-Length': data.length,
       'Cache-Control':'no-store',
     });
