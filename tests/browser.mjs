@@ -159,12 +159,12 @@ async function desktop() {
   await until('paused', 'false');
 
   await page.mouse.move(680, 380);
-  await page.mouse.down();
+  await page.mouse.down({button:'right'});
   await page.mouse.move(435, 345, {steps:4});
-  await page.mouse.up();
   await until('view', 'look');
   assert.equal((await state('looking')).throttle, 0);
   await capture('look');
+  await page.mouse.up({button:'right'});
   await page.keyboard.press('c');
   await until('view', 'chase');
 
@@ -190,9 +190,9 @@ async function desktop() {
   await until('throttle', '0');
   const climb = await state('climb');
   assert.ok(climb.y > coast.y + .01, 'pitch and thrust did not lift the ship');
-  await page.keyboard.down('d');
+  await page.keyboard.down('ArrowRight');
   await advance(32);
-  await page.keyboard.up('d');
+  await page.keyboard.up('ArrowRight');
   assert.notEqual((await state('turn')).heading, climb.heading);
   await page.keyboard.down('w');
   await until('throttle', '1');
@@ -241,11 +241,11 @@ async function alternateRoute() {
   await fly(null,2);
   assert.equal((await state('secondPilot')).discoveries,'');
   report.standalone = 'file:// with network disabled';
-  await fly('a',5);
+  await fly('ArrowLeft',5);
   assert.equal((await state()).focus,'blue');
   await fly('f',10);
   assert.equal((await state('planetFirst')).discoveries,'blue');
-  await fly('d',5);
+  await fly('ArrowRight',5);
   await fly('w',18);
   assert.equal((await state('approach')).focus,'hole');
   await fly('f',10);

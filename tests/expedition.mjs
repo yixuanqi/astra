@@ -47,10 +47,11 @@ async function views() {
   await press('v'); await fly(null,2);
   assert.equal((await state()).view,'cockpit');
   await capture('cockpit');
-  await page.mouse.move(683,384); await page.mouse.down(); await page.mouse.move(769,422); await page.mouse.up();
+  await page.mouse.move(683,384); await page.mouse.down({button:'right'}); await page.mouse.move(769,422);
   await fly(null,2);
   assert.equal((await state()).view,'look');
   await capture('cockpit-look');
+  await page.mouse.up({button:'right'});
   await press('c'); await fly(null,1); assert.equal((await state()).view,'cockpit');
   await press('v'); await fly(null,2); assert.equal((await state()).view,'chase');
   await press('h'); await fly(null,1);
@@ -105,9 +106,9 @@ async function views() {
 
 async function routes() {
   for (const route of [
-    {keys:[['f',10],['w',18],['f',10],['Space',8],['a',9],['f',10]],ids:'belt,hole,blue'},
-    {keys:[['a',5],['f',10],['d',5],['w',18],['f',10],['Space',8],['ArrowDown',5],['f',10]],ids:'blue,hole,belt'},
-    {keys:[['d',5],['ArrowUp',2],[null,5],['Shift',56],['Space',26],['f',10]],ids:'rings'},
+    {keys:[['f',10],['w',18],['f',10],['x',8],['ArrowLeft',9],['f',10]],ids:'belt,hole,blue'},
+    {keys:[['ArrowLeft',5],['f',10],['ArrowRight',5],['w',18],['f',10],['x',8],['ArrowDown',5],['f',10]],ids:'blue,hole,belt'},
+    {keys:[['ArrowRight',5],['ArrowUp',2],[null,5],['Shift',56],['x',26],['f',10]],ids:'rings'},
   ]) {
     await open(hardware?1280:640,hardware?720:360);
     // A scripted 100 ms frame isn't a slow GPU. Lock the requested pixel density.
@@ -164,7 +165,7 @@ async function recovery() {
   assert.ok((await state()).speed > before.speed);
   await capture('context-restored');
   await press('r');
-  await fly('a',5); await fly(null,5);
+  await fly('ArrowLeft',5); await fly(null,5);
   await page.keyboard.down('w');
   await fly(null,32);
   assert.equal((await state()).danger,'true');

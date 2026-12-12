@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [browser, journey, visual, performance]
+        suite: [browser, journey, visual, piloting, performance]
     steps:
       - uses: actions/checkout@v6
         with:

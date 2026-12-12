@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+import {launchBrowser} from './launch.mjs';
+import {startServer} from '../tools/serve.mjs';
+
+const hardware = process.argv.includes('--hardware');
+const output = fileURLToPath(new URL('../reports/browser/piloting'+(hardware?'-native':'')+'/',import.meta.url));
+mkdirSync(output,{recursive:true});
+const report={passed:false,scenes:{},errors:[]};
+const {url,server} = await startServer();
+let browser, page;
+const key = code=>page.keyboard.press(code);
+const state = ()=>page.locator('#hud').evaluate(el=>({...el.dataset,speed:Number(document.querySelector('#speed').textContent)}));
+async function frames(n=1,held=null) {
+  if (held) await page.keyboard.down(held);
+  for (let i=0;i<n;i++) await page.clock.fastForward(100);
+  if (held) await page.keyboard.up(held);
+}
+async function button(id) {
+  const b=page.locator('#'+id);
+  await b.scrollIntoViewIfNeeded();
+  const point = await b.boundingBox();
+  assert.ok(point && point.width>=30 && point.height>=30, id+' hidden');
+  const x=point.x+point.width/2, y=point.y+point.height/2;
+  assert.ok(await b.evaluate((el,[x,y])=>el.contains(document.elementFromPoint(x,y)),[x,y]),id+' occluded');
+  return {x,y};
+}
+async function click(id) {
+  const {x,y}=await button(id);
+  await page.mouse.click(x,y);
+}
+async function capture(name) {
+  const s=report.scenes[name]=await state();
+  console.log(name,s.tick,s.plan,s.mode,s.altitude,s.orbit,s.stable);
+  await page.screenshot({path:join(output,name+'.png')});
+  assert.deepEqual(report.errors,[]);
+  return s;
+}
+async function open(touch=false) {
+  const viewport=touch?{width:390,height:844}:hardware?{width:1366,height:768}:{width:850,height:510};
+  page=await browser.newPage({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
+  page.setDefaultTimeout(15000);
+  page.on('pageerror',e=>report.errors.push(e.stack));
+  page.on('console',m=>{if (m.type()==='error'||/GL_INVALID_|shader error/i.test(m.text())) report.errors.push(m.text());});
+  page.on('requestfailed',r=>report.errors.push(r.url()));
+  await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
+  if (touch) await page.context().setOffline(true);
+  const suffix='?quality='+(hardware?'high':'low');
+  await page.goto(touch?new URL('../offline/ASTRA.html'+suffix,import.meta.url).href:url+'astra/'+suffix);
+  await frames(2);
+  assert.equal((await state()).mode,'guided');
+  report.renderer=await page.locator('#space').evaluate(c=>{
+    const gl = c.getContext('webgl2');
+    return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+  });
+}
+
+async function steer() {
+  const {width:w,height:h} = page.viewportSize();
+  await capture('start');
+  // A displayed point on the blue planet. No access to the simulated pose.
+  await page.mouse.click(w/2-h*.60,h*.44);
+  await frames(13);
+  const turned=await capture('aimed');
+  assert.equal(turned.focus,'blue');
+  assert.ok(Number(turned.yaw)<-25 && Number(turned.yaw)>-40);
+  assert.ok(await page.locator('#drift').isVisible());
+  await page.mouse.move(w/2,h/2);await page.mouse.down({button:'right'});
+  await page.mouse.move(w*.65,h*.52); await frames(3);
+  assert.equal((await state()).view,'look');
+  await page.mouse.up({button:'right'}); await frames(10);
+  const after=await state();
+  assert.equal(after.view,'chase');
+  assert.equal(after.yaw,turned.yaw);
+  await page.mouse.move(w/2,h/2);await page.mouse.down();
+  await page.mouse.move(w/2+80,h/2-10);await page.mouse.up();await frames(11);
+  assert.ok(Number((await state()).yaw)>Number(after.yaw)+15);
+  await key('r');await frames(1);
+  await frames(5,'d');
+  const side=await state();
+  assert.ok(Number(side.x)>.1 && Math.abs(Number(side.yaw))<1);
+  await frames(5,'Space');assert.ok(Number((await state()).y)>.1);
+  await frames(5,'Control');assert.ok(Number((await state()).y)>Number(side.y));
+  await frames(6,'x');assert.ok((await state()).speed<.01);
+  await key('r');await frames(2);
+}
+async function orbit() {
+  await click('plan');await frames();
+  await capture('planner');
+  await click('orbitStart');await frames(3);
+  let s=await capture('armed');
+  assert.equal(s.plan,'orbit');assert.equal(s.destination,'blue');
+  assert.equal(s.piloting,'false');assert.equal(Number(s.engine),0);
+  await page.keyboard.down('g');await frames(9);
+  assert.equal((await state()).piloting,'true');
+  await page.keyboard.up('g');await frames();
+  s=await capture('cutoff');
+  assert.equal(s.piloting,'false');assert.equal(Number(s.engine),0);
+  await page.keyboard.down('g');await frames(18);
+  await capture('braking');await frames(40);
+  await page.keyboard.up('g');await frames(5);
+  s=await capture('orbit');
+  assert.equal(s.stable,'true');assert.equal(s.orbit,'orbit');
+  assert.equal(s.piloting,'false');assert.equal(Number(s.engine),0);
+  assert.ok(Math.abs(Number(s.altitude)-4)<.08);
+  await frames(10);const later=await state();
+  assert.notEqual(later.z,s.z);assert.equal(later.orbit,'orbit');
+  await click('replan');await click('landStart');await frames();
+  await page.keyboard.down('g');await frames(27);await capture('descent');
+  await frames(38);await page.keyboard.up('g');await frames(2);
+  s=await capture('landed');assert.equal(s.landed,'blue');assert.equal(s.speed,0);
+  await frames(7);assert.equal((await state()).x,s.x);
+  await click('replan');await click('orbitStart');await frames(48,'g');await frames(2);
+  s=await capture('launch');assert.equal(s.stable,'true');assert.equal(s.landed,'');
+  assert.equal(s.recoveries,'0');
+  await key('j');await frames();assert.equal((await state()).plan,'');
+}
+async function alternatives() {
+  await key('r');await frames(2);await key('o');
+  await click('modeExplore');
+  await click('direction');
+  await page.locator('#height').focus();await key('ArrowRight');
+  await click('orbitStart');await frames(60);
+  const auto=await capture('auto');
+  assert.equal(auto.stable,'true');assert.equal(auto.mode,'explore');assert.equal(auto.piloting,'true');
+  assert.ok(Math.abs(Number(auto.altitude)-4.5)<.08);
+  await frames(2,'w');const manual=await state();
+  assert.equal(manual.plan,'');assert.equal(manual.piloting,'false');
+  await key('o');await click('modeManual');await click('orbitStart');await frames(5,'g');
+  const only=await capture('manual');
+  assert.equal(only.mode,'manual');assert.equal(only.piloting,'false');assert.equal(Number(only.engine),0);
+  await frames(3,'z');assert.equal((await state()).throttle,'-1');
+  await click('abort');await frames();
+  await page.reload();await frames(2);
+  assert.equal((await state()).mode,'manual');assert.equal((await state()).plan,'');
+  await page.close();
+}
+
+async function localOrbit() {
+  await open();
+  await key('o');
+  await page.locator('#height').focus();await key('Home');
+  await click('orbitStart');await frames(67,'g');await frames(3);
+  const low = await capture('low-orbit');
+  assert.ok(Number(low.altitude)<1.05 && Number(low.altitude)>.95);
+  assert.equal(low.stable,'true');
+  assert.equal(low.danger,'false');
+  await key('t');await frames(2);
+  await capture('prediction');
+  await key('t');await key('j');
+  await key('r');await frames(2);
+  await click('pilotLabel');await click('modeExplore');await click('resume');await frames();
+  await key('o');
+  await page.locator('[data-id="drift"]').click();
+  await click('landStart'); await frames(170);
+  const ice=await capture('ice-landing');
+  assert.equal(ice.landed,'drift');assert.equal(ice.recoveries,'1');assert.equal(ice.speed,0);
+  await page.close();
+}
+
+async function touch() {
+  await open(true);await click('plan');await capture('phone-planner');
+  await click('orbitStart');await frames(2);
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('burn')]});
+  await frames(7);
+  assert.equal((await state()).piloting,'true');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await frames(1);
+  assert.equal((await state()).piloting,'false');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('burn')]});
+  await frames(53);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await frames(2);
+  const s=await capture('phone-orbit');assert.equal(s.stable,'true');assert.equal(s.recoveries,'0');
+  await click('replan');await click('landStart');await frames(1);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('burn')]});
+  await frames(58);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await frames(2);
+  const onGround=await capture('phone-landed');
+  assert.equal(onGround.landed,'blue');assert.equal(onGround.paused,'false');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('liftOff')]});
+  await frames(3);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await frames(1);
+  const lifted = await state();
+  assert.equal(lifted.landed,''); assert.equal(lifted.plan,''); assert.ok(lifted.speed>.4);
+  await click('plan');await click('orbitStart');await frames();
+  await click('fold');await capture('phone-compact');
+  await page.setViewportSize({width:844,height:390});await frames();
+  await capture('landscape');await button('burn');await button('boost');await click('abort');
+  await page.close();
+}
+try {
+  browser=await launchBrowser({hardware});
+  await open();await steer();await page.close();
+  await open();await orbit();await alternatives();await touch();
+  if (hardware) await localOrbit();
+  assert.deepEqual(report.errors,[]);
+  report.passed=true;
+  console.log('PASS aiming, independent look, translation, unpowered orbit, descent, launch, takeover, manual and offline touch');
+} catch (e) {
+  report.failure=e.stack;
+  if (page && !page.isClosed()) await capture('failure').catch(()=>{});
+  console.error(report.errors);
+  throw e;
+} finally {
+  writeFileSync(join(output,'report.json'),JSON.stringify(report,null,2));
+  await browser?.close();server.close();
+}

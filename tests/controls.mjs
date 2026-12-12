@@ -73,7 +73,7 @@ async function layout(name, width, height) {
   await page.setViewportSize({width,height});
   await until('tick',before.tick+4);
   const boxes = await page.evaluate(() => {
-    const ids = ['view','photo','map','log','pause','stick','boost','cruise','brake','reverse','scan'];
+    const ids = ['plan','view','photo','map','log','pause','stick','boost','cruise','brake','reverse','scan'];
     return Object.fromEntries(ids.map(id => {
       const el = document.getElementById(id);
       const {left,top,right,bottom,width,height} = el.getBoundingClientRect();
@@ -165,7 +165,7 @@ async function touchFlight() {
 async function settings(assist, motion, sound) {
   await page.keyboard.press('Escape');
   await until('paused',true);
-  for (const [id,on] of [['assist',assist],['motionToggle',motion],['sound',sound]]) {
+  for (const [id,on] of [[assist?'modeGuided':'modeManual',true],['motionToggle',motion],['sound',sound]]) {
     const button = page.locator('#'+id);
     assert.equal(await button.getAttribute('aria-pressed'),String(!on));
     await button.click();
@@ -177,6 +177,7 @@ async function settings(assist, motion, sound) {
   await until('sound',sound);
   const s = await state(sound ? 'manual' : 'assisted');
   assert.equal(s.assist,String(assist));
+  assert.equal(s.mode,assist?'guided':'manual');
   assert.equal(s.motion,String(motion));
 }
 
