@@ -42,6 +42,7 @@ out vec4 fragColor;
 // All integration distances are in optical Schwarzschild radii, independent
 // of the flight simulation's safety boundary. p=0 is the black hole.
 uniform vec3 uObserver;
+uniform vec2 uDustTide;
 uniform mat4 uClipFromLocal;
 uniform float uTime;
 uniform highp sampler3D uTurbulence;
@@ -378,6 +379,11 @@ void main() {
     radiance += transmission * transmission * vec3(1.,.52,.21) * (.018 / sigma) * corona;
   }
   float vignette = 1.0 - 0.115 * dot(vNdc, vNdc);
+  // Selective absorption inside the nebula leaves the nearby emissive
+  // filaments visible. Tidal redshift grows as the receiver nears capture.
+  radiance *= exp(-uDustTide.x*vec3(1.8,2.5,2.9));
+  radiance *= mix(vec3(1.),vec3(.76,.36,.22),uDustTide.y);
+  vignette *= 1.-.32*uDustTide.y*dot(vNdc,vNdc);
   // Compress the white shoulder before ACES without flattening dark sky.
   radiance /= 1. + .24 * max(radiance.r, max(radiance.g, radiance.b));
   fragColor = vec4(pow(acesFilm(radiance * vignette), vec3(1.0/2.2)), 1.0);
@@ -390,6 +396,7 @@ export function createSky() {
     uRayBasis: { value: new THREE.Matrix4() },
     uClipFromLocal: { value: new THREE.Matrix4() },
     uObserver: { value: new THREE.Vector3() },
+    uDustTide: { value: new THREE.Vector2() },
     uTime: { value: 0 },
     uDiskRight: { value: new THREE.Vector3() },
     uDiskNormal: { value: new THREE.Vector3() },
@@ -414,7 +421,7 @@ export function createSky() {
   const alignment = new THREE.Quaternion();
   const model = new THREE.Matrix4();
 
-  function render(renderer, camera, elapsedSeconds, body, quality) {
+  function render(renderer, camera, elapsedSeconds, body, quality, state) {
     camera.updateWorldMatrix(true, false);
     const rs = body.opticalRadius ?? body.radius * .5;
     center.fromArray(body.position);
@@ -425,6 +432,7 @@ export function createSky() {
       .multiply(camera.projectionMatrixInverse);
     uniforms.uObserver.value.setFromMatrixPosition(camera.matrixWorld)
       .sub(center).multiplyScalar(1 / rs);
+    uniforms.uDustTide.value.set(state?.environment?.dust ?? 0,state?.environment?.tide ?? 0);
 
     // Keep the disk plane fixed in world space as the player flies around it.
     const roll = body.diskRoll ?? .12;

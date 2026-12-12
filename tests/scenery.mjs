@@ -20,7 +20,8 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path === '/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
-    if (['/world.mjs','/surface.mjs','/catalog.mjs','/sky.mjs','/phenomena.mjs','/three.js'].includes(path)) {
+    if (['/world.mjs','/surface.mjs','/catalog.mjs','/sky.mjs','/phenomena.mjs','/three.js',
+      '/tuning.mjs','/environment.mjs','/encounters.mjs'].includes(path)) {
       return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
         'node_modules/three/build/three.module.min.js':'src'+path)});
     }
@@ -32,6 +33,8 @@ try {
     const {bodies} = await import('/catalog.mjs');
     const {createSky} = await import('/sky.mjs');
     const {createWorld} = await import('/world.mjs');
+    const {createEnvironment} = await import('/environment.mjs');
+    const field = createEnvironment(bodies);
     const renderer = new THREE.WebGLRenderer({preserveDrawingBuffer:true});
     const {innerWidth:w,innerHeight:h} = window;
     renderer.autoClear = false;
@@ -39,7 +42,7 @@ try {
     document.body.append(renderer.domElement);
     const gl = renderer.getContext();
     const sky = createSky(), world = createWorld(bodies);
-    const camera = new THREE.PerspectiveCamera(56,w/h,.02,5000);
+    const camera = new THREE.PerspectiveCamera(56,w/h,.02,8000);
     const at = id => bodies.find(b => b.id===id);
     const pixels = new Uint8Array(w*h*4);
     let last;
@@ -49,14 +52,21 @@ try {
       else target.set(0,0,-1);
       camera.position.fromArray(eye).add(target);
       camera.lookAt(target);
-      world.update(time,{velocity},quality,motion);
+      const position = camera.position.toArray();
+      const state = {position,velocity,environment:field.sample(position,time)};
+      world.update(time,state,quality,motion,camera);
       renderer.clear();
-      sky.render(renderer,camera,time,at('hole'),quality);
+      sky.render(renderer,camera,time,at('hole'),quality,state);
       renderer.render(world.scene,camera);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-      const stats = {warm:0,cool:0,mint:0,rose:0,bright:0,clipped:0,changed:0};
+      const stats = {warm:0,cool:0,mint:0,rose:0,bright:0,clipped:0,changed:0,peak:0,core:0};
       for (let i=0;i<pixels.length;i+=4) {
         const r = pixels[i],g = pixels[i+1],b = pixels[i+2];
+        const x=i/4%w-w/2+.5, y=Math.floor(i/4/w)-h/2+.5;
+        if (x*x+y*y<9) {
+          stats.peak = Math.max(stats.peak,r,g,b);
+          stats.core += r-b;
+        }
         if (r>100 && r>b+35) ++stats.warm;
         if (b>130 && b>r+35) ++stats.cool;
         if (g>130 && g>r+40 && g>b+10) ++stats.mint;
@@ -66,7 +76,7 @@ try {
         if (last && Math.abs(r-last[i])+Math.abs(g-last[i+1])+Math.abs(b-last[i+2])>40) ++stats.changed;
       }
       last = pixels.slice();
-      return {stats,position:camera.position.toArray(),target:target.toArray(),error:gl.getError(),
+      return {stats,position,environment:state.environment,target:target.toArray(),error:gl.getError(),
         programs:renderer.info.programs.length,...renderer.info.memory};
     };
     window.release = () => {
@@ -103,6 +113,20 @@ try {
   const pair = await capture('binary','dawn',[35,6,36]);
   await capture('coast',null,[-50,70,240],{velocity:[0,0,-32],motion:false});
   const trails = await capture('cruise',null,[-50,70,240],{velocity:[0,0,-32]});
+  const eclipse = await capture('eclipse-red','dawn',[-60,-10,40]);
+  const transit = await capture('eclipse-blue','dusk',[60,10,-40]);
+  assert.ok(eclipse.core>500 && transit.core< -500,'foreground star hides the other star');
+  await capture('ring-crossing','rings',[14.6,-4.088,0],{velocity:[0,-3,0]});
+  assert.ok(report.shots.at(-1).environment.ring>.1,'camera crosses an occupied lane');
+  await capture('giant-top','rings',[0,0,9.91]);
+  const descent = await capture('giant-plunge','rings',[0,0,9.38]);
+  const depth = await capture('giant-depth','rings',[0,0,9.04]);
+  assert.ok(report.shots.at(-1).environment.pressure>.8,'high pressure above the rescue sphere');
+  assert.ok(descent.changed>5000 && depth.changed>5000,'clouds thicken during descent');
+  for (const distance of [6000,1200,365,90]) {
+    const target = await capture('ice-'+distance,'drift',[0,0,distance]);
+    assert.ok(target.peak>80,'ice world visible at '+distance);
+  }
   report.released = await page.evaluate(() => window.release());
   assert.deepEqual(report.released,{geometries:0,textures:0,programs:0});
   for (const {stats,name} of report.shots) {

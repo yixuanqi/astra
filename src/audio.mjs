@@ -1,4 +1,5 @@
 // Ship sounds and instrument sonification. No audio context until a user gesture.
+import {flightConfig} from './tuning.mjs';
 import {Vector3} from 'three';
 export function createAudio(bodies) {
   let ctx, master, engine, air, source, pan, enabled = false, paused = false;
@@ -50,12 +51,18 @@ export function createAudio(bodies) {
   function update(state, camera) {
     if (!enabled || paused) return;
     const t = ctx.currentTime, push = Math.min(1,Math.max(Math.abs(state.throttle), Math.hypot(...state.engine)/8)), speed = Math.hypot(...state.velocity);
+    const e=state.environment;
+    const friction=state.sliding ? Math.min(1,speed/2) : 0;
+    const contact=state.contact;
+    const age=contact ? state.time-contact.tick/flightConfig.stepHz : Infinity;
+    const splash=contact && contact.kind!=='manual' ? Math.exp(-age*5) : 0;
+    const noise=.1*e.atmosphere+.2*e.cloud+.21*e.ring+.09*e.belt+.14*e.stream+.12*friction;
     engine.hz.setTargetAtTime(39+28*push+speed*1.6,t,.09);
     engine.level.setTargetAtTime(.015+.095*push,t,.06);
-    air.gain.setTargetAtTime(.12*push+.004*speed+(state.braking ? .15 : 0),t,.08);
+    air.gain.setTargetAtTime(.12*push+.002*speed+noise+.35*splash+(state.braking ? .15 : 0),t,.08);
     let best = 0, target;
     for (const b of bodies) {
-      if (!b.mu) continue;
+      if (!b.mu && b.kind!=='nebula') continue;
       const distance = relative.fromArray(b.position).distanceTo(camera.position);
       const strength = Math.min(1,(b.scanRange / distance)**2);
       if (strength > best) { best = strength; target = b; }
@@ -64,9 +71,9 @@ export function createAudio(bodies) {
     right.set(1,0,0).applyQuaternion(camera.quaternion);
     const direction = relative.fromArray(target.position).sub(camera.position).normalize();
     pan.pan.setTargetAtTime(direction.dot(right),t,.07);
-    const pulse = target.period ? .2+.8*Math.pow(.5+.5*Math.cos(state.time*4*Math.PI/target.period),8) : 1;
-    source.hz.setTargetAtTime(target.period ? 440 : target.kind === 'lens' ? 55 : 220,t,.3);
-    source.level.setTargetAtTime(.042*best*pulse,t,.075);
+    const pulse = target.period ? .15+e.pulse+1.4*e.beam : 1;
+    source.hz.setTargetAtTime(target.period ? 440 : target.kind === 'lens' ? 55-18*e.tide : target.kind==='nebula' ? 311+120*e.dust : 220+110*e.aurora,t,.3);
+    source.level.setTargetAtTime(.042*best*pulse*e.signal,t,.075);
   }
   function chime() {
     if (!enabled) return;

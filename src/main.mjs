@@ -257,12 +257,18 @@ function start() {
     rocket.root.position.y = prefs.motion && !state.landed ? .034*(1-state.gear)*Math.sin(state.time*1.9):0;
     state.scan = command.scan;
     rocket.update(state.time,state);
-    world.update(state.time,state,quality.tier,prefs.motion);
+    const medium=state.environment;
+    const shade=1-.76*medium.dust-.55*medium.eclipse;
+    key.intensity=1.9*shade;
+    rim.intensity=2.5*shade+2.4*medium.aurora+4*medium.beam;
+    rim.color.setRGB(.216+1.8*medium.heat+medium.pressure,
+      .59+.4*medium.aurora-.28*medium.heat,1-.8*medium.heat-.55*medium.pressure);
+    world.update(state.time,state,quality.tier,prefs.motion,rig.camera);
     navigation.draw(!photo && !clean,prefs.predict);
     chart.forecast(state,prefs.predict && !photo && !clean && !state.landed);
     if (metrics) renderer.info.reset();
     renderer.clear();
-    sky.render(renderer,rig.camera,state.time,hole,quality.tier);
+    sky.render(renderer,rig.camera,state.time,hole,quality.tier,state);
     renderer.render(world.scene,rig.camera);
     renderer.clearDepth();
     if (photo) {

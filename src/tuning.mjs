@@ -44,3 +44,14 @@ export const recoveryConfig = Object.freeze({
   iceFriction: .14,
   settleSpeed: .07,
 });
+
+export const mediumConfig = Object.freeze({
+  airDrag: .32,
+  cloudDrag: .16,
+  gasDrag: 2.6,
+  giantCloudTop: .9,
+  ringDrag: .36,
+  beltDrag: .026,
+  beamAccel: .86,
+  flowAccel: .48,
+});

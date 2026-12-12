@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {sceneryQuality} from './catalog.mjs';
 import {addPhenomenon} from './phenomena.mjs';
 import {addSurface} from './surface.mjs';
+import {createSpray} from './encounters.mjs';
 
 const V = THREE.Vector3;
 const SUN = new V(.86, .51, -.34).normalize();
@@ -37,8 +38,7 @@ function grains(points) {
 
       varying float vAlpha;
       void main() {
-        vec3 p = (modelMatrix * vec4(position, 1.)).xyz;
-        vec4 eye = viewMatrix * vec4(p, 1.);
+        vec4 eye = modelViewMatrix * vec4(position, 1.);
         float d = length(eye.xyz);
         float brightness = fract(dot(position, vec3(27.7, 18.4, 9.1)));
         float fade = 1. - smoothstep(48., 110., d);
@@ -72,15 +72,15 @@ function parallax() {
   geometry.setIndex([0,1,2,0,2,3]);
   geometry.instanceCount = sceneryQuality.high.streaks;
   const material = new THREE.ShaderMaterial({
-    uniforms:{uVelocity:{value:new V()}},
+    uniforms:{uVelocity:{value:new V()},uCell:{value:new V()}},
     transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
       attribute vec3 seed;
-      uniform vec3 uVelocity;
+      uniform vec3 uVelocity, uCell;
       varying float alpha;
       varying vec2 shape;
       void main() {
-        vec3 worldOffset = mod(seed - cameraPosition + 15.,30.) - 15.;
+        vec3 worldOffset = mod(seed - uCell + 15.,30.) - 15.;
         vec3 eye = mat3(viewMatrix)*worldOffset;
         vec3 vel = mat3(viewMatrix)*uVelocity;
         float d = length(eye);
@@ -149,8 +149,8 @@ function debris(center, marker) {
   // enters one, instead of clipping the eye through an opaque triangle.
   stone.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
-      vec3 center = (modelMatrix*instanceMatrix[3]).xyz;
-      float fade = smoothstep(.38,1.68,distance(cameraPosition,center));
+      vec3 center = (modelViewMatrix*instanceMatrix[3]).xyz;
+      float fade = smoothstep(.38,1.68,length(center));
       vec3 transformed = position * fade;
     `);
   };
@@ -185,11 +185,20 @@ export function createWorld(bodies) {
   const scene = new THREE.Scene();
   const uTime = {value:0}, uLayers = {value:6}, uSamples = {value:24};
   const field = noiseVolume();
+  const eyes = [];
+  const byId = new Map(bodies.map(b => [b.id,b]));
+  const spray = createSpray(byId,generator(452),uTime);
+  const transmission = new V(1,1,1);
   const shared = {
     sphere:new THREE.SphereGeometry(1,112,64),
-    uniforms:{uTime,uLayers,uSamples,uSun:{value:SUN},uField:{value:field}},
+    uniforms:{uTime,uLayers,uSamples,uSun:{value:SUN},uField:{value:field},
+      uTransmission:{value:transmission},uContact:spray.points.material.uniforms.uContact},
+    eye(center) {
+      const offset = new V();
+      eyes.push({center,offset});
+      return {value:offset};
+    },
   };
-  const byId = new Map(bodies.map(b => [b.id,b]));
   const animate = [];
   for (const body of bodies) {
     if (body.kind === 'ocean' || body.kind === 'rogue') addSurface(scene,body,shared);
@@ -208,13 +217,22 @@ export function createWorld(bodies) {
   const sun = new THREE.DirectionalLight(0xffe3c1, 3.5);
   sun.position.copy(SUN);
   const sky = new THREE.HemisphereLight(0xb7d6ff, 0x485da8, 1.04);
-  scene.add(motes,sun,sky);
+  scene.add(motes,spray.points,sun,sky);
 
-  function update(seconds,state,quality='high',motion=true) {
+  function update(seconds,state,quality='high',motion=true,camera) {
     const settings = sceneryQuality[quality];
     uTime.value = seconds;
     uLayers.value = settings.cloudLayers;
     uSamples.value = settings.nebulaSamples;
+    spray.update(state,quality);
+    const dust = state?.environment?.dust ?? 0;
+    transmission.set(1-.62*dust,1-.78*dust,1-.85*dust);
+    if (camera) {
+      // Subtract in CPU double precision before uploading the offset.
+      for (const {center,offset} of eyes) offset.subVectors(camera.position,center);
+      const {x,y,z} = camera.position;
+      motes.material.uniforms.uCell.value.set(x%30,y%30,z%30);
+    }
     for (const step of animate) step(seconds);
     motes.geometry.instanceCount = settings.streaks;
     const velocity = motes.material.uniforms.uVelocity.value;

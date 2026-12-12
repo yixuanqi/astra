@@ -2,6 +2,7 @@
 // integrator. Reuse vectors in the tick loop, detach them at the API boundary.
 import {flightConfig,recoveryConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
+import {createEnvironment} from './environment.mjs';
 import {createGravity,createPilot} from './orbit.mjs';
 import {contactRadius,firstContact,classifyContact,createRescue,slide} from './recovery.mjs';
 
@@ -130,6 +131,7 @@ export function createFlightSession(options = {}) {
   const tuning = {...flightConfig, ...options};
   const pilot = createPilot(bodies), byId = new Map(bodies.map(b=>[b.id,b]));
   const gravity = createGravity(bodies), acceleration = [0,0,0];
+  const medium = createEnvironment(bodies), forces = {};
   const spawn = {
     position: [...(options.position ?? [0, 0, 0])],
     velocity: [...(options.velocity ?? [0, 0, 0])],
@@ -174,11 +176,16 @@ export function createFlightSession(options = {}) {
   resetPose(state);
   let residual = 0, paused = false;
 
-  // One half-kick of velocity Verlet. No drag is applied on release, including
-  // when coasting above normal engine speed after a cruise burn.
-  function kick(s) {
+  // Split local drag on either side of velocity Verlet. Vacuum remains
+  // lossless, and narrow beams use the actual simulation time at each end.
+  function kick(s,begin) {
     const p = s.position, v = s.velocity;
+    medium.sample(p,(begin ? s.tick-1 : s.tick)*dt,forces,v);
+    if (begin && forces.drag) scale(v,Math.exp(-forces.drag*halfStep));
     gravity(p,acceleration);
+    acceleration[0]+=forces.ax;
+    acceleration[1]+=forces.ay;
+    acceleration[2]+=forces.az;
     for (let j=0;j<3;j++) v[j] += acceleration[j] * halfStep;
 
     let limitSq = cruiseSpeed * cruiseSpeed;
@@ -199,11 +206,12 @@ export function createFlightSession(options = {}) {
     }
     const speedSq = lengthSq(v);
     if (speedSq > limitSq) scale(v, Math.sqrt(limitSq / speedSq));
+    if (!begin && forces.drag) scale(v,Math.exp(-forces.drag*halfStep));
   }
 
   const next = [0, 0, 0], intersection = {};
   function move(s, leaving) {
-    kick(s);
+    kick(s,true);
     for (let j = 0; j < 3; j++) next[j] = s.position[j] + s.velocity[j] * dt;
     const hit = firstContact(s.position,next,bodies,leaving,intersection);
     if (hit) {
@@ -211,7 +219,7 @@ export function createFlightSession(options = {}) {
       return hit;
     }
     copy(next, s.position);
-    kick(s);
+    kick(s,false);
     return null;
   }
 
@@ -405,6 +413,7 @@ export function createFlightSession(options = {}) {
     out.landed = s.landed;
     out.sliding = s.sliding;
     out.contact = s.contact ? {...s.contact} : null;
+    out.environment = medium.sample(s.position,s.tick*dt,out.environment,s.velocity);
     out.safeSamples = s.history.count;
     out.oldestSafeTick = rescue.oldest(s.history);
     out.focusId = s.focusId;

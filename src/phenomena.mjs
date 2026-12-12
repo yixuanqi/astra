@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mediumConfig} from './tuning.mjs';
 
 const V = THREE.Vector3;
 const Y = new V(0,1,0);
@@ -6,23 +7,23 @@ const additive = {
   transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
 };
 const vertexShader = /* glsl */ `
-  varying vec3 local, world, normalWorld;
+  varying vec3 local, vRay, normalWorld;
   varying vec2 coord;
   void main() {
     local = position;
     normalWorld = mat3(modelMatrix)*normal;
     coord = uv;
-    vec4 p = modelMatrix * vec4(position,1.);
-    world = p.xyz;
-    gl_Position = projectionMatrix * viewMatrix * p;
+    vec4 eye = modelViewMatrix * vec4(position,1.);
+    vRay = eye.xyz * mat3(viewMatrix);
+    gl_Position = projectionMatrix * eye;
   }
 `;
 const header = /* glsl */ `
-  varying vec3 local, world, normalWorld;
+  varying vec3 local, vRay, normalWorld;
   varying vec2 coord;
   uniform sampler3D uField;
   uniform float uTime;
-  uniform vec3 uCenter, uSun, uAxis;
+  uniform vec3 uEye, uSun, uAxis, uTransmission;
   uniform float uRadius;
   float noiseAt(vec3 p) { return textureLod(uField, p/64., 0.).r; }
   float filaments(vec3 p) {
@@ -56,7 +57,7 @@ const ringProfile = /* glsl */ `
 const giant = ringProfile + /* glsl */ `
   void main() {
     vec3 n = normalize(local);
-    vec3 view = normalize(cameraPosition - world);
+    vec3 view = normalize(-vRay);
     float lat = dot(uAxis,n);
     float a = .27*sin(11.*lat) - .04*uTime;
     vec3 flow = n*cos(a) + cross(uAxis,n)*sin(a) + uAxis*lat*(1.-cos(a));
@@ -74,21 +75,62 @@ const giant = ringProfile + /* glsl */ `
     float light = max(.0, dot(n,uSun));
     vec3 color = surface * (vec3(.038,.045,.08) + pow(light,.65)*(1.-.86*shade));
     color += vec3(.81,.43,.20) * pow(1.-clamp(dot(n,view),0.,1.),4.)*(.09+light);
-    gl_FragColor = vec4(color,1.);
+    gl_FragColor = vec4(color*uTransmission,1.);
     #include <colorspace_fragment>
   }
 `;
 
 const rings = ringProfile + /* glsl */ `
   void main() {
-    vec3 p = (world - uCenter) / uRadius;
+    vec3 p = (vRay + uEye) / uRadius;
     float r = length(p);
     float density = lanes(r);
     float shadow = length(p - uSun*min(dot(p,uSun),0.));
     float lit = smoothstep(.97,1.04,shadow);
     vec3 color = mix(vec3(.27,.17,.16), vec3(.98,.81,.58), density);
     color *= mix(vec3(.047,.055,.09), vec3(.94,.94,1.),lit);
-    gl_FragColor = vec4(color,density);
+    gl_FragColor = vec4(color*uTransmission,density);
+    #include <colorspace_fragment>
+  }
+`;
+
+// The giant's quoted radius is the pressure boundary, not the cloud top.
+// Clip the integration to the visible chord, including the case where the
+// observer is already in the banks. There is no walkable surface here.
+const storm = /* glsl */ `
+  uniform float uCloudHeight;
+  uniform int uLayers;
+  void main() {
+    vec3 ray = normalize(vRay);
+    float b = dot(uEye,ray);
+    float h = length(uEye)-uRadius;
+    float outer = uRadius+uCloudHeight;
+    float miss = dot(uEye,uEye)-b*b;
+    float span = sqrt(max(0.,outer*outer-miss));
+    float front = max(0.,-b-span);
+    float bottom = uRadius*uRadius-miss;
+    float end = bottom>0. && b<0. ? -b-sqrt(bottom) : -b+span;
+    float ds = clamp(end-front,0.,2.4)/float(uLayers);
+    float pressure = 1.-smoothstep(.0,uCloudHeight,h);
+    vec3 color = vec3(0.);
+    float trans = 1.;
+    for (int i=0; i<uLayers; ++i) {
+      vec3 p = uEye+ray*(front+(float(i)+.5)*ds);
+      float depth = 1.-smoothstep(.0,uCloudHeight,length(p)-uRadius);
+      vec3 n = normalize(p);
+      vec3 flow = p + cross(uAxis,n)*(.34*uTime);
+      float roll = filaments(flow*1.7+filaments(p*.6));
+      float lace = filaments(flow*8.+roll*2.);
+      float density = smoothstep(.14,.78,roll*.7+.3*lace);
+      float tau = depth*(.16+density)*(ds*8.+pressure*pressure*2./float(uLayers));
+      float opacity = 1.-exp(-tau);
+      vec3 light = mix(vec3(.14,.048,.035),vec3(1.,.69,.42),.5*lace+.5*roll);
+      float daylight = smoothstep(-.22,.48,dot(n,uSun));
+      color += trans*opacity*light*(.22+.78*daylight)*(1.-.65*pressure);
+      trans *= 1.-opacity;
+    }
+    float local = 1.-smoothstep(uCloudHeight+.16,2.,h);
+    gl_FragColor = vec4(color/max(.00001,1.-trans),(1.-trans)*local);
     #include <colorspace_fragment>
   }
 `;
@@ -103,34 +145,43 @@ function planet(root, body, uniforms, sphere) {
   });
   ring.scale.copy(globe.scale);
   ring.quaternion.setFromUnitVectors(new V(0,0,1),uniforms.uAxis.value);
+  uniforms.uCloudHeight = {value:mediumConfig.giantCloudTop};
+  // Active only within the innermost ring gap. The visible chord lies
+  // completely in front of the pressure boundary at these distances.
+  const deck = surface(root,sphere,uniforms,storm,{
+    transparent:true,depthWrite:false,depthTest:false,side:THREE.BackSide,
+  });
+  deck.scale.setScalar(body.radius+mediumConfig.giantCloudTop+.02);
+  deck.renderOrder = 1;
+  return () => { deck.visible = uniforms.uEye.value.length() < body.radius + 2.; };
 }
 
 const starlight = /* glsl */ `
   uniform vec3 uColor;
   void main() {
     vec3 n = normalize(local);
-    float view = clamp(dot(n,normalize(cameraPosition - world)),0.,1.);
+    float view = clamp(dot(n,normalize(-vRay)),0.,1.);
     float f = filaments(n*13.+.14*uTime);
     float granules = filaments(56.*n - .24*uTime);
     float flux = .85*f + .15*granules;
     vec3 color = mix(uColor*uColor, vec3(1.), .065 + .42*flux*flux);
     color *= (.62 + .38*sqrt(view)) * (.45+1.27*flux);
-    gl_FragColor = vec4(color,1.);
+    gl_FragColor = vec4(color*uTransmission,1.);
     #include <colorspace_fragment>
   }
 `;
 const corona = /* glsl */ `
   uniform vec3 uColor, uPole;
   void main() {
-    vec3 delta = (cameraPosition-uCenter) / uRadius;
-    vec3 ray = normalize(world-cameraPosition);
+    vec3 delta = uEye / uRadius;
+    vec3 ray = normalize(vRay);
     float along = min(dot(delta,ray),0.);
     vec3 tangent = delta - ray*along;
     float height = max(length(tangent)-1.,0.);
     float intensity = (.52 * exp(-height*5.) + .29 * exp(-height*.89))
                     * (1.-smoothstep(3.,5.,height)) * smoothstep(.0,1.,-along);
     float pulse = pow(abs(dot(normalize(delta),uPole)),32.);
-    gl_FragColor = vec4(sqrt(uColor),intensity * (1.+2.5*pulse));
+    gl_FragColor = vec4(sqrt(uColor)*uTransmission,intensity * (1.+2.5*pulse));
   }
 `;
 
@@ -140,10 +191,10 @@ const beam = /* glsl */ `
     vec3 n = normalize(local - vec3(0.,local.y,0.));
     // Thin rays carried by the rotating magnetic axis.
     float streams = .66 + .22*sin(5.*n.x + n.z*4.);
-    float edge = abs(dot(normalize(normalWorld),normalize(cameraPosition-world)));
+    float edge = abs(dot(normalize(normalWorld),normalize(-vRay)));
     float ripple = .82 + .18*sin(29.*h - 7.*uTime);
     float energy = (1.-smoothstep(.05,1.,h)) * streams * ripple;
-    gl_FragColor = vec4(.39,.82,1.,energy*.90*edge*edge);
+    gl_FragColor = vec4(vec3(.39,.82,1.)*uTransmission,energy*.90*edge*edge);
   }
 `;
 const bridge = /* glsl */ `
@@ -151,8 +202,8 @@ const bridge = /* glsl */ `
     float t = coord.x;
     float gas = filaments(vec3(t*27.-1.6*uTime,local.xy*.6));
     vec3 color = mix(vec3(1.,.47,.16),vec3(.42,.74,1.),t);
-    float thickness = abs(dot(normalize(normalWorld),normalize(cameraPosition-world)));
-    gl_FragColor = vec4(color,(.17 + 1.33*gas*gas) * pow(thickness,3.) * (.8+.2*cos(t*31.-5.*uTime)));
+    float thickness = abs(dot(normalize(normalWorld),normalize(-vRay)));
+    gl_FragColor = vec4(color*uTransmission,(.17 + 1.33*gas*gas) * pow(thickness,3.) * (.8+.2*cos(t*31.-5.*uTime)));
   }
 `;
 
@@ -169,7 +220,9 @@ function star(root, body, uniforms, sphere, companion) {
     const length = body.beamLength;
     const geometry = new THREE.CylinderGeometry(.112*length,.08,length,32,1,true);
     for (const sign of [-1,1]) {
-      const jet = surface(magnetic,geometry,uniforms,beam,additive);
+      const jet = surface(magnetic,geometry,uniforms,beam,{
+        ...additive,side:THREE.DoubleSide,forceSinglePass:true,
+      });
       jet.position.y = sign*length/2;
       if (sign<0) jet.rotation.x = Math.PI;
     }
@@ -187,7 +240,9 @@ function star(root, body, uniforms, sphere, companion) {
     const bend = new V().crossVectors(Y,span).normalize().addScaledVector(Y,1.3).multiplyScalar(.21*span.length());
     const curve = new THREE.CubicBezierCurve3(new V(),span.clone().multiplyScalar(.44).addScaledVector(bend,-.16),
       span.clone().add(bend),span);
-    surface(root,new THREE.TubeGeometry(curve,64,1.16,24,false),uniforms,bridge,additive);
+    surface(root,new THREE.TubeGeometry(curve,64,1.16,24,false),uniforms,bridge,{
+      ...additive,side:THREE.DoubleSide,forceSinglePass:true,
+    });
   }
 }
 
@@ -196,8 +251,8 @@ function star(root, body, uniforms, sphere, companion) {
 const cloud = /* glsl */ `
   uniform int uSamples;
   void main() {
-    vec3 start = (cameraPosition - uCenter) / uRadius;
-    vec3 ray = normalize(world-cameraPosition);
+    vec3 start = uEye / uRadius;
+    vec3 ray = normalize(vRay);
     float b = dot(ray,start);
     float halfChord = sqrt(max(.0,b*b-dot(start,start)+1.));
     float nearT = max(0.,-b-halfChord);
@@ -230,7 +285,7 @@ export function addPhenomenon(scene, body, byId, shared) {
   scene.add(root);
   const uniforms = {
     ...shared.uniforms,
-    uCenter:{value:root.position},
+    uEye:shared.eye(root.position),
     uRadius:{value:body.visualRadius ?? body.radius},
     uAxis:{value:body.axis ? new V().fromArray(body.axis).normalize() : Y},
   };
@@ -240,8 +295,7 @@ export function addPhenomenon(scene, body, byId, shared) {
   }
   switch (body.kind) {
     case 'giant':
-      planet(root, body, uniforms, shared.sphere);
-      break;
+      return planet(root,body,uniforms,shared.sphere);
     case 'star':
     case 'pulsar':
       return star(root, body, uniforms, shared.sphere, byId.get(body.companion));

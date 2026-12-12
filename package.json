@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node tools/serve.mjs",
     "build": "node tools/build.mjs && node tools/portable.mjs",
-    "test": "node tools/check.mjs flight && node --test tests/flight.test.mjs tests/dynamics.test.mjs tests/camera.test.mjs tests/world.test.mjs tests/journal.test.mjs tests/piloting.test.mjs tests/orbit.test.mjs tests/recovery.test.mjs",
+    "test": "node tools/check.mjs flight && node --test tests/flight.test.mjs tests/dynamics.test.mjs tests/camera.test.mjs tests/world.test.mjs tests/journal.test.mjs tests/piloting.test.mjs tests/orbit.test.mjs tests/recovery.test.mjs tests/environment.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "check": "node tools/check.mjs web",
     "test:journey": "node tests/expedition.mjs && node tests/controls.mjs",

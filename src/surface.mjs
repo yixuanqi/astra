@@ -4,9 +4,9 @@ import * as THREE from 'three';
 // The actual surface and its depth are analytic, even at landing height.
 const vertexShader = /* glsl */ `
   varying vec3 vRay;
-  uniform vec3 uCenter;
+  uniform vec3 uEye;
   void main() {
-    vec3 eye = (mat3(modelMatrix) * position) - (cameraPosition-uCenter);
+    vec3 eye = (mat3(modelMatrix) * position) - uEye;
     vRay = eye;
     gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * eye, 1.);
   }
@@ -14,7 +14,8 @@ const vertexShader = /* glsl */ `
 
 const common = /* glsl */ `
   uniform sampler3D uField;
-  uniform vec3 uSun, uCenter, uAxis;
+  uniform vec3 uSun, uEye, uAxis, uTransmission;
+  uniform vec4 uContact;
   uniform float uTime, uRadius;
   uniform int uLayers;
   uniform bool uWater;
@@ -215,7 +216,7 @@ const ground = common + /* glsl */ `
     vec3 p = spin(n,-.009*uTime);
     float shelf = smoothstep(.46,.76,turbulence(p*3.7+vec3(12.1,3.3,31.)));
     vec3 ocean = mix(vec3(.002,.043,.25),vec3(.008,.51,.58),shelf*shelf);
-    vec3 view = normalize(cameraPosition-uCenter-n*uRadius);
+    vec3 view = normalize(uEye-n*uRadius);
     float shine = max(dot(reflect(-uSun,n),view),0.);
     ocean += vec3(.62,.86,.91)*(.26*pow(shine,14.)+.76*pow(shine,185.));
     float day = smoothstep(-.10,.29,incidence);
@@ -233,7 +234,7 @@ const ground = common + /* glsl */ `
   }
 
   void main() {
-    vec3 eye = cameraPosition-uCenter;
+    vec3 eye = uEye;
     vec3 ray = normalize(vRay);
     float b = dot(eye,ray);
     float c = dot(eye,eye)-uRadius*uRadius;
@@ -260,6 +261,16 @@ const ground = common + /* glsl */ `
         surface *= .72+.28*shadow;
         vec4 deck = weather(eye,ray,distance);
         surface = surface*(1.-deck.a)+deck.rgb;
+        // An outward-running impulse on the local tangent plane. Its crest
+        // widens as it spreads, then dissolves back into the normal swell.
+        if (uContact.y>0. && uContact.w<.5) {
+          float age = uContact.x;
+          float radius = length(p-uRadius*normalize(eye));
+          float f = radius-.021-age*.32;
+          float ridge = exp(-abs(f)/(.003+age*.012));
+          float foam = ridge*(1.-smoothstep(.28,.75,age))*uContact.y;
+          surface += foam*vec3(.56,.95,.96);
+        }
       } else {
         haze += .26*aurora(n)*smoothstep(.09,.55,distance);
         amount *= .42;
@@ -268,14 +279,14 @@ const ground = common + /* glsl */ `
     }
     vec4 clip = projectionMatrix * vec4(mat3(viewMatrix)*ray*distance,1.);
     gl_FragDepth = clamp(.5+.5*clip.z/clip.w,0.,1.);
-    gl_FragColor = vec4(color,1.);
+    gl_FragColor = vec4(color*uTransmission,1.);
     #include <colorspace_fragment>
   }
 `;
 
 const atmosphere = common + /* glsl */ `
   void main() {
-    vec3 eye = cameraPosition-uCenter;
+    vec3 eye = uEye;
     vec3 ray = normalize(vRay);
     float b = dot(eye,ray);
     vec3 tangent = eye-ray*min(0.,b);
@@ -312,7 +323,7 @@ const atmosphere = common + /* glsl */ `
         opacity = (.045+.4*exp(-7.*max(0.,h))+.6*glow.g)*local;
       }
     }
-    gl_FragColor = vec4(color,clamp(opacity,0.,1.));
+    gl_FragColor = vec4(color*uTransmission,clamp(opacity,0.,1.));
     #include <colorspace_fragment>
     // Thin sky at orbital distance adds a halo. Near the surface the
     // atmosphere also attenuates the stars behind it.
@@ -326,7 +337,7 @@ export function addSurface(scene,body,shared) {
     ...shared.uniforms,
     uWater:{value:body.kind==='ocean'},
     uRadius:{value:body.radius},
-    uCenter:{value:center},
+    uEye:shared.eye(center),
     uAxis:{value:new THREE.Vector3().fromArray(body.axis ?? [.19,1.,-.21]).normalize()},
   };
   const solid = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({

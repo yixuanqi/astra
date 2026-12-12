@@ -107,6 +107,11 @@ nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a
 #telemetry strong{font-weight:350}
 #telemetry span{letter-spacing:.1em}
 #bar{height:4px;margin-top:6px}
+#environment { margin-top:7px; display:flex; gap:6px; justify-content:space-between; padding:3px 6px;
+  font:11px/1.6 ui-monospace,monospace; background:#041022b8; border-radius:4px;
+  border-bottom:2px solid transparent; border-image:linear-gradient(90deg,currentColor var(--level),#6788ab44 var(--level)) 1 }
+#telemetry #medium { color:inherit; font:inherit; letter-spacing:0 }
+#hud:is([data-field="tide"],[data-field="heat"],[data-field="pressure"],[data-field="beam"]) #environment { color:var(--gold) }
 #scan{min-width:244px;background:linear-gradient(110deg,#0a2333bf,#071223b8);border-radius:12px}
 #scan small{margin-top:2px}
 #scan svg{flex-shrink:0}
@@ -327,7 +332,8 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
   #approach { top:calc(100% + 9px); bottom:auto }
 }
 @media(max-width:600px) {
-  #hud #caution:not(:empty) { font-size:11px; padding:6px 10px; max-width:94vw; white-space:normal }
+  #hud :is(#caution,#message):not(:empty) { font-size:11px; padding:6px 10px; width:max-content; max-width:94vw; white-space:normal }
+  #hud[data-plan=""] #message { top:max(28%,calc(4vh + 200px)) }
 }
 @media(min-width:761px) and (max-height:680px) {
   #flightPlan { top:84px }

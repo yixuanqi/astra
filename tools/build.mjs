@@ -8,7 +8,7 @@ export const dist = join(root, 'dist');
 // Shared allow-list for the distributable and preview server. Never publish
 // the archived HTML, repository metadata, test fixtures or browser reports.
 const assets = new Map([
-  ...['index.html', 'src/style.css', 'src/main.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
+  ...['index.html', 'src/style.css', 'src/main.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
     'src/world.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
     'src/instruments.mjs', 'src/audio.mjs', 'src/journal.mjs', 'src/chart.mjs',
     'src/rocket.mjs', 'src/sky.mjs'].map(path => [path, path]),

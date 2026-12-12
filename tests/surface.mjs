@@ -22,7 +22,8 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path==='/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
-    if (!['/catalog.mjs','/surface.mjs','/world.mjs','/phenomena.mjs','/sky.mjs','/three.js'].includes(path)) {
+    if (!['/catalog.mjs','/surface.mjs','/world.mjs','/phenomena.mjs','/sky.mjs','/three.js',
+      '/tuning.mjs','/environment.mjs','/encounters.mjs','/flight.mjs','/orbit.mjs','/recovery.mjs'].includes(path)) {
       return route.abort();
     }
     return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
@@ -34,6 +35,8 @@ try {
     const {bodies} = await import('/catalog.mjs');
     const {createWorld} = await import('/world.mjs');
     const {createSky} = await import('/sky.mjs');
+    const {createFlightSession} = await import('/flight.mjs');
+    const {flightConfig} = await import('/tuning.mjs');
     const world = createWorld(bodies), sky = createSky();
     const renderer = new T.WebGLRenderer({preserveDrawingBuffer:true});
     const w = innerWidth, h = innerHeight;
@@ -47,21 +50,32 @@ try {
     const prev = new Uint8Array(pixels.length);
     const hole = bodies.find(b=>b.id==='hole');
     const info = () => ({programs:renderer.info.programs.length,...renderer.info.memory});
-    window.draw = ({bodyId,height,pitch,normal,time,quality,mask}) => {
+    window.draw = ({bodyId,height,pitch,normal,time,quality,mask,touch,control}) => {
       const body = bodies.find(b=>b.id===bodyId);
       const up = new T.Vector3().fromArray(normal).normalize();
       const sun = new T.Vector3(.86,.51,-.34).normalize();
       const forward = sun.projectOnPlane(up).normalize();
       const angle = pitch*Math.PI/180;
       camera.position.fromArray(body.position).addScaledVector(up,height+body.radius);
+      let state = {velocity:[0,0,0]};
+      if (touch) {
+        const velocity = up.clone().multiplyScalar(-.19).addScaledVector(forward,touch==='skim' ? 1.2 : 0);
+        const sim = createFlightSession({...flightConfig,bodies,
+          position:camera.position.toArray(),velocity:velocity.toArray()});
+        sim.advance(.18);
+        state = sim.snapshot();
+        time = state.tick/flightConfig.stepHz;
+        camera.position.fromArray(state.position);
+        if (control) state.contact = null; // Identical camera, suppress only the contact effect.
+      }
       camera.up.copy(up).multiplyScalar(Math.cos(angle)).addScaledVector(forward,-Math.sin(angle));
       camera.lookAt(camera.position.clone().addScaledVector(forward,Math.cos(angle))
         .addScaledVector(up,Math.sin(angle)));
-      world.update(time, {velocity:[0,0,0]},quality,false);
+      world.update(time,state,quality,false,camera);
       // A magenta clear would show through a crack in the near-facing hemisphere.
       renderer.setClearColor(0xff00ff);
       renderer.clear();
-      if (!mask) sky.render(renderer,camera,time,hole,quality);
+      if (!mask) sky.render(renderer,camera,time,hole,quality,state);
       renderer.render(world.scene,camera);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       const count = w*h;
@@ -92,7 +106,7 @@ try {
           }
         }
       }
-      return {position:camera.position.toArray(),resources:info(),error:gl.getError(),holes,clipped,streak,
+      return {position:camera.position.toArray(),contact:state.contact,resources:info(),error:gl.getError(),holes,clipped,streak,
         deviation:Math.sqrt(sum2/count-(sum/count)**2),detail:detail/count,delta:delta/(count*3)};
     };
     window.release = () => {
@@ -143,6 +157,13 @@ try {
     if (id==='blue') assert.ok(changed.delta>2,'moving waves');
     else assert.equal(changed.delta,0,'surface remains fixed');
     await shot(id+'-pole',id,.04,-35,{normal:[0,1,0]});
+    for (const touch of ['land','skim']) {
+      const base = await shot(id+'-'+touch+'-control',id,.041,-15,{touch,control:true});
+      const active = await shot(id+'-'+touch+'-spray',id,.041,-15,{touch});
+      assert.equal(active.contact.kind,touch);
+      assert.deepEqual(active.position,base.position);
+      assert.ok(active.delta>.015,id+' visible spray on '+touch);
+    }
   }
   report.released = await page.evaluate(()=>window.release());
   assert.deepEqual(report.released,{geometries:0,programs:0,textures:0});

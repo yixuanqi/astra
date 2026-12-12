@@ -44,7 +44,7 @@ test('a moving hull, optical ray, stationary point, tangency and one-tick transi
 
 const record={id:'belt',tick:15,position:[1,2,3]};
 const ocean={id:'blue',kind:'ocean',position:[0,0,0],radius:10,mu:6};
-const ice={...ocean,id:'drift',kind:'rogue'};
+const ice={...ocean,id:'drift',kind:'rogue',axis:[0,1,0]};
 const dt=1/flightConfig.stepHz;
 const surface=(body,velocity)=>createFlightSession({
   bodies:[body],position:[10.041,0,0],velocity,records:[record],

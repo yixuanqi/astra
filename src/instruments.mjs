@@ -9,6 +9,11 @@ function write(id,text) {
 }
 const cause = {capture:'黑洞捕获 · 信号重连',pressure:'深层超压',heat:'高温救援',impact:'高速撞击'};
 const rescue = {trail:'已回到安全航迹',local:'已就近脱险',spawn:'已返回初始航迹'};
+const fields = {
+  heat:'热流', pressure:'压力', tide:'潮汐', beam:'辐射', stream:'物质流', eclipse:'食分',
+  ring:'冰环', belt:'碎石', dust:'尘埃', aurora:'极光', cloud:'云量', pulse:'脉冲', atmosphere:'大气',
+};
+const fieldOrder = Object.keys(fields);
 export function instruments(bodies,rig) {
   const {camera} = rig;
   const hud = $('hud'), data = hud.dataset;
@@ -88,6 +93,19 @@ export function instruments(bodies,rig) {
     if (e.kind==='hard') tell('硬接触　·　下沉 '+e.normalSpeed.toFixed(1)+' u/s');
     if (e.kind==='land') tell(body.name+(water?'　·　平稳溅落':'　·　冰面着陆'));
   }
+  function environment(field) {
+    const gauge = $('environment');
+    // One compact readout, with hazards taking priority over ambient effects.
+    const key = field && fieldOrder.find(k=>field[k]>.015);
+    gauge.hidden = !key;
+    data.field = key ?? '';
+    data.level = key ? field[key].toFixed(3) : '';
+    if (!key) return;
+    const value = Math.round(field[key]*100)+'%';
+    write('medium',fields[key]);
+    write('level',value);
+    gauge.style.setProperty('--level',value);
+  }
   function project(node,local,enabled,edge = false) {
     node.hidden = !enabled || (!edge && local.z>=0);
     if (node.hidden) return;
@@ -108,6 +126,7 @@ export function instruments(bodies,rig) {
   }
   function update(s,command,nose,safeBody) {
     reportContact(s);
+    environment(s.environment);
     data.sliding = s.sliding ?? '';
     const speed = velocity.fromArray(s.velocity).length(), focus = byId.get(s.focusId);
     const known = focus && s.discoveries.includes(focus.id);
@@ -122,7 +141,11 @@ export function instruments(bodies,rig) {
       command.lift?'垂直推进':command.strafe?'侧向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
     $('center').hidden = !rig.looking;
     write('target',focus?.name ?? '搜索信号');
-    write('distance',focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u' : '朝向附近天体');
+    const signal = s.environment?.signal ?? 1;
+    data.signal = signal.toFixed(3);
+    const strength = signal<.995 ? '信号 '+Math.round(100*signal)+'%' : '';
+    write('distance',focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u '+strength :
+      strength || '朝向附近天体');
     write('action',known?'已记录':command.scan && focus?'扫描中':'按住扫描');
     $('scan').lastElementChild.style.width = known?'0':s.scanProgress*100+'%';
     if (command.scan && !focus) tell('将船头朝向天体，靠近后扫描');
