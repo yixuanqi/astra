@@ -26,3 +26,24 @@ test('look, magnification, cockpit and follow never feed back into flight',()=>{
   assert.deepEqual(rig.camera.quaternion.toArray(),turn.quaternion);
   createCabin().dispose();
 });
+import {resolutionGovernor} from '../src/quality.mjs';
+test('resolution cuts under sustained load, requires stable recovery and backs off after a failed trial',()=>{
+  const g = resolutionGovernor(16,.62);
+  function frames(n,ms) {
+    let scale;
+    for(let i=0;i<n;i++) scale = g.sample(ms);
+    return scale;
+  }
+  assert.equal(g.sample(120),1);
+  assert.equal(frames(105,16),1);
+  assert.equal(frames(60,30),.88);
+  assert.equal(frames(3*113,16),.88);
+  assert.ok(frames(113,16)>.88);
+  const reduced = frames(60,30);
+  assert.ok(reduced<.88);
+  assert.equal(frames(7*113,16),reduced);
+  assert.ok(frames(113,16)>reduced);
+  assert.equal(frames(600,30),.62);
+  g.reset();
+  assert.equal(g.sample(16),1);
+});
