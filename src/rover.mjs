@@ -251,7 +251,7 @@ export function createRover(bodies,storage=()=>localStorage) {
   const index=new Map(bodies.filter(b=>(b.id==='blue'||b.id==='drift') && b.radius>0).map(b=>[b.id,b]));
   const specimens=createCollection(index,storage);
   let s=null, radius=0, scanTicks=0, sequence=0;
-  let obstacle=null, avoidanceSide=0, lastImpact=-Infinity;
+  let backing=false, obstacle=null, avoidanceSide=0, lastImpact=-Infinity;
   const centre=[0,0,0], tangent=[0,0,0], stage=[], stageForward=[];
   let transferTick=0, fadeTick=0, held=0, skipDock=false;
   const axisMask=cmd=>(cmd.drive?1:0)|(cmd.turn?2:0)|(cmd.brake?4:0)|(cmd.boost?8:0)|(cmd.scan?16:0);
@@ -306,6 +306,10 @@ export function createRover(bodies,storage=()=>localStorage) {
     if(s.phase==='deploy') {beginDock();return true;}
     if(s.phase==='return') return true;
     obstacle=null;
+    // Select a gear once per request, not every tick as the nose swings
+    // across the line. An obstructed path always reverts to forward travel.
+    backing=s.range<=cfg.quickRange && dot(s.forward,stageForward)>.86 &&
+      dot(s.normal,stageForward)>0 && dot(s.forward,stage)<0;
     s.phase='return';
     s.progress=scanTicks=0;
     return true;
@@ -439,13 +443,20 @@ export function createRover(bodies,storage=()=>localStorage) {
         return;
       }
       const desired=transverse<1e-12?0:Math.atan2(side,ahead);
-      const error=returnHeading(desired,distance);
+      const heading=returnHeading(desired,distance);
+      // Back straight down the departure lane if already facing out. No
+      // double U-turn or camera spin just to travel a few vehicle lengths.
+      if(s.avoiding) backing=false;
+      const error=backing?heading-(heading>=0?Math.PI:-Math.PI):heading;
       turn=clamp(error/(rate*dt));
-      // Leave a margin for discrete braking. Limit the final rolling
-      // step to exactly the remaining great-circle distance.
-      const stopping=Math.sqrt(1.7*cfg.brake*distance);
-      target=Math.abs(error)<.08 ? Math.min(s.avoiding ? .38 : cfg.boost,stopping,distance/dt) : 0;
-      brake=target<Math.abs(s.speed);
+      // Integrate the exact discrete stopping distance. For n steps the
+      // speed sum is n*v - brake*dt*n*(n-1)/2. The continuous sqrt rule
+      // overshot by a fraction of a wheel and sent guidance back around.
+      const n=Math.max(1,Math.ceil(Math.sqrt(.25+2*distance/(cfg.brake*dt*dt))-.5));
+      const stopping=distance/(dt*n)+.5*cfg.brake*dt*(n-1);
+      const limit=backing ? cfg.speed*cfg.reverse : s.avoiding ? .38 : cfg.boost;
+      target=Math.abs(error)<.08 ? (backing?-1:1)*Math.min(limit,stopping) : 0;
+      brake=target*s.speed<0 || Math.abs(target)<Math.abs(s.speed);
     }
     s.turn=turn;
     if(turn) steer(s,turn*rate*dt);

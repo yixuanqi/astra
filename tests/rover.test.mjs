@@ -529,3 +529,44 @@ test('repeated E can skip either side of the quick-return fade without leaving s
     assert.equal(r.state.range,.09);
   }
 });
+
+test('a short straight excursion backs up to the ramp without a turnaround or overshoot',()=>{
+  for(const id of ['blue','drift']) for(const frames of [1,9,37,77,110,127,151]) {
+    const r=launch(flight(id)), s=r.state, forward=s.forward.slice();
+    ticks(r,frames,{drive:1});
+    ticks(r,55,braking);
+    assert.ok(s.range>.09 && s.range<cfg.quickRange);
+    assert.equal(r.dock(),true);
+    let count=0;
+    while(s.phase==='return' && count++<300) {
+      const last=s.range;
+      r.step();
+      assert.ok(dot(forward,s.forward)>.998,'unnecessary turn');
+      assert.ok(s.range>=.09-1e-10 && s.range<=last+1e-10,'overshoot');
+      assert.ok(s.speed<=0);
+    }
+    assert.equal(s.phase,'dock');
+    assert.equal(s.speed,0);
+    close(s.range,.09);
+  }
+});
+
+test('the final approach from an angle has no repeated corrective spins',()=>{
+  for(const id of ['blue','drift']) for(const angle of [7,31,63,97,129,171]) {
+    const r=launch(flight(id)), s=r.state;
+    ticks(r,angle,{turn:1});
+    ticks(r,107,{drive:1});
+    ticks(r,40,braking);
+    assert.ok(r.recall());
+    let turns=0,k=0;
+    const previous=s.forward.slice();
+    while(s.phase==='return' && k++<1800) {
+      r.step();
+      const displacement=norm(previous.map((v,i)=>v-s.forward[i]));
+      turns+=2*Math.asin(.5*displacement);
+      previous.splice(0,3,...s.forward);
+    }
+    assert.equal(s.phase,'dock');
+    assert.ok(turns<2*Math.PI+.15,id+' turned '+turns+' radians');
+  }
+});
