@@ -369,7 +369,6 @@ function start() {
       else if(phase!==rover.state.phase && (phase==='deploy' || rover.state.phase==='dock')) release();
       else if(rover.state.sampleSeq!==seq) {
         ui.tell('已采集　'+rover.samples.at(-1).material+(rover.persistent?'':'　·　仅本次保留'));
-        sound.chime();
       }
     } else {
       navigation.prepare(command);
@@ -386,7 +385,6 @@ function start() {
       journal.save(state.records);
       const found = bodies.find(b=>b.id===state.records.at(-1).id);
       ui.tell(found.name+(journal.persistent?'　已写入观测日志':'　仅本次飞行保留'));
-      sound.chime();
     }
     if (recoveries !== state.recoveries) {
       resetFlight();

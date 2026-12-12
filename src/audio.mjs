@@ -1,5 +1,6 @@
 import {flightConfig} from './tuning.mjs';
 import {Vector3} from 'three';
+import {createMechanics} from './mechanics.mjs';
 import {createMusic} from './music.mjs';
 
 const levels=Object.freeze({music:.84,environment:.5,mechanical:.54});
@@ -28,8 +29,8 @@ export function createVolumes(storage=()=>localStorage) {
 // initialized by the presence of a settings record.
 export function createAudio(bodies) {
   const mix=createVolumes(),buses={},live=new Set();
-  let ctx,master,music,engine,motor,air,jet,source,pan;
-  let enabled=false,paused=false,disposed=false,timer;
+  let ctx,master,music,cabin,mechanics,air,source,pan;
+  let focus=1,enabled=false,paused=false,disposed=false,timer;
   const relative=new Vector3(),right=new Vector3();
   function track(node) { live.add(node); return node; }
   function release(node) { node.disconnect(); live.delete(node); }
@@ -52,12 +53,14 @@ export function createAudio(bodies) {
       bus.gain.value=value;
       bus.connect(master);
     }
-    music=createMusic(ctx,bodies,buses.music,track,release);
+    cabin=track(ctx.createGain());
+    cabin.connect(buses.music);
+    music=createMusic(ctx,bodies,cabin,track,release);
     pan=track(ctx.createStereoPanner());
     pan.connect(buses.environment);
     source=tone(220,'sine',pan);
-    engine=tone(42,'triangle',buses.mechanical);
-    motor=tone(130,'triangle',buses.mechanical);
+    mechanics=createMechanics(ctx,buses.mechanical,track,release);
+    if (mix.values.mechanical>0) mechanics.warm();
     const buffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
     const noise=buffer.getChannelData(0);
     for (let i=0;i<noise.length;i++) noise[i]=Math.random()*2-1;
@@ -67,10 +70,8 @@ export function createAudio(bodies) {
     filter.frequency.value=650;
     loop.connect(filter);
     air=track(ctx.createGain());
-    jet=track(ctx.createGain());
-    air.gain.value=jet.gain.value=0;
+    air.gain.value=0;
     filter.connect(air).connect(buses.environment);
-    filter.connect(jet).connect(buses.mechanical);
     loop.start();
   }
   function setVolume(name,value) {
@@ -79,6 +80,10 @@ export function createAudio(bodies) {
     if (!ctx || disposed) return;
     buses[name].gain.setTargetAtTime(mix.values[name],ctx.currentTime,.028);
     if (name==='music' && value<=0) music.reset();
+    if (name==='mechanical') {
+      if (value>0) mechanics.warm();
+      else mechanics.reset();
+    }
   }
   // Fade first, then freeze the *audio* clock. Returning from a menu does
   // not consume the rest of a phrase or unpause on a late decode.
@@ -99,33 +104,29 @@ export function createAudio(bodies) {
     clearTimeout(timer);
     if (!enabled && ctx.state!=='running') await ctx.resume();
     enabled=!enabled;
-    if (!enabled) music.reset();
+    if (!enabled) {music.reset();mechanics.reset();}
     gate();
     return enabled;
   }
   function update(state,camera,rover) {
     if (!enabled || paused || disposed) return;
     if (mix.values.music>0) music.update(state,camera,rover);
-    const t=ctx.currentTime,push=Math.min(1,Math.max(Math.abs(state.throttle),Math.hypot(...state.engine)/8));
+    const foreground=mix.values.mechanical>0 ? mechanics.update(state,rover) : 0;
+    // Give the struts room under the crescendo without changing the score
+    // or the player's volume. A music-only mix bypasses this entirely.
+    const targetLevel=1-foreground*Math.min(1,mix.values.mechanical/.54);
+    if (targetLevel!==focus) {
+      cabin.gain.setTargetAtTime(targetLevel,ctx.currentTime,targetLevel<focus ? .27 : .68);
+      focus=targetLevel;
+    }
+    const t=ctx.currentTime;
     const speed=Math.hypot(...state.velocity),e=state.environment;
     const friction=state.sliding ? Math.min(1,speed/2) : 0;
     const contact=state.contact;
     const age=contact ? state.time-contact.tick/flightConfig.stepHz : Infinity;
-    const splash=contact && contact.kind!=='manual' ? Math.exp(-age*5) : 0;
+    const splash=contact && !['manual','land','skim'].includes(contact.kind) ? Math.exp(-age*5) : 0;
     const noise=.065*e.atmosphere*Math.min(1,speed)+.15*e.cloud+.19*state.peaks.ring+
       .1*state.peaks.pressure+.07*e.belt+.11*e.stream+.12*friction;
-    // A coasting ship has no combustion, even at maximum speed.
-    engine.hz.setTargetAtTime(39+28*push+speed*.21,t,.09);
-    engine.level.setTargetAtTime(.056*push,t,.073);
-    const u=rover?.transfer??0;
-    const bell=(x,r)=>Math.max(0,1-((u-x)/r)**2);
-    const lid=bell(.128,.08)+bell(.906,.073),rail=bell(.215,.053)+bell(.807,.054);
-    const latch=bell(.046,.016)+bell(.978,.015);
-    const wheels=rover?Math.min(1,Math.abs(rover.speed)*9):0;
-    motor.hz.setTargetAtTime(118+61*lid+106*rail+95*wheels-52*latch,t,.027);
-    motor.level.setTargetAtTime(.033*lid+.029*rail+.013*wheels+.08*latch,t,.018);
-    const servo=.035*lid+.06*rail+.134*latch+(rover?.water ? .07 : .018)*wheels;
-    jet.gain.setTargetAtTime(.087*push+servo+(state.braking && speed>.01 ? .07 : 0),t,.05);
     air.gain.setTargetAtTime(noise+.28*splash,t,.05);
     let best=0,target;
     for (const b of bodies) {
@@ -139,34 +140,21 @@ export function createAudio(bodies) {
     const direction=relative.fromArray(target.position).sub(camera.position).normalize();
     pan.pan.setTargetAtTime(direction.dot(right),t,.07);
     const pulse=target.period ? .15+e.pulse+1.4*e.beam : 1;
-    const signal=state.scan ? .034 : target.period ? .017 : .011*(e.tide+e.aurora+e.dust+e.ring);
+    const signal=state.scan && state.focusId && state.scanProgress<1 ? .012 : target.period ? .017 : .011*(e.tide+e.aurora+e.dust+e.ring);
     source.hz.setTargetAtTime(target.period ? 440 : target.kind==='lens' ? 55-18*e.tide :
       target.kind==='nebula' ? 311+120*e.dust : 220+110*e.aurora,t,.3);
     source.level.setTargetAtTime(signal*best*pulse*e.signal,t,.075);
   }
-  function chime() {
-    if (!enabled || paused || disposed) return;
-    for (const [i,hz] of [523.25,784,1046.5].entries()) {
-      const time=ctx.currentTime+i*.12;
-      const osc=track(ctx.createOscillator()),gain=track(ctx.createGain());
-      osc.frequency.value=hz;
-      gain.gain.setValueAtTime(0,time);
-      gain.gain.linearRampToValueAtTime(.038,time+.025);
-      gain.gain.exponentialRampToValueAtTime(.0001,time+.8);
-      osc.connect(gain).connect(buses.mechanical);
-      osc.onended=()=>{ release(osc);release(gain); };
-      osc.start(time);osc.stop(time+.82);
-    }
-  }
   return {
-    toggle,update,chime,setVolume,get volumes(){return {...mix.values};},
+    toggle,update,setVolume,get volumes(){return {...mix.values};},
     get nodes(){return live.size;},
-    get metrics(){return music?.metrics??{};},
+    get metrics(){return {...music?.metrics,...mechanics?.metrics};},
     pause(value){paused=value;gate();},
     dispose(){
       disposed=true;
       clearTimeout(timer);
       music?.dispose();
+      mechanics?.dispose();
       for (const node of live) release(node);
       ctx?.close();
     },
