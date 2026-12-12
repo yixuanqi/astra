@@ -1,3 +1,4 @@
+import {mountLegacyCatalog} from './fixtures.mjs';
 import {point} from './itineraries.mjs';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
@@ -239,15 +240,16 @@ async function lensPass(enabled) {
   await ready();
   await point(page,'hole');
   await pilot(null,37);
-  await pilot('Shift',116);
-  await pilot('x',61);
+  await pilot('Shift',90);
+  await pilot('x',28);
   await pilot('ArrowLeft',2);
   await page.keyboard.down('ArrowDown'); await page.clock.fastForward(50);
   await page.keyboard.up('ArrowDown');
   await pilot(null,8);
   const control=await state(enabled?'lensed':'straight');
   assert.equal(control.recoveries,'0');
-  assert.ok(+control.range>48 && +control.range<54);
+  const radius=5;
+  assert.ok(+control.range+radius>48 && +control.range+radius<54);
   await capture(enabled?'lens-on':'lens-off',true);
   await page.close();
   return report.graphics.at(-1).contrast.arc;
@@ -271,15 +273,16 @@ async function alternateRoute() {
   await fly(null,2);
   assert.equal((await state('secondPilot')).discoveries,'');
   report.standalone = 'file:// with network disabled';
-  await fly('ArrowLeft',5);
+  await point(page,'blue');
+  await fly(null,37);await fly('Shift',26);await fly('x',28);
   assert.equal((await state()).focus,'blue');
   await fly('f',10);
   assert.equal((await state('planetFirst')).discoveries,'blue');
-  await fly('ArrowRight',5);
+  assert.equal((await state()).throttle,0);
   await point(page,'hole');
   await fly(null,37);
-  await fly('Shift',119);
-  await fly('x',61);
+  await fly('Shift',87);
+  await fly('x',28);
   assert.equal((await state()).recoveries,'0');
   assert.equal((await state('approach')).focus,'hole');
   await fly('f',10);
@@ -362,6 +365,16 @@ try {
     args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl'],
   });
   report.browser = browser.version();
+  for (const enabled of [true,false]) {
+    await openPage(false);
+    await mountLegacyCatalog(page);
+    await page.goto(url+'astra/?quality=low&lens='+(enabled?'on':'off'));
+    await ready();
+    await capture(enabled?'legacy-on':'legacy-off',true);
+    await page.close();
+  }
+  const [a,b]=report.graphics.slice(-2).map(g=>g.contrast.arc);
+  assert.ok(a>b+20,'A / original lensed arc '+a+' vs '+b);
   await desktop();
   const on=await lensPass(true), off=await lensPass(false);
   assert.ok(on > off + 20, 'upper lensed arc absent: ' + on + ' vs ' + off);

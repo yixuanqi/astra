@@ -62,7 +62,7 @@ async function views() {
   await press('h'); await press('t'); await press('m'); await fly(null,1);
   assert.equal(await page.locator('#objects button').count(),9);
   await capture('chart');
-  await page.locator('#objects button').nth(3).evaluate(b=>b.click());
+  await page.locator('#objects button[data-body="rings"]').click();
   await fly(null,1);
   assert.ok(await page.locator('#markers .pinned').isVisible());
   assert.match(await page.locator('#markers .pinned').innerText(),/织环/);
@@ -128,13 +128,13 @@ async function routes() {
     if(route.ids==='rings') {
       assert.ok(end.speed<.1);
       await press('m');await capture('trail');
-      const trail = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:1')));
+      const trail = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:2')).points);
       assert.ok(trail.length>10 && trail.length<=512);
       assert.ok(Math.abs(trail.at(-1)[0]-Number(end.x))<1);
       await page.reload(); await fly(null,2);
       assert.equal((await state()).discoveries,'rings');
       await press('m');
-      const reloaded = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:1')));
+      const reloaded = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:2')).points);
       assert.deepEqual(reloaded.slice(0,trail.length),trail);
       assert.equal(reloaded.at(-2),null);
     }
@@ -178,9 +178,9 @@ async function recovery() {
   assert.ok((await state()).speed > before.speed);
   await capture('context-restored');
   await press('r');
-  await fly('ArrowLeft',5); await fly(null,5);
+  await point(page,'blue'); await fly(null,37);
   await page.keyboard.down('w');
-  await fly(null,32);
+  for (let i=0;i<72 && (await state()).danger!=='true';i++) await fly(null,1);
   assert.equal((await state()).danger,'true');
   await capture('approach-warning');
   const warning=page.locator('#caution');
@@ -191,7 +191,7 @@ async function recovery() {
   const speedBox=await page.locator('#telemetry').boundingBox();
   assert.ok(warningBox.x>=speedBox.x+speedBox.width || warningBox.y>=speedBox.y+speedBox.height,
     'collision alert overlaps speed indicator');
-  await fly(null,6);
+  for (let i=0;i<35 && (await state()).recoveries==='1';i++) await fly(null,1);
   const returned = await state();
   assert.equal(returned.recoveries,'2');
   assert.equal(returned.throttle,'0');

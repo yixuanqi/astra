@@ -176,7 +176,7 @@ export function createChart(bodies,journal,sim,select) {
     if (['+','=','-','0'].includes(e.key)) {
       e.preventDefault();
       if (e.key==='0') focus(null);
-      else zoom(e.key==='-'?.8:1.25);
+      else zoom(e.key==='-' ? .8 : 1.25);
     }
   });
   const fingers = new Map();
@@ -307,20 +307,21 @@ export function createChart(bodies,journal,sim,select) {
       circle(x,y,r,color);ctx.fillStyle = gradient;ctx.fill();
       if (local && capability(b).surface) circle(x,y,contactRadius(b)*scale,'#a4fff2',2);
       const name = local ? b.name : groupName(groups.get(b.group));
-      return {body:b,x,y,r,name};
+      const extent = local && b.rings ? r*b.rings[1] : r;
+      return {body:b,x,y,r,name,extent};
     }).filter(({x,y})=>x>=0 && y>=0 && x<=w && y<=h);
     if (view.near && local) circle(X(view.near),Z(view.near),4,'#ffca7c',2);
     // Label lanes stay in screen pixels even when the ship leaves the cluster.
     ctx.font = (w<450?11:13)+'px sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';
     for (const label of labels) {
-      const {body,x,y,r,name} = label;
+      const {body,x,y,r,name,extent} = label;
       const width = ctx.measureText(name).width+16;
       const side = x>w/2 ? -1 : 1;
       let cx,cy;
       outer: for (let step=0;step<24;step++) {
         const dx = side*(step%2?-1:1);
-        cx = T.MathUtils.clamp(x+dx*(r+width/2+10),width/2+3,w-width/2-3);
+        cx = T.MathUtils.clamp(x+dx*(extent+width/2+10),width/2+3,w-width/2-3);
         cy = T.MathUtils.clamp(y+(step%4<2?-1:1)*Math.ceil(Math.floor(step/2)/2)*25,28,h-28);
         if (Math.abs(sx-cx)<width/2+12 && Math.abs(sy-cy)<22) continue;
         if (labels.some(l=>Math.abs(l.x-cx)<width/2+l.r && Math.abs(l.y-cy)<12+l.r)) continue;
@@ -328,7 +329,8 @@ export function createChart(bodies,journal,sim,select) {
       }
       hits.push({...label,cx,cy,w:width});
       ctx.strokeStyle = body.color+'99';
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,cy);ctx.stroke();
+      const angle = Math.atan2(cy-y,cx-x);
+      ctx.beginPath();ctx.moveTo(x+r*Math.cos(angle),y+r*Math.sin(angle));ctx.lineTo(cx,cy);ctx.stroke();
       ctx.fillStyle='#081728ec';
       ctx.beginPath();ctx.roundRect(cx-width/2,cy-10,width,20,6);ctx.fill();
       ctx.fillStyle = body.color;ctx.fillText(name,cx,cy);

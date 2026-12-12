@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
+import {Vector3} from 'three';
+import {mountLegacyCatalog} from './fixtures.mjs';
+import {createRig} from '../src/camera.mjs';
+import {bodies} from '../src/catalog.mjs';
 import {launchBrowser} from './launch.mjs';
 import {startServer} from '../tools/serve.mjs';
 
@@ -10,7 +14,7 @@ const output = fileURLToPath(new URL('../reports/browser/piloting'+(hardware?'-n
 mkdirSync(output,{recursive:true});
 const report={passed:false,scenes:{},errors:[]};
 const {url,server} = await startServer();
-let browser, page;
+let browser, page, legacy;
 const key = code=>page.keyboard.press(code);
 const state = ()=>page.locator('#hud').evaluate(el=>({...el.dataset,speed:Number(document.querySelector('#speed').textContent)}));
 async function frames(n=1,held=null) {
@@ -32,6 +36,7 @@ async function click(id) {
   await page.mouse.click(x,y);
 }
 async function capture(name) {
+  if(legacy) name='A-'+name;
   const s=report.scenes[name]=await state();
   console.log(name,s.tick,s.plan,s.mode,s.altitude,s.orbit,s.stable);
   // A virtual-clock burst can queue many SwiftShader frames before the
@@ -58,9 +63,11 @@ async function capture(name) {
   assert.deepEqual(report.errors,[]);
   return s;
 }
-async function open(touch=false) {
+async function open(touch=false, historical=false) {
+  legacy=historical;
   const viewport=touch?{width:390,height:844}:hardware?{width:1366,height:768}:{width:850,height:510};
   page=await browser.newPage({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
+  if(legacy) await mountLegacyCatalog(page);
   page.setDefaultTimeout(15000);
   page.on('pageerror',e=>report.errors.push(e.stack));
   page.on('console',m=>{if (m.type()==='error'||/GL_INVALID_|shader error/i.test(m.text())) report.errors.push(m.text());});
@@ -68,7 +75,7 @@ async function open(touch=false) {
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
   if (touch) await page.context().setOffline(true);
-  const suffix='?quality='+(hardware?'high':'low');
+  const suffix='?quality='+(hardware?'high':'low')+'&metrics=1';
   await page.goto(touch?new URL('../offline/ASTRA.html'+suffix,import.meta.url).href:url+'astra/'+suffix);
   await frames(2);
   assert.equal((await state()).mode,'guided');
@@ -82,11 +89,27 @@ async function steer() {
   const {width:w,height:h} = page.viewportSize();
   await capture('start');
   // A displayed point on the blue planet. No access to the simulated pose.
-  await page.mouse.click(w/2-h*.60,h*.44);
+  const s=await state(), blue=new Vector3(...bodies.find(b=>b.id==='blue').position);
+  const camera=createRig(bodies);
+  camera.resize(w,h);
+  camera.update({position:[+s.x,+s.y,+s.z],velocity:[+s.vx,+s.vy,+s.vz],quaternion:[0,0,0,1]},.1,true,false);
+  camera.camera.updateMatrixWorld();
+  const projected=blue.clone().project(camera.camera);
+  const x=legacy?w/2-h*.60:(1+projected.x)*w/2, y=legacy?h*.44:(1-projected.y)*h/2;
+  assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y).id,[x,y]),'space');
+  await page.mouse.click(x,y);
   await frames(13);
   const turned=await capture('aimed');
-  assert.equal(turned.focus,'blue');
-  assert.ok(Number(turned.yaw)<-25 && Number(turned.yaw)>-40);
+  if(legacy) {
+    assert.equal(turned.focus,'blue');
+    assert.ok(Number(turned.yaw)<-25 && Number(turned.yaw)>-40);
+  } else {
+    const nose=new Vector3(+turned.fx,+turned.fy,+turned.fz);
+    turned.aimError=nose.angleTo(blue.sub(new Vector3(+turned.x,+turned.y,+turned.z)));
+    assert.ok(turned.aimError<.03);
+    assert.equal(+turned.accel,0);
+    assert.equal(+turned.throttle,0);
+  }
   assert.ok(await page.locator('#drift').isVisible());
   await page.mouse.move(w/2,h/2);await page.mouse.down({button:'right'});
   await page.mouse.move(w*.65,h*.52); await frames(3);
@@ -107,6 +130,13 @@ async function steer() {
   await frames(6,'x');assert.ok((await state()).speed<.01);
   await key('r');await frames(2);
 }
+async function stabilize(limit) {
+  for(let i=0;i<limit;i++) {
+    if((await state()).stable==='true')return;
+    await frames();
+  }
+  assert.equal((await state()).stable,'true','orbit formation exceeded physical budget');
+}
 async function orbit() {
   await click('plan');await frames();
   await capture('planner');
@@ -120,7 +150,7 @@ async function orbit() {
   s=await capture('cutoff');
   assert.equal(s.piloting,'false');assert.equal(Number(s.engine),0);
   await page.keyboard.down('g');await frames(18);
-  await capture('braking');await frames(40);
+  await capture('braking');if(legacy)await frames(40);else await stabilize(92);
   await page.keyboard.up('g');await frames(5);
   s=await capture('orbit');
   assert.equal(s.stable,'true');assert.equal(s.orbit,'orbit');
@@ -143,7 +173,7 @@ async function alternatives() {
   await click('modeExplore');
   await click('direction');
   await page.locator('#height').focus();await key('ArrowRight');
-  await click('orbitStart');await frames(60);
+  await click('orbitStart');await frames();await stabilize(119);
   const auto=await capture('auto');
   assert.equal(auto.stable,'true');assert.equal(auto.mode,'explore');assert.equal(auto.piloting,'true');
   assert.ok(Math.abs(Number(auto.altitude)-4.5)<.08);
@@ -163,7 +193,7 @@ async function localOrbit() {
   await open();
   await key('o');
   await page.locator('#height').focus();await key('Home');
-  await click('orbitStart');await frames(67,'g');await frames(3);
+  await click('orbitStart');await page.keyboard.down('g');await stabilize(120);await page.keyboard.up('g');await frames(3);
   const low = await capture('low-orbit');
   assert.ok(Number(low.altitude)<1.05 && Number(low.altitude)>.95);
   assert.equal(low.stable,'true');
@@ -189,7 +219,7 @@ async function skimming() {
   await click('plan');await click('landStart');await frames();
   await page.keyboard.down('g');
   let cloud=false;
-  for(let i=0;i<85;i++) {
+  for(let i=0;i<145 && !(await state()).landed;i++) {
     await frames();
     if (!cloud && (await state()).field==='cloud') {
       await capture('cloud-transit');
@@ -230,7 +260,7 @@ async function touch() {
   await frames(1);
   assert.equal((await state()).piloting,'false');
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await button('burn')]});
-  await frames(53);
+  await stabilize(112);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await frames(2);
   const s=await capture('phone-orbit');assert.equal(s.stable,'true');assert.equal(s.recoveries,'0');
@@ -257,10 +287,12 @@ async function touch() {
 }
 try {
   browser=await launchBrowser({hardware});
+  await open(false,true);await steer();await page.close();
+  await open(false,true);await orbit();await page.close();
   await open();await steer();await page.close();
   await open();await orbit();await alternatives();await touch();
   await skimming();
-  if (hardware) await localOrbit();
+  await localOrbit();
   assert.deepEqual(report.errors,[]);
   report.passed=true;
   console.log('PASS aiming, independent look, translation, unpowered orbit, descent, launch, takeover, manual and offline touch');

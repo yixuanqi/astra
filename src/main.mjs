@@ -320,7 +320,10 @@ function start() {
     }
     if (metrics) {
       hud.dataset.layout=layoutId;
+      hud.dataset.crossings=JSON.stringify(state.fields);
+      hud.dataset.attitude=rig.camera.quaternion.toArray().join(',');
       hud.dataset.epoch=state.inputEpoch;
+      hud.dataset.accel=Math.hypot(...state.engine);
       hud.dataset.events=state.eventSeq;
       hud.dataset.samples=state.safeSamples;
       hud.dataset.saved=journal.anchors.length;

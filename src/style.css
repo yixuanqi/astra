@@ -208,6 +208,7 @@ nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a
 #guide .options [aria-pressed]:before{content:"";width:6px;height:6px;border-radius:50%;background:#7c8690}
 #guide .options [aria-pressed=true]:before{background:var(--ice);box-shadow:0 0 8px var(--ice)}
 dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
+dialog button{touch-action:manipulation}
 @media(pointer:coarse),(max-width:760px){
   #map span{display:none}#map{padding:0}
   #brake,#cruise{position:absolute;min-width:50px;padding:0 9px;font-size:12px;right:calc(var(--gap) + 78px);border-radius:25px}
@@ -372,6 +373,10 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
   #routeName { letter-spacing:0 }
   .burnRow button { padding:0 5px }
   #parameters { gap:4px }
+}
+@media(max-width:365px) and (max-height:700px) {
+  #hud[data-cabin=false] #scan{bottom:calc(var(--bottom) + 48px);padding:3px;gap:0}
+  #hud[data-cabin=false] #scan small{margin-top:0}
 }
 @media(max-height:590px) and (min-width:511px) {
   #flightPlan { left:auto; right:var(--gap); top:58px; width:218px; padding:5px 9px 9px }

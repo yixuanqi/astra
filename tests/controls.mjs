@@ -6,12 +6,15 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {startServer} from '../tools/serve.mjs';
 import {launchBrowser} from './launch.mjs';
+import {sessionCommands} from './lifecycle.mjs';
+import {layoutId} from '../src/catalog.mjs';
 
-const output = fileURLToPath(new URL('../reports/browser/controls/',import.meta.url));
+const output = join(process.env.ASTRA_UI_RESULTS ?? fileURLToPath(new URL('../reports/browser/',import.meta.url)),'controls');
 mkdirSync(output,{recursive:true});
 const report = {
   passed:false, scope:'Chromium CDP touch emulation, Web Audio graph and background lifecycle. No physical device or sound-level measurement.',
   captures:[], states:{}, controls:{}, audio:{contexts:[],nodes:[]}, errors:[],
+  layoutId,platform:process.platform,clock:'real',graphics:[],
 };
 const {server,url} = await startServer();
 let browser, page, cdp;
@@ -40,6 +43,12 @@ async function open(touch) {
   await page.goto(url+'astra/?quality=low');
   await page.locator('#hud').waitFor({state:'visible'});
   await until('tick',1);
+  report.graphics.push(await page.locator('#space').evaluate(canvas=>{
+    const gl=canvas.getContext('webgl2'), info=gl.getExtension('WEBGL_debug_renderer_info');
+    return {renderer:gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+      dpr:devicePixelRatio,buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],
+      offline:!navigator.onLine,quality:document.getElementById('hud').dataset.quality};
+  }));
   assert.deepEqual(report.errors, []);
 }
 
@@ -64,8 +73,9 @@ async function until(field, value) {
 }
 
 async function capture(name) {
-  await page.screenshot({path:join(output,name+'.png')});
+  const png=await page.screenshot({path:join(output,name+'.png')});
   report.captures.push({file:name+'.png',viewport:page.viewportSize()});
+  return png;
 }
 
 async function layout(name, width, height) {
@@ -84,7 +94,30 @@ async function layout(name, width, height) {
     }));
   });
   report.controls[name] = boxes;
-  await capture(name);
+  const png=await capture(name);
+  // Inspect the composited frame next to the rocket. A lost WebGL frame
+  // can still have a perfectly healthy DOM and a fully painted HUD.
+  const pixels=await page.evaluate(async bytes=>{
+    const frame=new Image();
+    frame.src='data:image/png;base64,'+bytes;
+    await frame.decode();
+    const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+    canvas.width=frame.width;canvas.height=frame.height;
+    ctx.drawImage(frame,0,0);
+    const w=Math.floor(frame.width*.22), h=Math.floor(frame.height*.15);
+    const x=Math.floor(.39*frame.width), y=Math.floor(.58*frame.height);
+    const {data}=ctx.getImageData(x,y,w,h);
+    let dark=0,lit=0;
+    for(let i=0;i<data.length;i+=4) {
+      const peak=Math.max(data[i],data[i+1],data[i+2]);
+      if (peak>110) lit++;
+      if (peak<70) dark++;
+    }
+    return {x,y,w,h,dark,lit,uncovered:document.elementFromPoint(innerWidth*.5,innerHeight*.65).id==='space'};
+  },png.toString('base64'));
+  report.captures.at(-1).rocket=pixels;
+  assert.ok(pixels.uncovered && pixels.dark>10 && pixels.lit>10,
+    'empty or covered rocket viewport '+name+' '+JSON.stringify(pixels));
   for (const [id,box] of Object.entries(boxes)) {
     assert.ok(box.inside && box.hit && box.width >= 32 && box.height >= 32,
       name+' #'+id+' unreachable or clipped '+JSON.stringify(box));
@@ -157,6 +190,22 @@ async function touchFlight() {
   assert.equal((await state('doubleTap')).hidden,false);
   const landscape = await layout('landscape',844,390);
   await twoThumbs('landscape',landscape);
+  const narrow=await layout('narrow',320,640);
+  await twoThumbs('narrow',narrow);
+  // Rotate while both contacts are captured. No old move may reignite.
+  const drive={id:2,x:narrow.boost.x,y:narrow.boost.y};
+  await touch('touchStart',[{id:1,x:narrow.stick.x+22,y:narrow.stick.y},drive]);
+  await until('throttle',1);
+  await page.setViewportSize({width:844,height:390});
+  await until('throttle',0);
+  const after=await state('rotated');
+  assert.equal(await page.locator('.pressed').count(),0);
+  assert.equal(await page.locator('#stick i').evaluate(knob=>knob.style.transform),'');
+  await touch('touchCancel');
+  await until('tick',after.tick+30);
+  assert.equal((await state()).throttle,0);
+  await capture('rotated');
+  await page.keyboard.press('r');
   await layout('tablet-portrait',820,1180);
   await layout('tablet-landscape',1180,820);
   await page.context().close();
@@ -196,33 +245,6 @@ async function switches() {
   await settings(true,true,false);
   assert.equal(report.audio.contexts.length,1);
   await page.context().close();
-}
-
-// Playwright enables focus emulation for its pages, forcing them to stay
-// visible. Use a separate, browser-owned target in the same Chromium instance
-// so the game receives trusted visibility events when Chrome freezes it.
-function sessionCommands(controller, sessionId) {
-  let seq = 0;
-  return (method,params = {}) => new Promise((resolve,reject) => {
-    const id = ++seq;
-    const event = 'Target.receivedMessageFromTarget';
-    function receive(packet) {
-      if (packet.sessionId !== sessionId) return;
-      const msg = JSON.parse(packet.message);
-      if (msg.id !== id) return;
-      clearTimeout(timer);
-      controller.off(event,receive);
-      if (msg.error) reject(new Error(method + ' ' + msg.error.message));
-      else resolve(msg.result);
-    }
-    const timer = setTimeout(() => {
-      controller.off(event,receive);
-      reject(new Error(method+' timed out'));
-    },45_000);
-    controller.on(event,receive);
-    controller.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({id,method,params})})
-      .catch(error => receive({sessionId,message:JSON.stringify({id,error:{message:error.message}})}));
-  });
 }
 
 async function background() {
