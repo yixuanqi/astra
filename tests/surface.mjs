@@ -23,7 +23,8 @@ try {
     if (path==='/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
     if (!['/catalog.mjs','/surface.mjs','/world.mjs','/phenomena.mjs','/sky.mjs','/three.js',
-      '/tuning.mjs','/environment.mjs','/encounters.mjs','/flight.mjs','/orbit.mjs','/recovery.mjs'].includes(path)) {
+      '/tuning.mjs','/environment.mjs','/encounters.mjs','/flight.mjs','/orbit.mjs','/recovery.mjs',
+      '/quality.mjs'].includes(path)) {
       return route.abort();
     }
     return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
@@ -37,6 +38,7 @@ try {
     const {createSky} = await import('/sky.mjs');
     const {createFlightSession} = await import('/flight.mjs');
     const {flightConfig} = await import('/tuning.mjs');
+    const {createQuality} = await import('/quality.mjs');
     const world = createWorld(bodies), sky = createSky();
     const renderer = new T.WebGLRenderer({preserveDrawingBuffer:true});
     const w = innerWidth, h = innerHeight;
@@ -50,7 +52,7 @@ try {
     const prev = new Uint8Array(pixels.length);
     const hole = bodies.find(b=>b.id==='hole');
     const info = () => ({programs:renderer.info.programs.length,...renderer.info.memory});
-    window.draw = ({bodyId,height,pitch,normal,time,quality,mask,touch,control}) => {
+    window.draw = ({bodyId,height,pitch,normal,time,quality,mask,touch,control,clear=0xff00ff}) => {
       const body = bodies.find(b=>b.id===bodyId);
       const up = new T.Vector3().fromArray(normal).normalize();
       const sun = new T.Vector3(.86,.51,-.34).normalize();
@@ -73,7 +75,7 @@ try {
         .addScaledVector(up,Math.sin(angle)));
       world.update(time,state,quality,false,camera);
       // A magenta clear would show through a crack in the near-facing hemisphere.
-      renderer.setClearColor(0xff00ff);
+      renderer.setClearColor(clear);
       renderer.clear();
       if (!mask) sky.render(renderer,camera,time,hole,quality,state);
       renderer.render(world.scene,camera);
@@ -108,6 +110,24 @@ try {
       }
       return {position:camera.position.toArray(),contact:state.contact,resources:info(),error:gl.getError(),holes,clipped,streak,
         deviation:Math.sqrt(sum2/count-(sum/count)**2),detail:detail/count,delta:delta/(count*3)};
+    };
+    window.qualitySwitch = () => {
+      const sizes = [];
+      const detail = createQuality(gl,renderer,{resize:(w,h)=>sizes.push([w,h])},'high');
+      const pixel = new Uint8Array(4);
+      function read() {
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        return [...pixel];
+      }
+      renderer.setClearColor(0x3399ee);
+      renderer.clear();
+      const before = read();
+      detail.cycle();
+      detail.toggle();
+      const after = read(), immediate = sizes.length;
+      detail.resize();
+      detail.resize(); // A redundant resize must not clear another frame.
+      return {before,after,immediate,sizes,error:gl.getError()};
     };
     window.release = () => {
       sky.dispose();
@@ -165,6 +185,23 @@ try {
       assert.ok(active.delta>.015,id+' visible spray on '+touch);
     }
   }
+  // Hit a mesh vertex head-on. Here 0.001 u is inside the 0.006 u near
+  // plane. Identical output against two clears catches partial leaks too.
+  const giant = {normal:[0,0,1]};
+  const warm = await shot('giant-approach','rings',40,-90,giant);
+  for (const quality of ['high','low']) {
+    const camera = {...giant,quality,mask:true};
+    const deep = await shot('giant-limit-'+quality,'rings',.001,-90,camera);
+    const check = await shot('giant-black-'+quality,'rings',.001,-90,{...camera,clear:0});
+    assert.equal(check.delta,0,'pressure boundary leaked the background at '+quality);
+    assert.deepEqual(deep.resources,warm.resources,'first plunge must reuse warm shaders');
+  }
+  const change = report.qualitySwitch = await page.evaluate(()=>window.qualitySwitch());
+  assert.equal(change.error,0);
+  assert.equal(change.immediate,0,'quality controls must defer buffer changes until redraw');
+  assert.ok(change.before[2]>150);
+  assert.deepEqual(change.after,change.before,'inter-frame resize cleared a paused view');
+  assert.deepEqual(change.sizes,[[viewport.width,viewport.height]]);
   report.released = await page.evaluate(()=>window.release());
   assert.deepEqual(report.released,{geometries:0,programs:0,textures:0});
   assert.deepEqual(report.errors,[]);

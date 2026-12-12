@@ -9,7 +9,19 @@ const additive = {
 const vertexShader = /* glsl */ `
   varying vec3 local, vRay, normalWorld;
   varying vec2 coord;
+  #ifdef GIANT_CLOUDS
+    uniform vec3 uEye;
+    uniform float uRadius;
+  #endif
   void main() {
+    #ifdef GIANT_CLOUDS
+      // Warm the shader on approach. Until the deck fades in, send
+      // degenerate triangles outside the frustum so no ray is marched.
+      if (length(uEye)>=uRadius+2.) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+      }
+    #endif
     local = position;
     normalWorld = mat3(modelMatrix)*normal;
     coord = uv;
@@ -98,7 +110,7 @@ const rings = ringProfile + /* glsl */ `
 // Clip the integration to the visible chord, including the case where the
 // observer is already in the banks. There is no walkable surface here.
 const storm = /* glsl */ `
-  uniform float uCloudHeight;
+  uniform float uCloudHeight, uNear;
   uniform int uLayers;
   void main() {
     vec3 ray = normalize(vRay);
@@ -109,7 +121,8 @@ const storm = /* glsl */ `
     float span = sqrt(max(0.,outer*outer-miss));
     float front = max(0.,-b-span);
     float bottom = uRadius*uRadius-miss;
-    float end = bottom>0. && b<0. ? -b-sqrt(bottom) : -b+span;
+    bool hitsCore = bottom>0. && b<0.;
+    float end = hitsCore ? -b-sqrt(bottom) : -b+span;
     float ds = clamp(end-front,0.,2.4)/float(uLayers);
     float pressure = 1.-smoothstep(.0,uCloudHeight,h);
     vec3 color = vec3(0.);
@@ -133,6 +146,12 @@ const storm = /* glsl */ `
       trans *= 1.-opacity;
     }
     float local = 1.-smoothstep(uCloudHeight+.16,2.,h);
+    // At the last fraction of a unit the pressure boundary may be in
+    // front of the near clip plane. Seal only rays that reach the core.
+    if (hitsCore) {
+      float viewDepth = -end*(mat3(viewMatrix)*ray).z;
+      trans *= smoothstep(uNear,4.*uNear,viewDepth);
+    }
     gl_FragColor = vec4(color/max(.00001,1.-trans),(1.-trans)*local);
     #include <colorspace_fragment>
   }
@@ -149,14 +168,18 @@ function planet(root, body, uniforms, sphere) {
   ring.scale.copy(globe.scale);
   ring.quaternion.setFromUnitVectors(new V(0,0,1),uniforms.uAxis.value);
   uniforms.uCloudHeight = {value:mediumConfig.giantCloudTop};
+  uniforms.uNear = {value:0};
   // Active only within the innermost ring gap. The visible chord lies
   // completely in front of the pressure boundary at these distances.
   const deck = surface(root,sphere,uniforms,storm,{
+    defines:{GIANT_CLOUDS:1},
     transparent:true,depthWrite:false,depthTest:false,side:THREE.BackSide,
   });
+  deck.onBeforeRender = (renderer,scene,camera) => { uniforms.uNear.value = camera.near; };
   deck.scale.setScalar(body.radius+mediumConfig.giantCloudTop+.02);
   deck.renderOrder = 1;
-  return () => { deck.visible = uniforms.uEye.value.length() < body.radius + 2.; };
+  // Compile with about a second to spare even when cruising at 76 u/s.
+  return () => { deck.visible = uniforms.uEye.value.length() < body.radius + 80.; };
 }
 
 const starlight = /* glsl */ `

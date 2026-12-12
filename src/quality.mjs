@@ -40,18 +40,25 @@ export function createQuality(gl,renderer,rig,requested) {
   if (tier !== 'low') tier = 'high';
   const governor = resolutionGovernor(target,software ? .80 : .62);
   let scale = 1, adaptive = true;
+  let width = 0, height = 0, pixelRatio = 0;
   function resize() {
+    // Keep the last valid projection through transient zero-size windows.
+    if (innerWidth<=0 || innerHeight<=0) return;
     const pixels = budgets[tier === 'low' && software ? 'software' : tier];
     const ratio = Math.min(devicePixelRatio,Math.sqrt(pixels/(innerWidth*innerHeight)))*scale;
-    renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
-    rig.resize(innerWidth,innerHeight);
+    // Even assigning the same canvas dimensions clears its backbuffer.
+    if (width===innerWidth && height===innerHeight && pixelRatio===ratio) return;
+    width = innerWidth; height = innerHeight; pixelRatio = ratio;
+    renderer.setDrawingBufferSize(width,height,ratio);
+    rig.resize(width,height);
   }
   function sample(ms) {
     if (!adaptive) return;
     const next = governor.sample(ms);
     if (next !== scale) { scale = next; resize(); }
   }
+  // UI changes schedule a resize in the same animation frame as redraw.
   return {get tier(){return tier;}, get adaptive(){return adaptive;}, resize,sample,
-    cycle(){tier = tier === 'low' ? 'high':'low'; governor.reset(); scale = 1; resize();},
-    toggle(){adaptive = !adaptive; governor.reset(); scale = 1; resize();}};
+    cycle(){tier = tier === 'low' ? 'high':'low'; governor.reset(); scale = 1;},
+    toggle(){adaptive = !adaptive; governor.reset(); scale = 1;}};
 }
