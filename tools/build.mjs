@@ -10,7 +10,7 @@ export const dist = join(root, 'dist');
 // the archived HTML, repository metadata, test fixtures or browser reports.
 const assets = new Map([
   ...musicFiles.map(path => [path, path]),
-  ...['index.html', 'src/style.css', 'src/main.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
+  ...['index.html', 'src/style.css', 'src/main.mjs', 'src/opening.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
     'src/world.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
     'src/instruments.mjs', 'src/audio.mjs', 'src/sound-controls.mjs', 'src/foley.mjs', 'src/mechanical-motion.mjs', 'src/vehicle-motion.mjs', 'src/mechanics.mjs',
     'src/music-score.mjs', 'src/envelope.mjs', 'src/music-director.mjs', 'src/music.mjs', 'src/music-bank.mjs', 'src/journal.mjs', 'src/chart.mjs',

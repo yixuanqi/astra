@@ -131,7 +131,7 @@ async function capture(name, sceneOnly = false) {
 
 async function desktop() {
   await openPage(false);
-  await page.goto(url + '?quality=low');
+  await page.goto(url + '?start=flight&quality=low');
   await ready();
   const start = await state('spawn');
   assert.equal(start.focus, 'belt');
@@ -216,7 +216,7 @@ async function desktop() {
   await advance(8);
   await state('resumed');
 
-  await page.goto(url + 'PhotoGallery/astra/?quality=low&lens=off');
+  await page.goto(url + 'PhotoGallery/astra/?start=flight&quality=low&lens=off');
   await ready();
   await state('opticalControl');
   await capture('outer-straight', true);
@@ -230,7 +230,7 @@ async function lensPass(enabled) {
   await page.setViewportSize({width:640,height:360});
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
-  await page.goto(url+'astra/?quality=low&lens='+(enabled?'on':'off'));
+  await page.goto(url+'astra/?start=flight&quality=low&lens='+(enabled?'on':'off'));
   async function pilot(key,n) {
     if(key) await page.keyboard.down(key);
     for(let i=0;i<n;i++) await page.clock.fastForward(100);
@@ -264,7 +264,7 @@ async function alternateRoute() {
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
   await page.context().setOffline(true);
-  await page.goto(new URL('../offline/ASTRA.html?quality=low', import.meta.url).href);
+  await page.goto(new URL('../offline/ASTRA.html?start=flight&quality=low', import.meta.url).href);
   async function fly(key, frames) {
     if (key) await page.keyboard.down(key);
     for (let n = 0; n < frames; ++n) await page.clock.fastForward(100);
@@ -327,7 +327,7 @@ async function alternateRoute() {
 
 async function mobile() {
   await openPage(true);
-  await page.goto(url + 'astra/?quality=low');
+  await page.goto(url + 'astra/?start=flight&quality=low');
   await ready();
   // CDP sends real browser touch events, including the cancellation path that
   // a synthesized click or a short Playwright tap would skip.
@@ -368,7 +368,7 @@ try {
   for (const enabled of [true,false]) {
     await openPage(false);
     await mountLegacyCatalog(page);
-    await page.goto(url+'astra/?quality=low&lens='+(enabled?'on':'off'));
+    await page.goto(url+'astra/?start=flight&quality=low&lens='+(enabled?'on':'off'));
     await ready();
     await capture(enabled?'legacy-on':'legacy-off',true);
     await page.close();

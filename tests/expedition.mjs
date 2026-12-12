@@ -22,7 +22,7 @@ async function open(width,height,init) {
   if(init) await page.addInitScript(init);
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
-  await page.goto(url+'astra/?metrics=1&quality='+(hardware?'high':'low'));
+  await page.goto(url+'astra/?start=flight&metrics=1&quality='+(hardware?'high':'low'));
   await fly(null,2);
 }
 const state = ()=>page.locator('#hud').evaluate(h=>({...h.dataset,speed:Number(document.querySelector('#speed').textContent)}));

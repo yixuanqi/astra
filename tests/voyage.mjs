@@ -142,7 +142,7 @@ export async function replay(name,routes) {
       try {
         await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
         await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
-        const suffix='?quality='+(hardware?'high':'low')+'&metrics=1';
+        const suffix='?start=flight&quality='+(hardware?'high':'low')+'&metrics=1';
         await page.goto(offline?new URL('../offline/ASTRA.html'+suffix,import.meta.url).href:url+'astra/'+suffix);
         await step(2);
         report.device=await page.locator('#space').evaluate(c=>{

@@ -14,8 +14,8 @@ mkdirSync(out,{recursive:true});
 const report={passed:false,scope:'Chromium, simulated display clock, real Web Audio before the device. No speaker measurement.',
   renderer:[],requests:[],errors:[],states:{},changes:[],captures:[]};
 const {url,server}=await startServer();
-const web=url+'astra/?metrics=1&quality=low';
-const offline=new URL('../offline/ASTRA.html?metrics=1&quality=low',import.meta.url).href;
+const web=url+'astra/?start=flight&metrics=1&quality=low';
+const offline=new URL('../offline/ASTRA.html?start=flight&metrics=1&quality=low',import.meta.url).href;
 let browser,page,mode;
 
 // A parallel, unconnected analyser observes the signal feeding the destination.

@@ -52,8 +52,8 @@ async function open(name,{offline=false,prepare}={}) {
   await page.clock.pauseAt(new Date('2026-01-01T08:01:00Z'));
   if (prepare) await page.addInitScript(prepare);
   if (offline) await page.context().setOffline(true);
-  const target=offline ? new URL('../offline/ASTRA.html?quality=low&metrics',import.meta.url).href :
-    url+'PhotoGallery/astra/?quality=low&metrics';
+  const target=offline ? new URL('../offline/ASTRA.html?start=flight&quality=low&metrics',import.meta.url).href :
+    url+'PhotoGallery/astra/?start=flight&quality=low&metrics';
   await page.goto(target);
   await step(2);
   const s=await read();
@@ -272,7 +272,7 @@ async function incidentBackground() {
   };
   try {
     await send('Emulation.setDeviceMetricsOverride',{width:800,height:500,mobile:false,deviceScaleFactor:1});
-    await send('Page.navigate',{url:url+'astra/?quality=low&metrics'});
+    await send('Page.navigate',{url:url+'astra/?start=flight&quality=low&metrics'});
     const deadline=performance.now()+60_000;
     while (!await readTarget(()=>Number(document.querySelector('#hud')?.dataset.tick)>0)) {
       if (performance.now()>deadline) throw Error('background test did not load');

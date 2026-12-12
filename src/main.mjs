@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createOpening} from './opening.mjs';
 import {createFlightSession} from './flight.mjs';
 import {createRocket} from './rocket.mjs';
 import {createRover} from './rover.mjs';
@@ -29,7 +30,7 @@ const hole = {...bodies.find(b=>b.kind === 'lens'),lensing:params.get('lens') !=
 function fallback(message) {
   sim.setPaused(true);
   if (panel.open) panel.close();
-  hud.hidden = $('studio').hidden = true;
+  hud.hidden = $('studio').hidden = $('opening').hidden = true;
   boot.hidden = false;
   boot.textContent = message+'　观测记录 '+sim.snapshot().records.length+' 条';
   const reload = document.createElement('button');
@@ -56,7 +57,8 @@ function start() {
   key.position.set(5,6,-1);
   const rim = new THREE.DirectionalLight(0x80caff, 2.5);
   rim.position.set(-4,1,-3);
-  ship.add(rocket.root, key, rim, new THREE.HemisphereLight(0xf7fbff,0x939ec6,1.25));
+  const ambient = new THREE.HemisphereLight(0xf7fbff,0x939ec6,1.25);
+  ship.add(rocket.root, key, rim, ambient);
 
   const prefs = {motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,predict:false};
   let last = 0, paused = false, photo = false, withShip = true, lost = false, disposed = false;
@@ -76,6 +78,24 @@ function start() {
   world.scene.add(chart.course,navigation.ring);
 
   const audioUI=createSoundControls(sound,state,rover,ui);
+  const opening=params.get('start')==='flight' ? null : createOpening({
+    renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
+    audioUI,prefs,anchor:journal.anchors.length ? sim.recentSafe() : null,menu,launch,
+  });
+  function launch(fromSave) {
+    release();
+    last=0;
+    sim.setPaused(false);
+    if (fromSave) {
+      const restored=sim.recoverRecent();
+      sim.snapshot(state);
+      resetFlight();
+      if (!restored) ui.tell('航迹暂不可用　·　已从起点出发');
+      if (prefs.motion) canvas.animate([{opacity:0},{opacity:1}],{duration:480,easing:'ease-out'});
+    }
+    sync();
+    draw(0);
+  }
 
   function release() {
     input.release();
@@ -129,12 +149,13 @@ function start() {
     hud.dataset.quality = quality.tier;
     $('detail').textContent = '画质 · '+(quality.tier==='high'?'精细':'流畅');
     hud.dataset.paused = paused || photo;
-    hud.hidden = clean || photo || lost;
+    hud.hidden = clean || photo || lost || !!opening?.active;
     $('studio').hidden = !photo || lost;
     dirty = true;
   }
   let savedRevision=-1, lastFlush=-Infinity, warnedStorage=false, interrupted=-1;
   function saveProgress() {
+    if (opening?.active) return;
     if (savedRevision!==state.safeRevision) {
       journal.saveAnchors(sim.safeAnchors());
       savedRevision=state.safeRevision;
@@ -147,7 +168,7 @@ function start() {
     command = input.read(navigation.mode,state.inputEpoch);
     last = 0;
     sound.pause(paused || photo || lost);
-    sim.setPaused(paused || photo || lost);
+    sim.setPaused(paused || photo || lost || !!opening?.active);
     if (paused || photo || lost) saveProgress();
     sync();
   }
@@ -167,6 +188,9 @@ function start() {
       closePanel();
       return;
     }
+    panel.classList.toggle('fromTitle',!!opening?.active);
+    $('guide').querySelector('h1').textContent=opening?.active?'飞行设置':'飞行已暂停';
+    $('close').setAttribute('aria-label',opening?.active?'返回主菜单':'继续飞行');
     panel.dataset.section = section;
     for (const name of ['book','guide','atlas','planner']) $(name).hidden = name !== section;
     navigation.show(section);
@@ -231,7 +255,7 @@ function start() {
   function markers() { ui.markers(); sync(); }
   function prediction() { prefs.predict = !prefs.predict; sync(); }
   function handleKey(code) {
-    if (lost) return false;
+    if (lost || opening?.active) return false;
     const tools = !paused || panel.dataset.section==='guide';
     if (code === 'Escape') { if (photo) studio(); else menu(paused?null:'guide'); }
     else if (code === 'KeyR') recover();
@@ -258,7 +282,7 @@ function start() {
     rover:()=>!!rover.state, grounded:()=>!!state.landed,
     rig,clean:()=>clean,override:navigation.takeover,aimed:navigation.detach,
     key:handleKey,engage:audioUI.engage,zoom,look(x,y){rig.look(x,y); dirty = true;},doubleTap(){if (clean && !photo) hide(); else center();},
-  },()=>lost || paused?'paused':photo?'photo':'fly');
+  },()=>lost || paused || opening?.active?'paused':photo?'photo':'fly');
   ui.onPoint = input.point;
   canvas.ondblclick = ()=>{if (clean && !photo) hide();};
   $('log').onclick = ()=>menu('book');
@@ -301,7 +325,8 @@ function start() {
   document.addEventListener('visibilitychange',()=>{
     last = 0;
     release();
-    if (document.hidden && !paused && !lost) menu('guide');
+    if (opening?.active) sound.pause(document.hidden || paused || lost);
+    else if (document.hidden && !paused && !lost) menu('guide');
   });
   canvas.addEventListener('webglcontextlost',e=>{
     e.preventDefault();
@@ -314,6 +339,12 @@ function start() {
     renderer.info.autoReset = !metrics;
     boot.hidden = true;
     quality.resize();
+    if (opening?.active) {
+      $('opening').hidden=false;
+      paused=false;
+      freeze();
+      return;
+    }
     menu('guide');
     draw(0);
     ui.tell('图形已恢复　·　航迹已保留');
@@ -448,6 +479,22 @@ function start() {
     if (disposed) return;
     requestAnimationFrame(frame);
     if (lost || document.hidden) return;
+    if (opening?.active) {
+      // A queued RAF timestamp can predate shader warm-up by seconds.
+      now=performance.now();
+      const elapsed=last ? Math.max(0,now-last) : 0;
+      // Limit the unhurried menu to 30 fps. Don't feed that intentional
+      // pacing to the adaptive resolution governor.
+      if (opening.resting && !dirty && !resizePending && elapsed<32 && last) return;
+      last=now;
+      if (paused && !dirty && !resizePending) return;
+      if (resizePending) {quality.resize();resizePending=false;}
+      if (!paused && !opening.resting) quality.sample(elapsed);
+      opening.draw(paused?0:elapsed/1000,state,dirty);
+      dirty=false;
+      if (opening.active && !paused) sound.preview(state,rig.camera);
+      return;
+    }
     if (photo || paused) { if (dirty) draw(0); return; }
     const ms = last ? Math.max(0,now-last) : 0;
     last = now;
@@ -462,12 +509,22 @@ function start() {
     disposed = true;
     chart.course.removeFromParent();
     navigation.dispose(); chart.dispose(); cabin.dispose(); ground.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
+    opening?.dispose();
     sound.dispose(); renderer.dispose();
   });
   quality.resize();
+  if (opening) {
+    sim.setPaused(true);
+    // Submit the first frame under the loader. Cold shader compilation
+    // must not consume the opening's sunrise.
+    opening.draw(0,state);
+  }
   sync();
-  boot.hidden = true;
-  requestAnimationFrame(frame);
+  if (!opening) boot.hidden=true;
+  requestAnimationFrame(now=>{
+    if (!lost) boot.hidden=true;
+    frame(now);
+  });
 }
 try { start(); } catch (err) {
   console.error(err);

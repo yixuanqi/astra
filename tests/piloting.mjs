@@ -79,7 +79,7 @@ async function open(touch=false, historical=false) {
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
   if (touch) await page.context().setOffline(true);
-  const suffix='?quality='+(hardware?'high':'low')+'&metrics=1';
+  const suffix='?start=flight&quality='+(hardware?'high':'low')+'&metrics=1';
   await page.goto(touch?new URL('../offline/ASTRA.html'+suffix,import.meta.url).href:url+'astra/'+suffix);
   await frames(2);
   assert.equal((await state()).mode,'guided');

@@ -147,7 +147,7 @@ async function measure(browser, url, scene) {
     if (res.status() >= 400) report.errors.push(res.status() + ' ' + res.url());
   });
   try {
-    await page.goto(url + '?quality='+tier+'&metrics=1');
+    await page.goto(url + '?start=flight&quality='+tier+'&metrics=1');
     await page.waitForFunction(() => Number(document.querySelector('#hud').dataset.tick) > 0);
     trace.graphics = await page.evaluate(() => {
       const gl = document.querySelector('#space').getContext('webgl2');

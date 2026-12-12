@@ -79,7 +79,7 @@ async function open(touch) {
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
   if (touch) await page.context().setOffline(true);
-  await page.goto(touch ? new URL('../offline/ASTRA.html?quality=low',import.meta.url).href : url+'astra/?quality=low');
+  await page.goto(touch ? new URL('../offline/ASTRA.html?start=flight&quality=low',import.meta.url).href : url+'astra/?start=flight&quality=low');
   await frames(2);
   report.renderer = await page.locator('#space').evaluate(canvas=>{
     const gl = canvas.getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');

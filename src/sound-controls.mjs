@@ -24,7 +24,11 @@ export function createSoundControls(sound,state,rover,ui) {
     button.setAttribute('aria-pressed',String(on));
     button.textContent=retry?'重试开声':on?(zero?'音量为零':'声音 · 开'):muted?'已静音':'开启声音';
     $('restoreMix').hidden=!zero;
-    $('resume').textContent=on && !zero ? '继续飞行并恢复声音' : '继续飞行';
+    const title=$('titleSound');
+    title.setAttribute('aria-pressed',String(on && !zero));
+    title.querySelector('span').textContent=zero?'恢复音量':retry?'重试开声':on?'声音已开':muted?'已静音':'开启声音';
+    $('resume').textContent=!$('opening').hidden ? '返回主菜单' :
+      on && !zero ? '继续飞行并恢复声音' : '继续飞行';
     bar.hidden=!retry && (on || dismissed);
     $('soundAction').textContent=zero?'恢复音量':retry?'重试开声':'开启声音';
     $('soundHint').textContent=zero?'三项音量均为零':retry?'请点按开启声音':muted?'已记住静音选择':'驾驶时自动开启';
@@ -76,6 +80,11 @@ export function createSoundControls(sound,state,rover,ui) {
     // Let real thrust and scan transients speak for themselves.
     enable(event.currentTarget===$('space') || event.currentTarget===$('hide') || event.code==='KeyH');
   }
+  $('titleSound').onclick=()=>{
+    if (!silent()) return toggle();
+    restore();
+    enable(true);
+  };
   $('quietFlight').onclick=mute;
   button.onclick=toggle;
   $('enableFlightSound').onclick=()=>{

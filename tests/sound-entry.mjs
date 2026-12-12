@@ -55,7 +55,7 @@ async function open(touch) {
   page.on('pageerror',err=>report.errors.push(err.message));
   page.on('console',msg=>{if(msg.type()==='error')report.errors.push(msg.text().slice(0,250));});
   await page.addInitScript(monitor);
-  await page.goto(url+'astra/?metrics=1&quality=low');
+  await page.goto(url+'astra/?start=flight&metrics=1&quality=low');
   await silent(touch?'touch-ready':'ready');
 }
 async function silent(label) {

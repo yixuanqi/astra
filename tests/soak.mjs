@@ -21,7 +21,7 @@ try {
   const advance=async n=>page.waitForFunction(t=>+document.querySelector('#hud').dataset.tick>=t,+(await snapshot()).tick+n);
   page.on('pageerror',e=>report.errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
-  await page.goto(url+'astra/?quality=high&metrics=1');
+  await page.goto(url+'astra/?start=flight&quality=high&metrics=1');
   await page.waitForFunction(()=>+document.querySelector('#hud').dataset.tick>0);
   report.browser=browser.version();
   report.device=await page.evaluate(()=>{

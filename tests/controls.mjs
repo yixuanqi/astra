@@ -40,7 +40,7 @@ async function open(touch) {
     cdp.on('WebAudio.audioNodeCreated', ({node}) => report.audio.nodes.push(node.nodeType));
     await cdp.send('WebAudio.enable');
   }
-  await page.goto(url+'astra/?quality=low');
+  await page.goto(url+'astra/?start=flight&quality=low');
   await page.locator('#hud').waitFor({state:'visible'});
   await until('tick',1);
   report.graphics.push(await page.locator('#space').evaluate(canvas=>{
@@ -306,7 +306,7 @@ async function background() {
     send('Input.dispatchKeyEvent',{type,code,key,windowsVirtualKeyCode});
   try {
     await send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,mobile:false,deviceScaleFactor:1});
-    await send('Page.navigate',{url:url+'astra/?quality=low'});
+    await send('Page.navigate',{url:url+'astra/?start=flight&quality=low'});
     const deadline = performance.now()+45_000;
     do {
       await sleep(100);
