@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {sceneryQuality} from './catalog.mjs';
 import {addPhenomenon} from './phenomena.mjs';
+import {addSurface} from './surface.mjs';
 
 const V = THREE.Vector3;
 const SUN = new V(.86, .51, -.34).normalize();
@@ -26,106 +27,6 @@ function noiseVolume() {
   tex.needsUpdate = true;
   return tex;
 }
-
-const planetVertex = /* glsl */ `
-  varying vec3 vNormalWorld, vPositionWorld;
-  void main() {
-    vec4 world = modelMatrix * vec4(position, 1.);
-    vNormalWorld = mat3(modelMatrix) * normal;
-    vPositionWorld = world.xyz;
-    gl_Position = projectionMatrix * viewMatrix * world;
-  }
-`;
-
-const oceanFragment = /* glsl */ `
-  uniform sampler3D uField;
-  uniform vec3 uSun;
-  uniform float uTime;
-  uniform int uLayers;
-  varying vec3 vNormalWorld, vPositionWorld;
-
-  float noiseAt(vec3 p) {
-    return texture(uField, p / 64.).r;
-  }
-
-  float turbulence(vec3 p) {
-    float sum = 0.;
-    float gain = .5;
-    for (int i = 0; i < uLayers; i++) {
-      sum += gain * noiseAt(p);
-      p = 2.09 * p.yzx + vec3(18.1, 7.9, 4.3);
-      gain *= .51;
-    }
-    return sum / (1.-gain*2.);
-  }
-
-  vec3 rotateAround(vec3 p, vec3 axis, float a) {
-    return p * cos(a) + cross(axis,p) * sin(a) + axis * dot(axis,p) * (1. - cos(a));
-  }
-
-  void main() {
-    vec3 n = normalize(vNormalWorld);
-    vec3 viewDir = normalize(cameraPosition - vPositionWorld);
-    float incidence = dot(n, uSun);
-    float day = smoothstep(-.10, .29, incidence);
-    float light = pow(max(.0, incidence), .65);
-    float limb = 1. - clamp(dot(n, viewDir), .0, 1.);
-
-    // Ocean shelves rotate under a faster, differentially advected cloud deck.
-    vec3 axis = normalize(vec3(.19, 1., -.21));
-    vec3 p = rotateAround(n, axis, -.009 * uTime);
-    float relief = turbulence(p * 3.7 + vec3(12.1, 3.3, 31.));
-    float shelf = smoothstep(.46, .76, relief);
-    vec3 ocean = mix(vec3(.002, .043, .25), vec3(.008, .51, .58), shelf * shelf);
-    float shine = max(dot(reflect(-uSun, n), viewDir), .0);
-    ocean += vec3(.62,.86,.91) * (.26 * pow(shine, 14.) + .76 * pow(shine, 185.));
-
-    vec3 q = rotateAround(p, axis, -.002 * uTime - .55 * dot(p, axis));
-    vec3 storm = normalize(vec3(.61,.34,.72));
-    float radius = length(q - storm);
-    q = rotateAround(q, storm, 3.8 * exp(-radius * 6.));
-    vec3 flow = vec3(noiseAt(q * 4.), noiseAt(q * 4. + 11.), noiseAt(q * 4. + 26.));
-    float vapor = turbulence(q * vec3(9., 16., 9.) + 2.4 * flow);
-    float cloud = smoothstep(.47, .71, vapor + .045 * sin(q.y * 22.))
-                * smoothstep(.013, .045, radius);
-    float cirrus = smoothstep(.51, .72, turbulence(q * 37. + flow * 5.));
-    // Parallax between the lower deck and its shadow is largest at sunset.
-    float shadow = noiseAt(q*vec3(9.,16.,9.) + 2.4*flow + .14*uSun / max(.27,incidence));
-    ocean *= 1. - .37*smoothstep(.47,.73,shadow)*day;
-    cloud = clamp(cloud + .21 * cirrus, 0., 1.);
-
-    vec3 color = mix(ocean, vec3(.78, .88, .96), cloud);
-    color *= vec3(.002, .005, .019) + day * vec3(.055, .13, .21) + light * vec3(1., .97, .88);
-    color += vec3(.001, .004, .014);
-    float twilight = exp(-124.*incidence*incidence);
-    color += twilight * vec3(.154,.045,.016) * (.17 + .7*cloud + .38*limb);
-    // Broad blue scattering and a narrow sunlit horizon.
-    color += vec3(.012, .24, .87) * pow(limb, 2.3) * (.09 + day);
-    color += vec3(.49, .86, 1.) * pow(limb, 8.) * (.04 + day);
-    gl_FragColor = vec4(color / (1. + .32*color), 1.);
-    #include <colorspace_fragment>
-  }
-`;
-
-const haloFragment = /* glsl */ `
-  uniform vec3 uSun, uCenter;
-  uniform float uRadius;
-  varying vec3 vPositionWorld;
-  void main() {
-    // Distance of closest approach to the planet along this view ray.
-    vec3 ray = normalize(vPositionWorld - cameraPosition);
-    vec3 d = (cameraPosition - uCenter) / uRadius;
-    vec3 tangent = d - dot(d, ray) * ray;
-    float h = max(0., length(tangent) - 1.);
-    float day = smoothstep(-.28, .45, dot(normalize(tangent), uSun));
-    float alpha = (.81 * exp(-68. * h) + .19 * exp(-17. * h))
-                * (1. - smoothstep(.09, .16, h)) * (.09 + .91 * day);
-    vec3 sky = mix(vec3(.016,.18,1.), vec3(.27,.94,1.), exp(-66. * h));
-    sky = mix(sky, vec3(.94,.32,.094), exp(-90.*pow(abs(dot(normalize(tangent),uSun)),2.)));
-    gl_FragColor = vec4(sky, alpha);
-    #include <colorspace_fragment>
-  }
-`;
 
 function grains(points) {
   const geometry = new THREE.BufferGeometry();
@@ -280,26 +181,6 @@ function debris(center, marker) {
   return {belt,normal};
 }
 
-function ocean(scene, body, shared) {
-  const center = new V().fromArray(body.position);
-  const radius = body.visualRadius ?? body.radius;
-  const planet = new THREE.Mesh(shared.sphere, new THREE.ShaderMaterial({
-    vertexShader: planetVertex, fragmentShader: oceanFragment,
-    uniforms: shared.uniforms,
-  }));
-  planet.name = body.id;
-  planet.scale.setScalar(radius);
-  planet.position.copy(center);
-  const halo = new THREE.Mesh(shared.sphere, new THREE.ShaderMaterial({
-    vertexShader: planetVertex, fragmentShader: haloFragment,
-    uniforms: { uSun:shared.uniforms.uSun, uCenter: { value: center }, uRadius: { value: radius } },
-    side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  halo.position.copy(center);
-  halo.scale.setScalar(radius*1.16);
-  scene.add(planet,halo);
-}
-
 export function createWorld(bodies) {
   const scene = new THREE.Scene();
   const uTime = {value:0}, uLayers = {value:6}, uSamples = {value:24};
@@ -311,7 +192,7 @@ export function createWorld(bodies) {
   const byId = new Map(bodies.map(b => [b.id,b]));
   const animate = [];
   for (const body of bodies) {
-    if (body.kind === 'ocean') ocean(scene,body,shared);
+    if (body.kind === 'ocean' || body.kind === 'rogue') addSurface(scene,body,shared);
     else if (body.kind === 'belt') {
       const parent = byId.get(body.parent);
       const {belt,normal} = debris(new V().fromArray(parent.position),new V().fromArray(body.position));

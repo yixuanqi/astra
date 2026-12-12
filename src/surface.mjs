@@ -1,0 +1,345 @@
+import * as THREE from 'three';
+
+// Back faces provide conservative ray coverage outside and inside each shell.
+// The actual surface and its depth are analytic, even at landing height.
+const vertexShader = /* glsl */ `
+  varying vec3 vRay;
+  uniform vec3 uCenter;
+  void main() {
+    vec3 eye = (mat3(modelMatrix) * position) - (cameraPosition-uCenter);
+    vRay = eye;
+    gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * eye, 1.);
+  }
+`;
+
+const common = /* glsl */ `
+  uniform sampler3D uField;
+  uniform vec3 uSun, uCenter, uAxis;
+  uniform float uTime, uRadius;
+  uniform int uLayers;
+  uniform bool uWater;
+  varying vec3 vRay;
+
+  float field(vec3 p) {
+    return textureLod(uField, p / 64., 0.).r;
+  }
+  float filaments(vec3 p) {
+    return .55*field(p) + .29*field(2.1*p.yzx+12.) + .16*field(4.1*p.zxy+23.);
+  }
+  float turbulence(vec3 p) {
+    float sum = 0., gain = .5;
+    for (int i = 0; i < uLayers; i++) {
+      sum += gain * field(p);
+      p = 2.09 * p.yzx + vec3(18.1, 7.9, 4.3);
+      gain *= .51;
+    }
+    return sum / (1.-gain*2.);
+  }
+  vec3 spin(vec3 p, float a) {
+    return p*cos(a) + cross(uAxis,p)*sin(a) + uAxis*dot(uAxis,p)*(1.-cos(a));
+  }
+  float clouds(vec3 n) {
+    vec3 q = spin(n, -.011*uTime - .55*dot(n,uAxis));
+    vec3 storm = normalize(vec3(.61,.34,.72));
+    float radius = length(q-storm);
+    float a = 3.8*exp(-radius*6.);
+    q = q*cos(a) + cross(storm,q)*sin(a) + storm*dot(storm,q)*(1.-cos(a));
+    vec3 flow = vec3(field(q*4.),field(q*4.+11.),field(q*4.+26.));
+    float vapor = turbulence(q*vec3(9.,16.,9.) + 2.4*flow);
+    float cloud = smoothstep(.47,.71,vapor+.045*sin(q.y*22.)) * smoothstep(.013,.045,radius);
+    float cirrus = smoothstep(.51,.72,turbulence(q*37. + flow*5.));
+    return clamp(cloud + .21*cirrus,0.,1.);
+  }
+
+  vec4 layer(vec3 eye, vec3 ray, float start, float end) {
+    if (end<=start) return vec4(0.);
+    vec3 p = eye + ray * mix(start,end,.45);
+    vec3 n = normalize(p);
+    float light = dot(n,uSun);
+    float coverage = clouds(n);
+    vec3 q = spin(p,-.011*uTime);
+    float grain = filaments(q*11. + field(q*2.)*3.);
+    float height = length(p)-uRadius + .082*(grain-.48);
+    float profile = smoothstep(.24,.32,height)*(1.-smoothstep(.34,.43,height));
+    float mass = profile*smoothstep(.04,.98,coverage*.76+.54*(grain-.42));
+    float alpha = 1.-exp(-mass * min(1.7,end-start) * 8.);
+    vec3 cloud = mix(vec3(.012,.024,.062),vec3(.78,.87,.96),smoothstep(-.14,.52,light));
+    cloud += vec3(.95,.33,.096)*exp(-80.*light*light);
+    cloud *= .44 + .62 * grain + .23*(1.-mass);
+    return vec4(cloud*alpha,alpha);
+  }
+
+  // Clip both halves of the spherical layer to avoid a seam at tangency.
+  // Premultiplied composition also handles an observer inside the cloud deck.
+  vec4 weather(vec3 eye, vec3 ray, float limit) {
+    float b = dot(eye,ray);
+    float d2 = dot(eye,eye)-b*b;
+    float top = uRadius+.43, base = uRadius+.24;
+    float topChord = sqrt(max(0.,top*top-d2));
+    float baseChord = sqrt(max(0.,base*base-d2));
+    vec4 front = layer(eye,ray,max(0.,-b-topChord),min(limit,-b-baseChord));
+    vec4 back = layer(eye,ray,max(0.,-b+baseChord),min(limit,-b+topChord));
+    vec4 deck = front + (1.-front.a)*back;
+    float incidence = abs(dot(ray,normalize(eye)));
+    return deck * (.18+.82*smoothstep(.03,.31,incidence));
+  }
+
+  vec3 aurora(vec3 n) {
+    float lat = abs(dot(n,uAxis));
+    vec3 q = n + cross(uAxis,n)*.16*sin(uTime*.26);
+    float ribbon = lat + .11*(filaments(q*6.+.08*uTime)-.5) - .78;
+    float threads = filaments(q*vec3(56.,8.,46.)+.2*uTime);
+    float glow = exp(-abs(ribbon)*23.) * (.15 + threads*threads*1.5);
+    return glow * mix(vec3(.05,1.,.5),vec3(.25,.21,.85),smoothstep(.0,.048,ribbon));
+  }
+
+  vec3 skylight(float elevation, float solar, float cosine) {
+    float daylight = smoothstep(-.14,.4,solar);
+    float dusk = exp(-58.*solar*solar);
+    vec3 zenith = mix(vec3(.002,.007,.025),vec3(.018,.15,.54),daylight);
+    vec3 haze = mix(vec3(.017,.05,.106),vec3(.34,.73,.98),daylight);
+    haze = mix(haze,vec3(1.12,.36,.11),dusk);
+    float forward = clamp(cosine,0.,1.);
+    float glow = .16*pow(forward,7.)+.76*pow(forward,160.)+3.*pow(forward,2500.);
+    return mix(zenith,haze,exp(-3.4*max(0.,elevation))) +
+           vec3(1.,.78,.53)*glow*smoothstep(-.09,.075,solar);
+  }
+  vec3 compress(vec3 color) {
+    vec3 mapped = color / (1. + .32*color);
+    return min(mapped,.68) + .29*(1.-exp(-max(mapped-.68,vec3(0.))/.29));
+  }
+`;
+
+const ground = common + /* glsl */ `
+  uniform mat4 projectionMatrix;
+
+  // Screen-space differential of a world-anchored height field. This avoids
+  // latitude seams and the collapsed tangent frame at a pole.
+  vec3 relief(vec3 p, vec3 n, float h) {
+    vec3 a = dFdx(p), b = dFdy(p);
+    vec3 da = cross(b,n), db = cross(n,a);
+    float det = dot(a,da);
+    vec3 grad = (da*dFdx(h)+db*dFdy(h)) * sign(det);
+    return normalize(max(1.e-12,abs(det))*n - grad);
+  }
+  float filterAt(float pixel, float frequency) {
+    return 1.-smoothstep(.18,.62,pixel*frequency);
+  }
+
+  float wave(vec3 p) {
+    vec3 f = fract(p);
+    return field(floor(p)+f*f*(3.-2.*f)+.5);
+  }
+  vec3 waves(vec3 p, vec3 up, vec3 ray, float pixel, float solar) {
+    vec3 wind = vec3(.24,.08,-.17)*uTime;
+    float current = filaments(p*13.+wind*.28);
+    float swell = wave(p*53. + wind + current);
+    float ripple = wave(p.yzx*196.-wind*1.6+swell*.83);
+    float fine = wave(p.zxy*740.+wind*2.7+ripple*.94);
+    float caps = wave(p.yxz*2150.+wind*3.1+fine*1.64);
+    float height = .0028*current*filterAt(pixel,52.)
+                 + .0027*swell*filterAt(pixel,53.)
+                 + .00058*ripple*filterAt(pixel,196.)
+                 + .00013*fine*filterAt(pixel,740.)
+                 + .000042*caps*filterAt(pixel,2150.);
+    vec3 n = relief(p,up,height);
+    vec3 reflected = reflect(ray,n);
+    float edge = pow(1.-max(.0,-dot(n,ray)),4.);
+    float spec = max(0.,dot(reflected,uSun));
+    float day = smoothstep(-.13,.32,solar);
+    float crest = smoothstep(.5,.77,.26*current+.42*swell+.32*ripple) * filterAt(pixel,196.);
+    float foam = crest * smoothstep(.47,.87,fine+.25*(caps-.5)) * filterAt(pixel,740.);
+    float folds = exp(-26.*abs(.76*ripple+.24*fine-.48));
+    float capillary = exp(-17.*abs(.79*fine+.21*caps-.54))*filterAt(pixel,2150.);
+    float vein = (folds+.36*capillary)*smoothstep(.08,.71,swell)*filterAt(pixel,196.);
+    vec3 water = mix(vec3(.002,.044,.16),vec3(.015,.35,.41),
+                     clamp(.1+.36*current+.7*(swell-.46)+.31*dot(n,uSun)+.16*ripple,0.,1.));
+    water = mix(water,vec3(.65,.93,.97),foam);
+    water *= (.036 + .61*day + .35*max(0.,dot(n,uSun)));
+    water += vec3(.008,.81,.82) * (.5*vein + .55*foam) * (1.-.46*day);
+    vec3 sky = skylight(dot(up,reflected),solar,spec);
+    vec3 color = mix(water,sky,.042+.82*edge);
+    color += vec3(1.,.82,.53)*smoothstep(-.04,.12,solar) *
+             (.29*pow(spec,95.)+2.8*pow(spec,1024.));
+    return color;
+  }
+
+  float iceSlope(vec3 p) {
+    return uLayers>=6 ? filaments(p) : .55*field(p);
+  }
+  vec3 frost(vec3 p, vec3 up, vec3 ray, float pixel) {
+    // Filter *all* influences of the small grains, including displacement
+    // of larger features. Otherwise the distant horizon shimmers on descent.
+    float stone = filterAt(pixel,126.);
+    float grain = filterAt(pixel,710.);
+    float splinter = filterAt(pixel,1450.);
+    float drift = mix(.5,filaments(8.*p),filterAt(pixel,32.));
+    float ice = mix(.5,filaments(34.*p+drift),stone);
+    float salt = mix(.5,filaments(215.*p.yzx+.66*ice),grain);
+    float crystals = wave(1450.*p.zxy+salt);
+    float ridge = abs(ice-.47);
+    float fracture = 1.-smoothstep(.003,.036,ridge);
+    float vein = 1.-smoothstep(.001,.028,abs(salt-.58));
+    float snow = smoothstep(.44,.73,.62*salt+.38*crystals)*splinter;
+    // Estimate the slope of the large seams over several pixels. Single
+    // screen derivatives of quantized noise leave a grid under a parked eye.
+    vec3 q = 34.*p+drift;
+    vec2 offset = vec2(.068,0.);
+    vec3 slope = vec3(iceSlope(q+offset.xyy),iceSlope(q+offset.yxy),iceSlope(q+offset.yyx))
+               - vec3(iceSlope(q-offset.xyy),iceSlope(q-offset.yxy),iceSlope(q-offset.yyx));
+    float wall = sign(ice-.47)*fracture*(1.-fracture);
+    vec3 n = relief(p,up,.00022*salt+.000045*splinter*crystals);
+    n = normalize(n - stone * (.65 + wall*17.) * slope);
+    float shade = smoothstep(.26,.72,.52*drift+.18*ice+.3*salt);
+    vec3 color = mix(vec3(.014,.046,.106),vec3(.29,.53,.72),shade);
+    color = mix(color,vec3(.62,.82,.95),.7*snow);
+    float sun = max(0.,dot(up,uSun));
+    float light = max(.0,dot(n,uSun));
+    color *= .086 + .89*light + .42*sun;
+    color *= 1. - .76*stone*fracture - .19*grain*vein;
+    float width = .0055 + min(.065,pixel*16.);
+    float blue = exp(-ridge/width)*stone*.0055/width + .10*vein*grain;
+    color += vec3(.04,.83,.75)*blue*(.10+salt*salt);
+    float glitter = pow(max(0.,dot(reflect(ray,n),uSun)),185.);
+    color += vec3(.48,.91,1.) * (.2*glitter+splinter*smoothstep(.82,.99,crystals)*.32);
+    return color;
+  }
+
+  vec3 orbit(vec3 n, float incidence, float limb) {
+    if (!uWater) {
+      float cracks = smoothstep(.32,.51,filaments(n*14.));
+      vec3 glacier = mix(vec3(.018,.032,.08),vec3(.13,.24,.35),cracks);
+      glacier *= .055 + .44*max(0.,incidence);
+      return glacier + vec3(.04,.17,.31)*pow(limb,3.) + aurora(n);
+    }
+    vec3 p = spin(n,-.009*uTime);
+    float shelf = smoothstep(.46,.76,turbulence(p*3.7+vec3(12.1,3.3,31.)));
+    vec3 ocean = mix(vec3(.002,.043,.25),vec3(.008,.51,.58),shelf*shelf);
+    vec3 view = normalize(cameraPosition-uCenter-n*uRadius);
+    float shine = max(dot(reflect(-uSun,n),view),0.);
+    ocean += vec3(.62,.86,.91)*(.26*pow(shine,14.)+.76*pow(shine,185.));
+    float day = smoothstep(-.10,.29,incidence);
+    float cloud = clouds(n);
+    float shadow = field(p*vec3(9.,16.,9.)+.14*uSun/max(.27,incidence));
+    ocean *= 1.-.37*smoothstep(.47,.73,shadow)*day;
+    vec3 color = mix(ocean,vec3(.78,.88,.96),cloud);
+    color *= vec3(.002,.005,.019)+day*vec3(.055,.13,.21)
+           + pow(max(.0,incidence),.65)*vec3(1.,.97,.88);
+    color += vec3(.001,.004,.014);
+    color += exp(-124.*incidence*incidence)*vec3(.154,.045,.016)*(.17+.7*cloud+.38*limb);
+    color += vec3(.012,.24,.87)*pow(limb,2.3)*(.09+day);
+    color += vec3(.49,.86,1.)*pow(limb,8.)*(.04+day);
+    return compress(color);
+  }
+
+  void main() {
+    vec3 eye = cameraPosition-uCenter;
+    vec3 ray = normalize(vRay);
+    float b = dot(eye,ray);
+    float c = dot(eye,eye)-uRadius*uRadius;
+    float disc = b*b-c;
+    if (b>=0. || disc<0.) discard;
+    // Helpers across the limb still participate in dFdx/dFdy on SwiftShader.
+    // Keep the extension finite even for discarded rays just above the horizon.
+    float distance = c / max(.0001,-b+sqrt(max(0.,disc)));
+    vec3 p = eye+ray*distance;
+    vec3 n = normalize(p);
+    float alt = length(eye)-uRadius;
+    float nearMix = 1.-smoothstep(.052,.38,alt/uRadius);
+    float solar = dot(n,uSun);
+    float limb = 1.-clamp(-dot(n,ray),0.,1.);
+    vec3 color = vec3(0.);
+    if (nearMix<1.) color = orbit(n,solar,limb);
+    if (nearMix>0.) {
+      float pixel = max(length(dFdx(p)),length(dFdy(p)));
+      vec3 surface = uWater ? waves(p,n,ray,pixel,solar) : frost(p,n,ray,pixel);
+      vec3 haze = uWater ? skylight(0.,solar,dot(ray,uSun)) : vec3(.078,.24,.32);
+      float amount = mix(.18,.94,pow(limb,3.)) * (1.-exp(-distance*2.6));
+      if (uWater) {
+        float shadow = field(n*29.+.11*uTime);
+        surface *= .72+.28*shadow;
+        vec4 deck = weather(eye,ray,distance);
+        surface = surface*(1.-deck.a)+deck.rgb;
+      } else {
+        haze += .26*aurora(n)*smoothstep(.09,.55,distance);
+        amount *= .42;
+      }
+      color = mix(color,compress(mix(surface,haze,amount)),nearMix);
+    }
+    vec4 clip = projectionMatrix * vec4(mat3(viewMatrix)*ray*distance,1.);
+    gl_FragDepth = clamp(.5+.5*clip.z/clip.w,0.,1.);
+    gl_FragColor = vec4(color,1.);
+    #include <colorspace_fragment>
+  }
+`;
+
+const atmosphere = common + /* glsl */ `
+  void main() {
+    vec3 eye = cameraPosition-uCenter;
+    vec3 ray = normalize(vRay);
+    float b = dot(eye,ray);
+    vec3 tangent = eye-ray*min(0.,b);
+    float height = length(tangent)/uRadius-1.;
+    if (height<-.0001) discard;
+    height = max(0.,height);
+    float alt = length(eye)-uRadius;
+    float local = 1.-smoothstep(.04,.17,alt/uRadius);
+    vec3 up = normalize(eye);
+    float solar = dot(normalize(tangent),uSun);
+    float day = smoothstep(-.28,.45,solar);
+    float alpha = (.81*exp(-68.*height)+.19*exp(-17.*height))
+                * (1.-smoothstep(.09,.16,height))*(.09+.91*day);
+    vec3 sky = mix(vec3(.016,.18,1.),vec3(.27,.94,1.),exp(-66.*height));
+    sky = mix(sky,vec3(.94,.32,.094),exp(-90.*solar*solar));
+    if (!uWater) alpha *= .17;
+    vec3 color = sky;
+    float opacity = 0.;
+    if (local>0.) {
+      float h = dot(ray,up);
+      if (uWater) {
+        vec4 deck = weather(eye,ray,3.*uRadius);
+        vec3 atmosphere = skylight(h,solar,dot(ray,uSun));
+        color = mix(sky,compress(atmosphere*(1.-deck.a)+deck.rgb),local);
+        float haze = (.22+.76*day)*(.95+.05*exp(-5.*max(h,0.)));
+        opacity = max(deck.a,max(haze,.95*(1.-smoothstep(-.16,.06,h))))*local;
+      } else {
+        float layer = uRadius+.57;
+        float t = sqrt(max(0.,b*b-dot(eye,eye)+layer*layer))-b;
+        vec3 q = normalize(eye+ray*max(.01,t));
+        vec3 glow = aurora(q);
+        float curtains = filaments(q*vec3(122.,16.,128.)+.32*uTime);
+        color = mix(sky,vec3(.032,.18,.28)+glow*(.8+curtains),local);
+        opacity = (.045+.4*exp(-7.*max(0.,h))+.6*glow.g)*local;
+      }
+    }
+    gl_FragColor = vec4(color,clamp(opacity,0.,1.));
+    #include <colorspace_fragment>
+    // Thin sky at orbital distance adds a halo. Near the surface the
+    // atmosphere also attenuates the stars behind it.
+    gl_FragColor.rgb *= max(gl_FragColor.a,alpha*(1.-local));
+  }
+`;
+
+export function addSurface(scene,body,shared) {
+  const center = new THREE.Vector3().fromArray(body.position);
+  const uniforms = {
+    ...shared.uniforms,
+    uWater:{value:body.kind==='ocean'},
+    uRadius:{value:body.radius},
+    uCenter:{value:center},
+    uAxis:{value:new THREE.Vector3().fromArray(body.axis ?? [.19,1.,-.21]).normalize()},
+  };
+  const solid = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({
+    uniforms, vertexShader, fragmentShader:ground, side:THREE.BackSide,
+  }));
+  solid.name = body.id;
+  solid.position.copy(center);
+  solid.scale.setScalar(body.radius*1.01);
+  const shell = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({
+    uniforms, vertexShader, fragmentShader:atmosphere, side:THREE.BackSide,
+    transparent:true, depthWrite:false, premultipliedAlpha:true,
+  }));
+  shell.position.copy(center);
+  shell.scale.setScalar(body.radius*1.17);
+  scene.add(solid,shell);
+}

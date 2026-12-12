@@ -93,35 +93,11 @@ const rings = ringProfile + /* glsl */ `
   }
 `;
 
-const ice = /* glsl */ `
-  void main() {
-    vec3 n = normalize(local);
-    vec3 view = normalize(cameraPosition - world);
-    float lat = abs(dot(n,uAxis));
-    float f = filaments(n * 14.);
-    float cracks = smoothstep(.32,.51,f);
-    float limb = pow(1.-clamp(dot(n,view),0.,1.),3.);
-    vec3 color = mix(vec3(.018,.032,.08),vec3(.13,.24,.35),cracks);
-    color *= .055 + .44*max(0.,dot(uSun,n));
-    color += vec3(.04,.17,.31)*limb;
-    vec3 q = n + cross(uAxis,n)*.16*sin(uTime*.26);
-    float wave = lat + .11*(filaments(q*6.+.08*uTime)-.5);
-    float ribbon = wave - .78;
-    float threads = filaments(q*vec3(56.,8.,46.)+.2*uTime);
-    float glow = exp(-abs(ribbon)*23.) * (.15 + threads*threads*1.5);
-    color += glow * mix(vec3(.05,1.,.5), vec3(.25,.21,.85), smoothstep(.0,.048,ribbon));
-    gl_FragColor = vec4(color,1.);
-    #include <colorspace_fragment>
-  }
-`;
-
 function planet(root, body, uniforms, sphere) {
-  const giantPlanet = body.kind === 'giant';
   const belt = body.rings;
-  if (giantPlanet) uniforms.uRings = {value:new THREE.Vector2(...belt)};
-  const globe = surface(root,sphere,uniforms,giantPlanet ? giant : ice);
+  uniforms.uRings = {value:new THREE.Vector2(...belt)};
+  const globe = surface(root,sphere,uniforms,giant);
   globe.scale.setScalar(body.radius);
-  if (!giantPlanet) return;
   const ring = surface(root,new THREE.RingGeometry(belt[0],belt[1],192),uniforms,rings,{
     transparent:true, side:THREE.DoubleSide, forceSinglePass:true, depthWrite:false,
   });
@@ -264,7 +240,6 @@ export function addPhenomenon(scene, body, byId, shared) {
   }
   switch (body.kind) {
     case 'giant':
-    case 'rogue':
       planet(root, body, uniforms, shared.sphere);
       break;
     case 'star':

@@ -20,7 +20,7 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path === '/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
-    if (['/world.mjs','/catalog.mjs','/sky.mjs','/phenomena.mjs','/three.js'].includes(path)) {
+    if (['/world.mjs','/surface.mjs','/catalog.mjs','/sky.mjs','/phenomena.mjs','/three.js'].includes(path)) {
       return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
         'node_modules/three/build/three.module.min.js':'src'+path)});
     }
