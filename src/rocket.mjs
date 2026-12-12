@@ -188,6 +188,10 @@ function maneuverJets(hull,metal) {
   };
 }
 
+// Contact points lie on a circle so that one radial offset seats all three
+// soles on the sphere, including at the smaller polar world.
+export const stance = Object.freeze({radius:1.19, sole:1.25+.028});
+
 // In ship coordinates the cabin faces up (+Y). Three belly hardpoints open
 // into a broad stance. The lower struts slide into the sleeves on touchdown.
 function landingGear(parent,cream,coral,gold,metal) {
@@ -222,6 +226,8 @@ function landingGear(parent,cream,coral,gold,metal) {
   }));
   shadow.rotation.x = -Math.PI/2;
   shadow.scale.set(1.66,1.47,1);
+  const pads=batch('pad-shadows',shade,shadow.material.clone());
+  const footprint = Math.sqrt(stance.radius**2-.5**2);
   const pose = new THREE.Object3D(), axis = new THREE.Vector3(0,1,0);
   const root = new THREE.Vector3(), lower = new THREE.Vector3(), link = new THREE.Vector3();
   function place(mesh,i,start,along,size,length=1) {
@@ -230,7 +236,7 @@ function landingGear(parent,cream,coral,gold,metal) {
     pose.updateMatrix();
     mesh.setMatrixAt(i,pose.matrix);
   }
-  let last = 0, lastCompression = 0, onGround = false, changed = 0, from = 0;
+  let last = 0, lastCompression = 0, lastLevel = -1, onGround = false, changed = 0, from = 0;
   return (t,state) => {
     const extension = THREE.MathUtils.clamp(state.gear ?? 0,0,1);
     gear.visible = extension > .001;
@@ -247,18 +253,22 @@ function landingGear(parent,cream,coral,gold,metal) {
     // Closed-form damped response avoids frame-rate-dependent spring steps.
     const dt = Math.max(0,t-changed), rest = onGround ? .14 : 0;
     const compression = dt>1 ? rest : rest+(from-rest)*Math.exp(-9*dt)*(Math.cos(12*dt)+.75*Math.sin(12*dt));
-    if (extension === last && lastCompression === compression) return;
+    const level = state.groundWeight ?? 0;
+    if (extension === last && lastCompression === compression && level === lastLevel) return;
+    lastLevel=level;
     last = extension;
     lastCompression = compression;
     parent.position.y = -compression*extension;
     const size = Math.min(1,extension*2.5);
     const floor = -.28-.97*extension-parent.position.y;
-    shadow.position.set(0,floor-.03,.1);
-    shadow.material.opacity = extension**4*(.18+compression*1.8);
+    shadow.position.set(0,floor-.019,.08);
+    shadow.material.opacity = extension**4*(.18+compression*1.8+.17*level);
+    pads.visible = level>0;
+    pads.material.opacity = .94*level;
     for (let i=0;i<3;i++) {
       const side = i-1;
       root.set(.32*side,-.28,side?-.2:.34);
-      lower.set(1.12*side,floor,side?-.5:1.19);
+      lower.set(footprint*side,floor,side?-.5:stance.radius);
       lower.x = THREE.MathUtils.lerp(root.x,lower.x,extension);
       lower.z = THREE.MathUtils.lerp(root.z,lower.z,extension);
       link.subVectors(lower,root);
@@ -272,6 +282,12 @@ function landingGear(parent,cream,coral,gold,metal) {
       place(feet,i,lower,0,size);
       place(trim,i,lower,.04*size,size);
       place(cushion,i,lower,.107*size,size);
+      pose.position.copy(lower);
+      pose.position.y-=.024;
+      pose.rotation.x=-Math.PI/2;
+      pose.scale.setScalar(.34*size);
+      pose.updateMatrix();
+      pads.setMatrixAt(i,pose.matrix);
     }
     for (const batch of batches) batch.instanceMatrix.needsUpdate = true;
   };
@@ -371,6 +387,9 @@ export function createRocket() {
     const {throttle=0, cruise=0, angularVelocity, scan=false} = state;
     jets(t,state);
     gear(t,state);
+    // Keep the original flying attitude out in space. As the legs extend
+    // the tail rotates between them, independently of the pilot's aim.
+    hull.rotation.x = ((state.groundWeight ?? 0)-1)*Math.PI/2;
     const pitch = angularVelocity?.[0] ?? 0, yaw = -(angularVelocity?.[1] ?? 0), roll = -(angularVelocity?.[2] ?? 0);
     // Cosmetic banking stays independent of the physics pose on root.
     const bank = 1-THREE.MathUtils.clamp(state.gear ?? 0,0,1);

@@ -132,14 +132,27 @@ const ground = common + /* glsl */ `
     vec3 f = fract(p);
     return field(floor(p)+f*f*(3.-2.*f)+.5);
   }
+  // Match surfaceRegion() and terrainHeight() in the rover simulation.
+  // The underlying bed stays fixed while water flows across the shallows.
+  vec2 geology(vec3 p, float pixel) {
+    float wide=.5+.23*sin(.7*p.x+.56*p.z+.55*sin(.9*p.y))
+      +.16*cos(1.4*p.y+.38*p.x)+.11*sin(.65*p.z-1.3*p.y);
+    float local=.24*sin(11.*p.x+9.*p.z+sin(12.*p.y))
+      +.17*cos(18.*p.y-14.*p.x)+.09*sin(23.*p.z+2.4*p.x);
+    float slope=.65*sin(dot(p,vec3(32.,43.,-54.)))*cos(dot(p,vec3(39.,-25.,17.)))
+      +.35*sin(dot(p,vec3(92.,-68.,-41.)));
+    return vec2(.62*wide+.38*(.5+local*filterAt(pixel,6.)),slope*filterAt(pixel,160.));
+  }
   vec3 waves(vec3 p, vec3 up, vec3 ray, float pixel, float solar) {
+    vec2 bed=geology(p,pixel);
+    float shelf=smoothstep(.31,.75,bed.x);
     vec3 wind = vec3(.24,.08,-.17)*uTime;
     float current = filaments(p*13.+wind*.28);
     float swell = wave(p*53. + wind + current);
     float ripple = wave(p.yzx*196.-wind*1.6+swell*.83);
     float fine = wave(p.zxy*740.+wind*2.7+ripple*.94);
     float caps = wave(p.yxz*2150.+wind*3.1+fine*1.64);
-    float height = .0028*current*filterAt(pixel,52.)
+    float height = .0008*bed.y*shelf+.0028*current*filterAt(pixel,52.)
                  + .0027*swell*filterAt(pixel,53.)
                  + .00058*ripple*filterAt(pixel,196.)
                  + .00013*fine*filterAt(pixel,740.)
@@ -151,16 +164,27 @@ const ground = common + /* glsl */ `
     float day = smoothstep(-.13,.32,solar);
     float crest = smoothstep(.5,.77,.26*current+.42*swell+.32*ripple) * filterAt(pixel,196.);
     float foam = crest * smoothstep(.47,.87,fine+.25*(caps-.5)) * filterAt(pixel,740.);
+    // Broken windrows, with a thin sunlit lip and patches of bubbles
+    // that recede at different rates from each local wave crest.
+    float roll=wave(17.*p+.21*swell+.66*wind)+.14*current;
+    float surf=abs(roll-.69+.064*(ripple-.5));
+    float whitecap=(1.-smoothstep(.006,.076,surf))*
+                   smoothstep(.22,.79,.47*ripple+.39*fine+.14*caps);
+    foam=min(1.,foam+whitecap*(.26+1.1*shelf)*filterAt(pixel,220.));
     float folds = exp(-26.*abs(.76*ripple+.24*fine-.48));
     float capillary = exp(-17.*abs(.79*fine+.21*caps-.54))*filterAt(pixel,2150.);
     float vein = (folds+.36*capillary)*smoothstep(.08,.71,swell)*filterAt(pixel,196.);
-    vec3 water = mix(vec3(.002,.044,.16),vec3(.015,.35,.41),
-                     clamp(.1+.36*current+.7*(swell-.46)+.31*dot(n,uSun)+.16*ripple,0.,1.));
+    vec3 water = mix(vec3(.002,.024,.134),vec3(.008,.48,.48),
+                     clamp(-.18+.6*shelf+.27*current+.68*(swell-.46)+.3*dot(n,uSun)+.15*ripple,0.,1.));
+    water+=vec3(.16,.24,.086)*smoothstep(.69,.84,bed.x+.06*bed.y)*(.33+.67*fine);
     water = mix(water,vec3(.65,.93,.97),foam);
-    water *= (.036 + .61*day + .35*max(0.,dot(n,uSun)));
+    water *= (.077 + .62*day + .35*max(0.,dot(n,uSun)));
+    float twilight=exp(-48.*solar*solar);
+    water+=vec3(.001,.39,.59)*(.18+.65*shelf+.29*current)*twilight;
+    water+=vec3(.15,.54,.63)*foam*(1.-day);
     water += vec3(.008,.81,.82) * (.5*vein + .55*foam) * (1.-.46*day);
     vec3 sky = skylight(dot(up,reflected),solar,spec);
-    vec3 color = mix(water,sky,.042+.82*edge);
+    vec3 color = mix(water,sky,.042+.82*edge*(1.-.63*twilight));
     color += vec3(1.,.82,.53)*smoothstep(-.04,.12,solar) *
              (.29*pow(spec,95.)+2.8*pow(spec,1024.));
     return color;
@@ -170,6 +194,7 @@ const ground = common + /* glsl */ `
     return uLayers>=6 ? filaments(p) : .55*field(p);
   }
   vec3 frost(vec3 p, vec3 up, vec3 ray, float pixel) {
+    vec2 bed=geology(p,pixel);
     // Filter *all* influences of the small grains, including displacement
     // of larger features. Otherwise the distant horizon shimmers on descent.
     float stone = filterAt(pixel,126.);
@@ -190,10 +215,13 @@ const ground = common + /* glsl */ `
     vec3 slope = vec3(iceSlope(q+offset.xyy),iceSlope(q+offset.yxy),iceSlope(q+offset.yyx))
                - vec3(iceSlope(q-offset.xyy),iceSlope(q-offset.yxy),iceSlope(q-offset.yyx));
     float wall = sign(ice-.47)*fracture*(1.-fracture);
-    vec3 n = relief(p,up,.00022*salt+.000045*splinter*crystals);
+    vec3 n = relief(p,up,.0014*bed.y+.00022*salt+.000045*splinter*crystals);
     n = normalize(n - stone * (.65 + wall*17.) * slope);
     float shade = smoothstep(.26,.72,.52*drift+.18*ice+.3*salt);
-    vec3 color = mix(vec3(.014,.046,.106),vec3(.29,.53,.72),shade);
+    float exposed=1.-smoothstep(.36,.74,bed.x+.10*bed.y);
+    vec3 color = mix(vec3(.008,.038,.143),vec3(.33,.57,.8),shade);
+    color=mix(color,vec3(.005,.057,.19)+vec3(.016,.087,.22)*shade,.64*exposed);
+    color+=vec3(.24,.31,.32)*smoothstep(.46,.82,bed.x+.12*bed.y);
     color = mix(color,vec3(.62,.82,.95),.7*snow);
     // At one-unit orbit the contact-scale fissures have already filtered
     // away. Reveal larger floes, with a snowbank on one side of each lead.
@@ -209,11 +237,16 @@ const ground = common + /* glsl */ `
     }
     float sun = max(0.,dot(up,uSun));
     float light = max(.0,dot(n,uSun));
-    color *= .086 + .89*light + .42*sun;
+    color *= .11 + .89*light + .42*sun;
+    // Long snow drifts straddle the darker, exposed blue ice. Their
+    // highlights remain visible under diffuse auroral light at night.
+    float rim=abs(bed.y+.58*(drift-.5)+.44*(ice-.5)-.38);
+    float windward=(1.-smoothstep(.0,.34,rim))*stone;
+    color+=vec3(.049,.095,.14)*windward*(.19+salt+.45*sun);
     color *= 1. - .76*stone*fracture - .19*grain*vein;
     float width = .0055 + min(.065,pixel*16.);
     float blue = exp(-ridge/width)*stone*.0055/width + .10*vein*grain;
-    color += vec3(.04,.83,.75)*blue*(.10+salt*salt);
+    color += vec3(.04,.83,.92)*blue*(.15+salt*salt+.3*exposed);
     float glitter = pow(max(0.,dot(reflect(ray,n),uSun)),185.);
     color += vec3(.48,.91,1.) * (.2*glitter+splinter*smoothstep(.82,.99,crystals)*.32);
     return color;
@@ -283,6 +316,9 @@ const ground = common + /* glsl */ `
       if (uWater) {
         float shadow = field(n*29.+.11*uTime);
         surface *= .72+.28*shadow;
+        float reflected=exp(-46.*solar*solar);
+        haze=mix(haze,vec3(.035,.39,.52),.68*reflected);
+        amount*=1.-.43*reflected;
         vec4 deck = weather(eye,ray,distance);
         surface = surface*(1.-deck.a)+deck.rgb;
         // An outward-running impulse on the local tangent plane. Its crest

@@ -74,13 +74,27 @@ const giant = ringProfile + /* glsl */ `
     float lat = dot(uAxis,n);
     float a = .27*sin(11.*lat) - .04*uTime;
     vec3 flow = n*cos(a) + cross(uAxis,n)*sin(a) + uAxis*lat*(1.-cos(a));
-    float eddies = filaments(11.*flow);
-    float latitude = lat + .044 * (eddies-.5);
     float small = 1. - smoothstep(.003,.018,fwidth(lat));
+    // An elliptical cyclone wrapped into the same zonal flow as its belt.
+    // Keep polar coordinates local to the storm to avoid a longitude seam.
+    vec3 eye=normalize(vec3(.66,.14,.71));
+    vec3 east=normalize(cross(uAxis,eye)),north=cross(eye,east);
+    vec2 p=vec2(dot(flow,east),1.64*dot(flow,north));
+    float r=length(p);
+    float cyclone=small*smoothstep(.89,.98,dot(eye,flow))*(1.-smoothstep(.09,.31,r));
+    float spin=cyclone*(3.7-.64*sin(.11*uTime));
+    vec2 spiral=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*p;
+    flow+=east*(spiral.x-p.x)+north*(spiral.y-p.y)*.61;
+    float eddies = filaments(11.*flow);
+    float latitude = lat + .044 * (eddies-.5)+.42*(spiral.y-p.y);
     float band = .56 + .24*sin(latitude*21.) + .14*sin(latitude*43.)
                     + small*(.12*sin(latitude*147.) + .30*(eddies-.5));
     vec3 warm = mix(vec3(.24,.083,.053),vec3(1.,.76,.48),clamp(band,0.,1.));
     vec3 surface = mix(warm, vec3(.23,.14,.28), smoothstep(.56,.96,abs(lat)));
+    float wall=r+.053*(eddies-.5);
+    vec3 storm=mix(vec3(.44,.093,.082),vec3(.91,.4,.14),smoothstep(.014,.115,wall));
+    storm+=vec3(.38,.52,.45)*exp(-38.*abs(wall-.134));
+    surface=mix(surface,storm*(.68+.7*eddies),cyclone*.84);
     // Project each cloud top sunwards onto the plane, reusing the visible ring profile.
     float d = dot(uSun,uAxis);
     float hit = -lat / (abs(d)<.001 ? .001 : d);
