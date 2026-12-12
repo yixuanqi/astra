@@ -265,7 +265,7 @@ dialog button{touch-action:manipulation}
 /* Piloting, the local orbit display and the maneuver planner. */
 #space { cursor:crosshair }
 #liftOff { position:absolute; left:var(--gap);bottom:calc(var(--bottom) + 116px);min-width:86px;border-radius:25px;color:var(--ice) }
-#hud:has(#liftOff:not([hidden])) #cruise { display:none }
+#hud:not(.roving):has(#liftOff:not([hidden])) #cruise { display:none }
 #hud #liftOff {left:auto;right:calc(var(--gap) + 78px);bottom:calc(var(--bottom) + 68px);min-width:50px;padding:0 8px}
 @media(max-width:510px){
   #hud #liftOff {right:var(--gap);bottom:calc(var(--bottom) + 138px);min-width:68px}
@@ -399,4 +399,167 @@ dialog button{touch-action:manipulation}
 @media(min-width:761px) and (max-height:680px) {
   #flightPlan { top:84px }
   #guide dl { row-gap:4px }
+}
+
+/* Parked and surface driving. Keep the landing controls where they were
+   during touchdown so a held finger cannot deploy or launch the vehicle. */
+#surfaceActions {position:absolute;right:var(--gap);bottom:var(--bottom);display:flex;gap:8px}
+#surfaceActions button {border-radius:14px;white-space:nowrap;min-height:48px}
+#deployRover {color:#112033;background:var(--gold);border-color:#fff1cd;font-weight:600}
+#deployRover svg {width:24px}
+#deployRover kbd {color:inherit;background:transparent;border-color:#17274060}
+#deployRover:active {background:#ffeba7}
+#surfaceLaunch {background:#071729ca;color:var(--ice)}
+#surfaceLaunch.pressed {background:#286880}
+#hud[data-landed]:not([data-landed=""]) :is(#hint,#approach,#aim,#sight,#drift,#align,#markers,#beacon) {display:none}
+#hud.roving :is(#view,#plan,#aim,#bearing,#drift,#sight,#flightPlan,#markers,#beacon,#align,
+  #caution,#telemetry,#scan,#hint,#liftOff),
+#panel.roving :is(#guideModes,#modeHelp,#planFromMenu,#nav,#predict),
+#panel.roving #guide>:is(p,dl) {display:none}
+#roverPanel {font-variant-numeric:tabular-nums}
+#roverReadings,#roverHome {position:absolute;top:calc(max(4vh,env(safe-area-inset-top),18px) + 60px);
+  background:linear-gradient(138deg,#091a2eed,#041122b8);border:1px solid var(--line);border-radius:18px;
+  backdrop-filter:blur(14px);padding:13px 15px;font-size:13px}
+#roverReadings {left:var(--gap);min-width:232px}
+#roverHome {right:var(--gap)}
+#roverSite {color:var(--ice);font-weight:600;font-size:15px;letter-spacing:.03em}
+#roverReading {margin-block:4px;color:#d4e2f1;display:flex;flex-wrap:wrap;column-gap:8px}
+#roverReading span {white-space:nowrap}
+#roverOdometer {border-top:1px solid var(--line);padding-top:6px;display:flex;align-items:center;justify-content:space-between}
+#roverSpeed {font-size:16px}
+#roverDistance,#roverCoords {color:#bcd0e3;font-size:12px}
+#roverLog {margin-top:8px;padding:0 12px;gap:6px;color:var(--gold);border-color:#ffd38865;border-radius:22px;min-height:38px}
+#roverLog svg {width:17px}
+#roverCompass,#roverTrips {display:flex;align-items:center;gap:12px}
+#roverCompass svg {width:43px;height:43px;color:var(--gold);stroke-width:1px;background:#081327;border-radius:50%}
+#roverCompass path {transform-origin:16px 16px}
+#roverRange {font-size:15px}
+#roverBearing {color:var(--gold);font-size:12px}
+#roverTrips {gap:6px;margin-top:12px}
+#roverTrips button {font-size:12px;gap:4px;padding:0 9px}
+#roverRecall {color:var(--ice);border-color:#a8f0f187}
+#roverRecall[aria-pressed=true] {background:#154154}
+#roverScan {position:absolute;left:50%;bottom:var(--bottom);transform:translateX(-50%);min-width:196px;
+  background:linear-gradient(110deg,#174859ee,#0a2539ea);border-color:#b0f7ea9c;border-radius:14px;
+  min-height:60px;gap:15px;overflow:hidden}
+#roverScan small {color:var(--ice);letter-spacing:.04em}
+#roverScan i {position:absolute;inset:auto 0 0;height:4px;background:var(--gold);transform-origin:left}
+#roverScan.pressed {background:#27586c}
+#roverScan.collected {background:#08182bc9;border-color:var(--line)}
+#roverKeys {position:absolute;right:var(--gap);bottom:var(--bottom);text-align:right;font-size:12px;line-height:2.4}
+#hud.roving #message {top:calc(max(4vh,env(safe-area-inset-top),18px) + 60px)}
+#hud.roving #center {top:calc(max(4vh,env(safe-area-inset-top),18px) + 3px)}
+#roverSamples {margin:12px 0 18px}
+#roverSamples h2 {font-weight:500;color:var(--ice);font-size:17px;margin:0}
+#roverSamples p {font-size:13px;margin:5px 0;line-height:1.7}
+#roverSamples small {letter-spacing:.03em}
+.surveyChart {margin:10px 0 14px; padding:10px; background:#061325a8; border:1px solid var(--line); border-radius:12px}
+.surveyChart div {display:flex; gap:5px; margin-bottom:9px; flex-wrap:wrap}
+.surveyChart button {padding:4px 10px; min-height:30px; font-size:12px; border-radius:8px}
+.surveyChart canvas {width:100%; height:auto; display:block; border-radius:7px}
+#roverSamples .surveyChart p {font-size:12px; margin-bottom:0; color:#b4d0de}
+#roverSamples details {background:#081829aa;border:1px solid var(--line);border-radius:12px;margin:7px 0;padding:0 12px}
+#roverSamples summary {padding:10px 0;color:#d6e7ff;cursor:pointer;font-size:13px;touch-action:manipulation}
+#roverSamples details[open] {border-color:#a8f0f163;padding-bottom:5px}
+#roverSamples details[open] summary {color:var(--ice)}
+@media(min-width:761px) and (max-width:900px) {
+  #surfaceActions {flex-direction:column}
+  #hud:not(.roving)[data-landed]:not([data-landed=""]) #message {left:60%}
+}
+@media(pointer:coarse),(max-width:760px) {
+  #surfaceActions {right:auto;left:var(--gap);bottom:calc(var(--bottom) + 117px)}
+  #surfaceActions #surfaceLaunch,#surfaceActions kbd,#roverKeys,#roverPanel kbd {display:none}
+  #surfaceActions button {min-height:42px;font-size:12px;padding:0 10px;gap:5px}
+  #roverScan {min-width:150px;min-height:54px;padding:0 8px}
+  #roverReadings,#roverHome {padding:10px 11px;font-size:12px;min-width:0}
+  #roverCompass svg {width:36px;height:36px}
+  #roverCompass {gap:8px}
+  #roverReadings {min-width:192px}
+}
+@media(max-width:700px) {
+  #hud.roving #message {top:max(36%,275px)}
+}
+@media(pointer:fine) and (min-width:761px) and (max-height:590px) {
+  #hud:not(.roving)[data-landed]:not([data-landed=""]):has(#flightPlan:not([hidden])) #message:not(:empty) {
+    top:calc(max(4vh,18px) + 62px);left:40%;white-space:normal;max-width:41vw
+  }
+}
+@media(pointer:coarse) and (min-height:501px),(max-width:760px) and (min-height:501px) {
+  #hud:not(.roving)[data-landed]:not([data-landed=""]):has(#flightPlan:not([hidden])) #message:not(:empty) {
+    top:calc(4vh + 201px);left:var(--gap);width:86px;transform:none;padding:8px 6px;
+    white-space:pre-line;border-radius:12px
+  }
+  #hud:not(.roving)[data-landed]:not([data-landed=""]) #center {
+    top:calc(4vh + 249px);left:var(--gap);transform:none
+  }
+}
+@media(max-width:470px) {
+  #hud.roving #center {left:calc(100% - var(--gap) - 215px)}
+}
+@media(max-width:560px) {
+  #surfaceActions {bottom:calc(var(--bottom) + 110px)}
+  #roverReadings,#roverHome {padding:9px 8px;font-size:11px;border-radius:14px}
+  #roverReadings {width:calc(55vw - var(--gap) - 5px);min-width:0}
+  #roverSite,#roverRange,#roverSpeed {font-size:12px;letter-spacing:0}
+  #roverReading {column-gap:5px}
+  #roverDistance,#roverCoords,#roverBearing {font-size:10px}
+  #roverOdometer {padding-top:4px;line-height:1.7;flex-wrap:wrap}
+  #roverLog {margin-top:6px;min-height:35px}
+  #roverHome {width:calc(45vw - var(--gap) - 4px)}
+  #roverCompass {gap:5px}
+  #roverCompass svg {width:26px;height:26px;flex-shrink:0}
+  #roverTrips {margin-top:8px;flex-direction:column;gap:5px}
+  #roverTrips button {width:100%;min-height:38px}
+}
+@media(max-width:510px) {
+  #hud.roving #reverse {right:var(--gap);min-width:68px}
+  #hud.roving #brake {left:var(--gap);right:auto;bottom:calc(var(--bottom) + 102px);width:92px}
+  #roverScan {min-width:0;width:min(39vw,150px);font-size:12px}
+}
+@media(max-width:365px) {
+  #surfaceActions {bottom:calc(var(--bottom) + 93px)}
+  #surfaceActions button {padding:0 7px}
+  #deployRover svg {display:none}
+  #hud.roving #brake {width:80px;bottom:calc(var(--bottom) + 90px)}
+  #roverSite,#roverRange {font-size:11px}
+  #roverReading {flex-direction:column}
+  #roverScan {width:36vw}
+}
+@media(max-width:510px) and (max-height:710px) {
+  /* Same dimensions before and after touchdown, even while G is held. */
+  #flightPlan #dial {width:56px;height:56px}
+  #flightPlan .readings {line-height:1.25}
+  #flightPlan .readings output {font-size:12px}
+  #flightPlan #prediction {display:none}
+}
+@media(max-height:500px) and (min-width:511px) {
+  #surfaceActions {bottom:calc(var(--bottom) + 98px)}
+  #hud:not(.roving)[data-landed]:not([data-landed=""]) #message:not(:empty),
+  #hud:not(.roving)[data-landed]:not([data-landed=""]):has(#flightPlan:not([hidden])) #message:not(:empty) {
+    top:calc(max(env(safe-area-inset-top),9px) + 52px);left:43%;transform:translateX(-50%);width:auto;max-width:31vw;white-space:normal
+  }
+  #roverReadings,#roverHome {top:calc(max(env(safe-area-inset-top),9px) + 52px);padding:7px 9px;
+    font-size:11px;min-width:0;border-radius:12px}
+  #roverSite,#roverRange,#roverSpeed {font-size:12px}
+  #roverCoords {display:none}
+  #roverReading {margin:1px 0}
+  #roverLog {margin-top:4px;min-height:34px}
+  #roverHome {min-width:158px}
+  #roverTrips {margin-top:5px}
+  #roverTrips button {min-height:35px;padding:0 7px}
+  #roverCompass svg {width:31px;height:31px}
+  #roverScan {min-height:48px}
+  #hud.roving #message {top:calc(max(env(safe-area-inset-top),9px) + 52px);max-width:32vw;white-space:normal}
+  #hud.roving #center {top:calc(max(env(safe-area-inset-top),9px) + 4px)}
+  #hud:not(.roving)[data-landed]:not([data-landed=""]) #center {top:32%;left:43%}
+}
+@media(max-height:355px) {
+  #hud[data-landed]:not([data-landed=""]) #environment {display:none}
+}
+@media(max-width:700px) and (min-width:511px) and (max-height:500px) {
+  #roverReadings,#roverHome {width:172px}
+  #roverReadings {width:190px}
+  #roverTrips {flex-direction:row}
+  #roverScan {left:46%;min-width:120px}
+  #hud.roving #message {max-width:24vw}
 }

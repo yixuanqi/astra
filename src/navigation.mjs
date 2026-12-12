@@ -282,7 +282,7 @@ export function createNavigation(bodies,state,ui,menu) {
     write('prediction',grounded?'已接地　·　可垂直升空':
       plan.kind==='land'?'软着陆　·　接地速度低于 0.5 u/s':
       '近点 '+altitudeText(o.periapsis)+'　远点 '+fixed(o.apoapsis)+'　目标 '+fixed(o.height));
-    const instruction = grounded?'可调整视角，或选择起飞':
+    const instruction = grounded?'可下放探测车，或选择起飞':
       o.stable ? (mode==='explore'?'自动维持轨道，可随时接管':'已入轨，可松手滑行') :
       mode==='manual'?o.advice :
       mode==='guided' && !state.piloting ? '按住点火，松开滑行' :

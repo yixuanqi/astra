@@ -138,7 +138,10 @@ export function instruments(bodies,rig) {
     if (!body) return;
     const water = capability(body).surface==='water';
     if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':'冰面滑行　·　可制动或升空');
-    if (e.kind==='land') tell(body.name+(water?'　·　平稳溅落':'　·　冰面着陆'));
+    if (e.kind==='land') {
+      const status=water?'平稳溅落':'冰面着陆';
+      tell(touch.matches ? status : body.name+'　·　'+status+'　　E 下放探测车　空格升空');
+    }
   }
   function environment(field,peaks) {
     const gauge = $('environment');
@@ -195,7 +198,8 @@ export function instruments(bodies,rig) {
     [data.vx,data.vy,data.vz] = s.velocity;
     [data.fx,data.fy,data.fz] = s.forward;
     const strength = signal<.995 ? '信号 '+Math.round(100*signal)+'%' : '';
-    write('distance',focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u '+strength :
+    write('distance',focus && focus.id===s.landed ? (capability(focus).surface==='water'?'海面停泊':'冰面驻停') :
+      focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u '+strength :
       strength || '朝向附近天体');
     write('action',known?'已记录':command.scan && focus?'扫描中':'按住扫描');
     $('scan').lastElementChild.style.width = known?'0':s.scanProgress*100+'%';

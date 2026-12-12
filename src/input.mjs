@@ -11,13 +11,14 @@ export function createInput(canvas, pad, actions, mode) {
   let owner, dx = 0, dy = 0, span = 0, tapTimer, tapAt = -Infinity, tapX = 0, tapY = 0, aiming = false;
   const command = {};
   const on = code => keyboard.has(code) || held[code] > 0;
+  const onSurface = () => actions.rover?.() || actions.grounded?.();
   function clearAim() {
     clearTimeout(tapTimer);
     aiming = false;
     command.aim = null;
   }
   function activate(key) {
-    if (thrust.has(key) && (key !== 'KeyZ' || command.mode === 'manual')) actions.override?.();
+    if (!actions.rover?.() && thrust.has(key) && (key !== 'KeyZ' || command.mode === 'manual')) actions.override?.();
     if (key.startsWith('Arrow')) clearAim();
   }
   function release() {
@@ -50,6 +51,7 @@ export function createInput(canvas, pad, actions, mode) {
       if (mode() === 'fly' && !(e.code === 'Space' && document.activeElement instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (!e.repeat) {
+          if (e.code === 'KeyE' && onSurface() && actions.key(e.code)) return;
           activate(e.code);
           keyboard.add(e.code);
         }
@@ -83,7 +85,7 @@ export function createInput(canvas, pad, actions, mode) {
   canvas.onpointerdown = e => {
     if (mode() === 'paused' || (e.button !== 0 && e.button !== 2) || look.size >= 2) return;
     clearTimeout(tapTimer);
-    const steering = mode() === 'fly' && e.button === 0 && e.pointerType !== 'touch';
+    const steering = mode() === 'fly' && !onSurface() && e.button === 0 && e.pointerType !== 'touch';
     const {width,height} = canvas.getBoundingClientRect();
     canvas.setPointerCapture(e.pointerId);
     look.set(e.pointerId,{x:e.clientX,y:e.clientY,originX:e.clientX,originY:e.clientY,travel:0,
@@ -123,7 +125,7 @@ export function createInput(canvas, pad, actions, mode) {
   }
   canvas.onpointerup = e => {
     const point = look.get(e.pointerId);
-    if (point?.anchor && point.travel < 4 && mode() === 'fly' && !actions.clean?.()) {
+    if (point?.anchor && point.travel < 4 && mode() === 'fly' && !onSurface() && !actions.clean?.()) {
       pointRay(e.clientX,e.clientY,target);
       aim();
     } else if (point?.travel < 9 && e.pointerType === 'touch') {
@@ -135,12 +137,12 @@ export function createInput(canvas, pad, actions, mode) {
         tapAt = e.timeStamp;
         tapX = e.clientX;
         tapY = e.clientY;
-        if (mode() === 'fly' && !actions.clean?.()) {
+        if (mode() === 'fly' && !onSurface() && !actions.clean?.()) {
           // Preserve the ray that was visible at release. A second tap must
           // recenter the camera without nudging the ship or detaching a plan.
           pointRay(tapX,tapY,tapRay);
           tapTimer = setTimeout(() => {
-            if (mode() !== 'fly' || actions.clean?.()) return;
+            if (mode() !== 'fly' || onSurface() || actions.clean?.()) return;
             for (let i=0;i<3;i++) target[i]=tapRay[i];
             aim();
           },doubleTapMs);
@@ -224,6 +226,16 @@ export function createInput(canvas, pad, actions, mode) {
     command.maneuver = null;
     command.roll = Number(on('KeyE')) - Number(on('KeyQ'));
     command.scan = on('KeyF');
+    // A vehicle can reverse while turning. Shift only changes its speed
+    // limit. Keep these axes independent of the flight throttle mixer.
+    command.drive = Number(on('KeyW')) - Number(on('KeyS')) + command.pitch;
+    command.turn = Number(on('KeyD')) - Number(on('KeyA')) + command.yaw;
+    command.boost = on('ShiftLeft') || on('ShiftRight');
+    if (actions.rover?.()) {
+      command.burn = command.slow = command.cruise = false;
+      command.throttle = command.strafe = command.lift = command.roll = command.pitch = command.yaw = 0;
+      command.aim = null;
+    }
     return command;
   }
   return {release,read,clearAim,point};

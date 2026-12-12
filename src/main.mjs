@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import {createFlightSession} from './flight.mjs';
 import {createRocket} from './rocket.mjs';
+import {createRover} from './rover.mjs';
+import {createRoverUI} from './rover-ui.mjs';
+import {createSurveyMap} from './survey-map.mjs';
+import {createGroundStage} from './ground.mjs';
 import {createWorld} from './world.mjs';
 import {createSky} from './sky.mjs';
 
@@ -57,6 +61,11 @@ function start() {
   let last = 0, paused = false, photo = false, withShip = true, lost = false, disposed = false;
   let clean = false, dirty = true, resizePending = false;
   const state = sim.snapshot();
+  const ground = createGroundStage(bodies,rocket,ship);
+  const rover = createRover(bodies);
+  const survey = createSurveyMap(rover);
+  const parked = Object.freeze({throttle:0,strafe:0,lift:0,scan:false});
+  const roverUI = createRoverUI(rover,{deploy,recall,reset:dock,book:()=>menu('book')});
   const chart = createChart(bodies,journal,sim,id=>{
     ui.select(id);
     menu();
@@ -64,6 +73,38 @@ function start() {
   });
   const navigation = createNavigation(bodies,state,ui,menu);
   world.scene.add(chart.course,navigation.ring);
+
+  function release() {
+    input.release();
+    roverUI.release();
+  }
+  function deploy() {
+    if (paused || photo || lost || !rover.deploy(state)) return;
+    release();
+    navigation.stop(false);
+    ui.tell('');
+    if (rig.cockpit) rig.changeView();
+    rig.center();
+    clean = false;
+    roverUI.update(state);
+    sync();
+  }
+  function recall() {
+    if (!rover.state || lost || paused || photo) return;
+    release();
+    rig.center();
+    rover.recall();
+  }
+  function dock() {
+    release();
+    rover.reset();
+    ground.reset();
+    roverUI.update(state);
+    rig.center();
+    clean = false;
+    sync();
+    ui.tell('探测车已回舱　·　可再次升空');
+  }
 
   function sync() {
     const pressed = (id,value)=>$(id).setAttribute('aria-pressed',String(value));
@@ -92,7 +133,7 @@ function start() {
     journal.flush();
   }
   function freeze() {
-    input.release();
+    release();
     command = input.read(navigation.mode,state.inputEpoch);
     last = 0;
     sound.pause(paused || photo || lost);
@@ -101,6 +142,7 @@ function start() {
     sync();
   }
   function menu(section) {
+    if (section==='planner' && rover.state) return;
     paused = !!section;
     photo = false;
     if (paused) clean = false;
@@ -114,7 +156,7 @@ function start() {
     for (const name of ['book','guide','atlas','planner']) $(name).hidden = name !== section;
     navigation.show(section);
     if (section==='guide') ui.safe(sim.recentSafe());
-    if (section === 'book') chart.book(state);
+    if (section === 'book') { chart.book(state); roverUI.book(); survey.show(); }
     if (section === 'atlas') chart.map(state,ui.pin,prefs.predict);
     if (!panel.open) panel.showModal();
     panel.scrollTop = 0;
@@ -128,11 +170,11 @@ function start() {
   function hide() {
     clean = !clean;
     if (paused) menu();
-    input.release();
+    release();
     sync();
   }
   function center() { input.clearAim(); navigation.follow(); rig.center(); dirty = true; }
-  function view() { rig.changeView(); sync(); }
+  function view() { if (rover.state) return; rig.changeView(); sync(); }
   function recover() {
     if (paused || photo) menu();
     sim.recover();
@@ -151,7 +193,10 @@ function start() {
     journal.sample(state);
   }
   function resetFlight() {
-    input.release();
+    release();
+    rover.reset();
+    ground.reset();
+    roverUI.update(state);
     center();
     navigation.stop(false);
     ui.recovered(state);
@@ -166,6 +211,8 @@ function start() {
     else if (code === 'KeyP' && !paused) studio();
     else if (code === 'KeyC' && !paused) center();
     else if (photo) return false;
+    else if (!paused && roverUI.key(code)) return true;
+    else if (rover.state && ['KeyO','KeyB','KeyJ','KeyV','KeyN','KeyT'].includes(code)) return true;
     else if (code === 'KeyO') menu(paused?null:'planner');
     else if (code === 'KeyJ' && !paused) navigation.stop();
     else if (code === 'KeyL') menu(paused?null:'book');
@@ -180,6 +227,7 @@ function start() {
     return true;
   }
   const input = createInput(canvas,$('stick'),{
+    rover:()=>!!rover.state, grounded:()=>!!state.landed,
     rig,clean:()=>clean,override:navigation.takeover,aimed:navigation.detach,
     key:handleKey,zoom,look(x,y){rig.look(x,y); dirty = true;},doubleTap(){if (clean && !photo) hide(); else center();},
   },()=>lost || paused?'paused':photo?'photo':'fly');
@@ -228,7 +276,7 @@ function start() {
   window.addEventListener('resize',()=>{resizePending = dirty = true;});
   document.addEventListener('visibilitychange',()=>{
     last = 0;
-    input.release();
+    release();
     if (document.hidden && !paused && !lost) menu('guide');
   });
   canvas.addEventListener('webglcontextlost',e=>{
@@ -254,9 +302,28 @@ function start() {
     const count = state.records.length, recoveries = state.recoveries;
     if (command.yaw || command.pitch || command.roll || command.aim || command.brake ||
         command.throttle || command.burn || command.lift || command.strafe) interrupted=state.eventSeq;
-    navigation.prepare(command);
-    sim.advance(dt,commandAtTick);
-    sim.snapshot(state);
+    if (rover.state) {
+      // Keep the parked capsule, journal and sky running on the same clock.
+      // Even a held scan or accelerator must never drive both vehicles.
+      const controls=roverUI.read(command);
+      const start=state.tick, seq=rover.state.sampleSeq;
+      sim.advance(dt);
+      const end=sim.snapshot(state).tick;
+      for(let i=start;i<end && rover.state;i++){
+        const vehicle=rover.step(controls);
+        ground.step(vehicle);
+        survey.record(vehicle);
+      }
+      if(!rover.state) dock();
+      else if(rover.state.sampleSeq!==seq) {
+        ui.tell('已采集　'+rover.samples.at(-1).material+(rover.persistent?'':'　·　仅本次保留'));
+        sound.chime();
+      }
+    } else {
+      navigation.prepare(command);
+      sim.advance(dt,commandAtTick);
+      sim.snapshot(state);
+    }
     if (state.recoveryFailed) {
       lost=true;
       freeze();
@@ -283,7 +350,11 @@ function start() {
   }
   function draw(dt) {
     dirty = false;
-    if (resizePending) { quality.resize(); resizePending = false; }
+    // A compositor can change CSS pixel bounds one frame before delivering
+    // resize. Never stretch the last portrait projection into a new viewport.
+    if (resizePending || rig.camera.aspect!==innerWidth/innerHeight) {
+      quality.resize(); resizePending = false;
+    }
     state.time = state.tick/flightConfig.stepHz;
     // Tie carrier loss to simulation time so pausing, photography and
     // resuming don't consume the transition in the background.
@@ -293,8 +364,9 @@ function start() {
     } else if (canvas.style.opacity) canvas.style.opacity = '';
     const nose = rig.update(state,dt,prefs.motion,photo);
     state.gear = navigation.gear();
-    rocket.root.position.y = prefs.motion && !state.landed ? .034*(1-state.gear)*Math.sin(state.time*1.9):0;
-    state.scan = command.scan;
+    ground.update(state,rig,rover.state,quality.tier,prefs.motion,photo,!photo || withShip);
+    if (!ground.shared) rocket.root.position.y = prefs.motion && !state.landed ? .034*(1-state.gear)*Math.sin(state.time*1.9):0;
+    state.scan = !rover.state && command.scan;
     rocket.update(state.time,state);
     const medium=state.environment;
     const shade=1-.76*medium.dust-.55*medium.eclipse;
@@ -309,16 +381,21 @@ function start() {
     renderer.clear();
     sky.render(renderer,rig.camera,state.time,hole,quality.tier,state);
     renderer.render(world.scene,rig.camera);
-    renderer.clearDepth();
-    if (photo) {
-      if (withShip) renderer.render(ship,rig.chase);
-    } else if (rig.cockpit) cabin.render(renderer,rig,state);
-    else renderer.render(ship,rig.chase);
+    if (ground.active) renderer.render(ground.scene,rig.camera);
+    if (!ground.shared) {
+      renderer.clearDepth();
+      if (photo) {
+        if (withShip) renderer.render(ship,rig.chase);
+      } else if (rig.cockpit) cabin.render(renderer,rig,state);
+      else renderer.render(ship,rig.chase);
+    }
     if (!photo) {
-      ui.update(state,command,nose,navigation.safeBody);
+      ui.update(state,rover.state?parked:command,nose,navigation.safeBody);
+      roverUI.update(state,command);
       sound.update(state,rig.camera);
     }
     if (metrics) {
+      hud.dataset.groundedView=ground.shared;
       hud.dataset.layout=layoutId;
       hud.dataset.crossings=JSON.stringify(state.fields);
       hud.dataset.attitude=rig.camera.quaternion.toArray().join(',');
@@ -356,7 +433,7 @@ function start() {
     if (e.persisted) return;
     disposed = true;
     chart.course.removeFromParent();
-    navigation.dispose(); chart.dispose(); cabin.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
+    navigation.dispose(); chart.dispose(); cabin.dispose(); ground.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
     sound.dispose(); renderer.dispose();
   });
   quality.resize();
