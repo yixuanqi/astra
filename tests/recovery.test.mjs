@@ -576,3 +576,89 @@ test('R02 local rescue retains outward speed and coasts for 90 s without a secon
     t.diagnostic(JSON.stringify({id,release,minAltitude:min,seconds:90}));
   }
 });
+
+test('R02 refresh preserves a saved approach through ten seconds of idle drift, pause and manual return',()=>{
+  const opts={...flightConfig,bodies,layoutId:'b1-01'};
+  const prior=createFlightSession(opts);
+  prior.advance(2,()=>({mode:'guided',throttle:1}));
+  const anchors=prior.safeAnchors();
+  assert.equal(anchors.length,1);
+  const saved=anchors[0];
+  const sim=createFlightSession({...opts,anchors});
+  const initial=sim.snapshot();
+  assert.deepEqual(initial.position,flightConfig.position);
+  sim.advance(10);
+  const idle=sim.snapshot();
+  assert.equal(idle.tick,1200);
+  assert.equal(idle.safeSamples,20);
+  assert.equal(idle.safeRevision,initial.safeRevision);
+  sim.setPaused(true);
+  sim.advance(30);
+  assert.deepEqual(sim.snapshot(),idle);
+  const choice=sim.recentSafe();
+  assert.equal(choice.sequence,saved.sequence);
+  assert.ok(choice.distance>5);
+  assert.deepEqual(sim.safeAnchors(),anchors);
+  sim.predict(1,()=>({throttle:1}));
+  assert.deepEqual(sim.recentSafe(),choice);
+  assert.deepEqual(sim.safeAnchors(),anchors);
+  assert.equal(sim.recoverRecent(),true);
+  const restored=sim.snapshot();
+  assert.deepEqual(restored.position,saved.position);
+  assert.deepEqual(restored.velocity,saved.velocity);
+  assert.equal(restored.tick,1200);
+  assert.equal(restored.recoveries,1);
+  assert.deepEqual(restored.engine,[0,0,0]);
+  assert.equal(sim.recentSafe(),null);
+  assert.equal(sim.recoverRecent(),false);
+  assert.equal(sim.snapshot().recoveries,1);
+  assert.equal(sim.recover(),true);
+  const reset=sim.snapshot();
+  assert.equal(reset.recoverySource,'spawn');
+  assert.equal(reset.recoveries,2);
+  assert.deepEqual(reset.position,initial.position);
+  assert.deepEqual(reset.velocity,initial.velocity);
+  assert.equal(reset.safeSamples,0);
+  assert.deepEqual(sim.safeAnchors(),anchors);
+});
+
+test('R02 only an active departure or maneuver supersedes imported anchors with fresh samples',()=>{
+  const opts={...flightConfig,bodies,layoutId:'b1-01'};
+  const prior=createFlightSession(opts);
+  prior.advance(2,()=>({throttle:1}));
+  const anchors=prior.safeAnchors();
+  for (const command of [{throttle:1},{cruise:true},{strafe:1},{lift:1},
+    {mode:'explore',maneuver:{kind:'orbit',id:'drift',height:4,direction:1}}]) {
+    const sim=createFlightSession({...opts,anchors});
+    sim.advance(10,()=>({mode:'guided',yaw:1,scan:true,brake:true}));
+    assert.equal(sim.snapshot().safeSamples,20);
+    assert.deepEqual(sim.safeAnchors(),anchors);
+    assert.equal(sim.recentSafe().sequence,anchors[0].sequence);
+    sim.advance(dt,()=>command);
+    // No flight sample yet. Even at takeover the 20 idle samples are
+    // reserved for automatic rescue, never offered as a continuation.
+    assert.deepEqual(sim.safeAnchors(),anchors);
+    assert.equal(sim.recentSafe().sequence,anchors[0].sequence);
+    sim.advance(59*dt,()=>command);
+    const [active]=sim.safeAnchors();
+    assert.equal(active.tick,1260,JSON.stringify({command,s:sim.snapshot()}));
+    assert.ok(active.sequence>anchors[0].sequence);
+    assert.equal(sim.recentSafe().sequence,active.sequence);
+    assert.ok(sim.snapshot().safeRevision>0);
+    assert.deepEqual(active.position,sim.snapshot().position);
+  }
+  // The first powered sample of an inbound blue approach is unsafe to
+  // coast from. Keep the imported point until a safe new sample exists.
+  const inbound=createFlightSession({...opts,anchors});
+  inbound.advance(10,()=>({brake:true}));
+  inbound.advance(.5,()=>({mode:'explore',maneuver:{kind:'orbit',id:'blue',height:4,direction:1}}));
+  assert.equal(inbound.snapshot().safeSamples,21);
+  assert.deepEqual(inbound.safeAnchors(),anchors);
+  assert.equal(inbound.recentSafe().sequence,anchors[0].sequence);
+  inbound.advance(.5,()=>({brake:true}));
+  assert.equal(inbound.recentSafe().tick,1320);
+  const bad=createFlightSession({...opts,anchors:[{...anchors[0],layoutId:'unknown'}]});
+  bad.advance(.5);
+  assert.equal(bad.recentSafe().tick,60);
+  assert.equal(bad.safeAnchors().length,1);
+});

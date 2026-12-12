@@ -118,7 +118,8 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     velocity:s.velocity.slice(),quaternion:s.quaternion.slice()});
   function history(saved={},sequence=0) {
     return {data:new Float64Array(capacity*stride),start:0,count:0,sequence,saved,
-      orbitSteps:0,groundSteps:0,lastUse:null,excluded:null};
+      orbitSteps:0,groundSteps:0,lastUse:null,excluded:null,
+      awaitingChoice:Object.keys(saved).length>0,idleSequence:0};
   }
   function closest(p) {
     let gap=Infinity, at=-1;
@@ -159,7 +160,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
       h.start=(h.start+1)%capacity;
       h.count--;
     }
-    if (s.landed) {
+    if (s.landed && !h.awaitingChoice) {
       if (++h.groundSteps===cfg.landedTicks) {
         const b=index.get(s.landed);
         const point=anchor(s,'landed',b);
@@ -169,7 +170,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
       }
     } else h.groundSteps=0;
     let stable=null;
-    if (!s.landed && !s.sliding && !s.warning) {
+    if (!h.awaitingChoice && !s.landed && !s.sliding && !s.warning) {
       for(const b of planets) if (orbit(s,b)) {stable=b;break;}
     }
     if (stable?.id!==h.orbitBody || !stable) h.orbitSteps=0;
@@ -189,7 +190,10 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     h.data[k+11]=++h.sequence;
     h.data[k+12]=nearest.at;
     h.count++;
-    s.safeRevision++;
+    // Keep the full accident trail while the player chooses whether to
+    // resume a previous flight. Passive spawn drift must never replace it.
+    if (h.awaitingChoice) h.idleSequence=h.sequence;
+    else s.safeRevision++;
   }
   function read(h,k) {
     return {...stamp,kind:'recent',phase:'free',tick:h.data[k],sequence:h.data[k+11],
@@ -253,12 +257,14 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
       if (reason) {s.rejections.push(reason);continue;}
       s.history.saved[a.kind]=a;
       s.history.sequence=Math.max(a.sequence,s.history.sequence);
+      s.history.awaitingChoice=true;
     }
   }
-  function candidates(s,age) {
+  function candidates(s,age,afterSequence=0) {
     const h=s.history, list=[];
     for (let i=h.count-1;i>=0;i--) {
       const k=((h.start+i)%capacity)*stride;
+      if (h.data[k+11]<=afterSequence) break;
       const elapsed=s.tick-h.data[k];
       if (elapsed>=cfg.historySeconds*stepHz) break;
       if (elapsed>=age*stepHz && h.data[k+11]!==h.excluded && h.data[k+11]!==h.lastUse) list.push(k);
@@ -267,7 +273,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
   }
   function recent(s) {
     const h=s.history, points=Object.values(h.saved).sort((a,b)=>b.sequence-a.sequence);
-    for (const k of candidates(s,0).slice(0,3)) points.push(read(h,k));
+    for (const k of candidates(s,0,h.idleSequence).slice(0,3)) points.push(read(h,k));
     points.sort((a,b)=>b.sequence-a.sequence);
     for (const p of points) {
       if (p.sequence===h.lastUse || p.sequence===h.excluded) continue;
@@ -278,7 +284,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
   }
   function anchors(s) {
     const saved=structuredClone(s.history.saved);
-    for (const k of candidates(s,0).slice(0,3)) {
+    for (const k of candidates(s,0,s.history.idleSequence).slice(0,3)) {
       const p=read(s.history,k);
       if (!validate(p,s.tick)) {saved.recent=p;break;}
     }

@@ -328,6 +328,7 @@ export function createFlightSession(options = {}) {
     return radius;
   }
   function install(s,point) {
+    if (point && !(s.contact.kind==='manual' && point.kind==='spawn')) s.history.awaitingChoice=false;
     if (point) {
       copy(point.position,s.position);
       copy(point.velocity,s.velocity);
@@ -445,6 +446,8 @@ export function createFlightSession(options = {}) {
     const assisted = command.mode ? command.mode !== 'manual' : command.assist ?? assist;
     steer(s, command, turnRate, assisted ? turnGain : 1, dt, tuning);
     engines(s,command,assisted);
+    if (s.history.awaitingChoice && (s.piloting || command.throttle || command.cruise ||
+        command.strafe || command.lift)) s.history.awaitingChoice=false;
     const recoveries = s.recoveries;
     drive(s,command);
     if (recoveries !== s.recoveries) {

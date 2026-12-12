@@ -178,10 +178,30 @@ async function stored() {
   assert.equal(start.throttle,'0');
   assert.equal(start.discoveries,'blue');
   assert.ok(Math.abs(start.z)<.1);
+  // Wait through 24 history samples and the 10 s automatic save before
+  // touching a control. Drift at the spawn must not replace the old flight.
+  await frames(120);
+  const idle=report.afterRefresh=await read();
+  assert.equal(Number(idle.tick)-Number(start.tick),12*flightConfig.stepHz);
+  assert.equal(idle.throttle,'0');
+  assert.equal(idle.recoveries,'0');
+  assert.ok(Math.abs(idle.z-saved.position[2])>1);
+  async function checkSaved() {
+    const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:safe:1')).find(a=>a.kind==='recent'));
+    assert.equal(current.sequence,saved.sequence);
+    assert.equal(current.tick,saved.tick);
+    assert.deepEqual(current.position,saved.position);
+    assert.deepEqual(current.velocity,saved.velocity);
+  }
+  await checkSaved();
   await page.keyboard.press('Escape');
+  await checkSaved();
   const button=page.locator('#safeReturn');
   assert.ok(await button.isEnabled());
-  assert.match(await page.locator('#safeInfo').innerText(),/距此 .+ u/);
+  const info=await page.locator('#safeInfo').innerText();
+  assert.match(info,/距此 .+ u/);
+  const distance=Math.hypot(idle.x-saved.position[0],idle.y-saved.position[1],idle.z-saved.position[2]);
+  assert.ok(info.includes('距此 '+distance.toFixed(1)+' u'),'distance to the saved flight '+info);
   await button.scrollIntoViewIfNeeded();
   await capture('safe-return');
   await button.click();

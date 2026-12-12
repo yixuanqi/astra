@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {startServer} from '../tools/serve.mjs';
 import {layoutId} from '../src/catalog.mjs';
+import {flightConfig} from '../src/tuning.mjs';
 import {launchBrowser} from './launch.mjs';
 import {sessionCommands} from './lifecycle.mjs';
 
@@ -108,6 +109,22 @@ async function migration() {
   const fresh=await read('migration-refreshed');
   assert.equal(fresh.throttle,'0');assert.equal(fresh.plan,'');
   assert.ok(Math.abs(fresh.z)<.1 && fresh.saved==='1');
+  // Allow a real 12 s of simulation to elapse, including the auto-save.
+  await step(120);
+  const idle=await read('migration-idle-12s');
+  assert.equal(Number(idle.tick)-Number(fresh.tick),12*flightConfig.stepHz);
+  assert.equal(idle.throttle,'0');assert.equal(idle.plan,'');
+  assert.equal(idle.recoveries,'0');
+  assert.ok(Math.abs(idle.z-anchor.position[2])>1);
+  async function checkAnchor() {
+    const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).find(p=>p.kind==='recent'),safe);
+    assert.equal(saved.layoutId,layoutId);
+    assert.equal(saved.sequence,anchor.sequence);
+    assert.equal(saved.tick,anchor.tick);
+    assert.deepEqual(saved.position,anchor.position);
+    assert.deepEqual(saved.velocity,anchor.velocity);
+  }
+  await checkAnchor();
   await press('l');
   await page.locator('#history summary').click();
   await page.locator('#historyLayout').selectOption('1');
@@ -115,6 +132,7 @@ async function migration() {
   assert.equal(await page.locator('#entries article').count(),2);
   await capture('migrated-log');
   await press('l');await press('Escape');
+  await checkAnchor();
   await page.locator('#safeReturn').click();await step();
   const resumed=await read('migration-resumed');
   assert.equal(resumed.throttle,'0');
