@@ -24,20 +24,25 @@ export function createInput(canvas, pad, actions, mode) {
     clearAim();
     tapAt = -Infinity;
     keyboard.clear();
-    for (const button of contacts.values()) {
+    for (const [id,button] of contacts) {
+      if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
       button.classList.remove('pressed');
       held[button.dataset.key] = 0;
     }
     contacts.clear();
-    for (const point of look.values()) if (point.temporary) rig.recenter();
+    for (const [id,point] of look) {
+      if (point.temporary) rig.recenter();
+      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    }
     look.clear();
     span = dx = dy = 0;
+    if (owner!==undefined && pad.hasPointerCapture(owner)) pad.releasePointerCapture(owner);
     owner = undefined;
     pad.firstElementChild.style.transform = '';
     // The frame loop and fixed steps share this object. Invalidate the
     // live command too, including any maneuver and delayed tap target.
     // Subsequent key repeats and old pointer moves cannot arm it again.
-    read(command.mode);
+    read(command.mode,command.epoch);
   }
   window.addEventListener('keydown', e => {
     if (e.metaKey || e.altKey || e.isComposing) return;
@@ -199,7 +204,8 @@ export function createInput(canvas, pad, actions, mode) {
     dx = dy = 0;
     pad.firstElementChild.style.transform = '';
   };
-  function read(pilotMode = 'guided') {
+  function read(pilotMode = 'guided',epoch) {
+    command.epoch = epoch;
     command.mode = pilotMode;
     command.burn = on('KeyG');
     command.brake = on('KeyX');

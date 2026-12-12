@@ -107,6 +107,12 @@
     <section id="book">
       <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
       <p id="storage"></p>
+      <details id="history" hidden>
+        <summary>旧布局历史航迹</summary>
+        <select id="historyLayout" aria-label="查看历史布局"></select>
+        <canvas id="historicChart" width="800" height="360" aria-label="历史航迹俯视图"></canvas>
+      </details>
+      <div id="observations"></div>
       <div id="entries"></div>
     </section>
     <section id="atlas">
@@ -117,7 +123,7 @@
         </div>
         <select id="mapGroup" aria-label="放大天体组"><option value="">选择天体组</option></select>
       </div>
-      <canvas id="chart" aria-label="俯视航迹，点选天体组放大或选择下方名称标记"></canvas>
+      <canvas id="chart" tabindex="0" aria-label="俯视航迹，点选天体组放大，用加减键缩放局部星图"></canvas>
       <div id="legend"></div>
       <p id="chartHint"></p>
       <div id="objects"></div>
@@ -174,6 +180,7 @@
         <button id="auto" aria-pressed="true">自适应分辨率</button>
         <button id="hide">隐藏仪表</button>
       </div>
+      <button id="safeReturn" disabled>返回最近安全航迹<small id="safeInfo">尚无可用的安全点</small></button>
       <button id="return">返回初始航迹　R</button>
     </section>
     <button id="resume">继续飞行</button>

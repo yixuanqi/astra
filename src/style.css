@@ -141,7 +141,7 @@ nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a
 @media(pointer:coarse),(max-width:760px){#align kbd{display:none}}
 #hud[data-plan]:not([data-plan=""]) #align{display:none}
 #hud[data-plan]:not([data-plan=""]) #markers{z-index:-1}
-#hud:not([data-signal="1.000"]) #distance{font-size:10px;letter-spacing:0}
+#hud:not([data-signal="1"]) #distance{font-size:10px;letter-spacing:0}
 #center{top:39%;font-size:12px;border-radius:22px}
 #studio{position:fixed;inset:auto 0 var(--bottom);text-align:center}
 #studio>div{display:flex;gap:6px;justify-content:center}
@@ -150,6 +150,16 @@ nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a
 #panel[data-section=atlas]{width:min(780px,95vw);padding:18px 22px}
 #chartHeading,#chartTools{display:flex;align-items:center;gap:14px}
 #chartHeading h1{margin:0}
+#chart{touch-action:none}
+#safeReturn{width:100%;flex-direction:column;gap:1px;min-height:54px;margin-top:12px;color:var(--ice)}
+#safeReturn:disabled{opacity:.6;cursor:default}
+#safeInfo{letter-spacing:.06em}
+#history{margin:14px 0;color:var(--ice)}
+#history summary{cursor:pointer;padding:6px 0}
+#historyLayout{font:inherit;background:#0a1c2f;border-radius:6px;padding:4px 8px}
+#historicChart{display:block;width:100%;margin-top:8px;border-radius:10px;background:#05111f}
+#observations:not(:empty){margin:12px 0;padding:10px 14px;border-radius:12px;background:#03405752;color:#b3e9ec}
+#observations p{margin:6px 0;font-size:12px}
 #chartTools{justify-content:space-between;margin:10px 0}
 #chartTools .segments{flex:1;max-width:220px}
 #mapGroup{font:inherit;color:#c4e1ef;background:#0a1c2f;border:1px solid var(--line);border-radius:12px;

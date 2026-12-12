@@ -15,6 +15,7 @@ const vertexShader = /* glsl */ `
 const common = /* glsl */ `
   uniform sampler3D uField;
   uniform vec3 uSun, uEye, uAxis, uTransmission;
+  uniform vec2 uDetail;
   uniform vec4 uContact;
   uniform float uTime, uRadius;
   uniform int uLayers;
@@ -255,7 +256,13 @@ const ground = common + /* glsl */ `
     float solar = dot(n,uSun);
     float limb = 1.-clamp(-dot(n,ray),0.,1.);
     vec3 color = vec3(0.);
-    if (nearMix<1.) color = orbit(n,solar,limb);
+    if (nearMix<1.) {
+      // Match the mean albedo while the weather is still sub-pixel.
+      if (uDetail.y<1.) color = (uWater ? vec3(.09,.35,.69) : vec3(.056,.19,.27))
+        * (.42+.58*max(0.,solar)+.32*limb);
+      if (uDetail.y>0.) color = mix(color,orbit(n,solar,limb),uDetail.y);
+      color *= uDetail.x;
+    }
     if (nearMix>0.) {
       float pixel = max(length(dFdx(p)),length(dFdy(p)));
       vec3 surface = uWater ? waves(p,n,ray,pixel,solar) : frost(p,n,ray,pixel);
@@ -332,7 +339,7 @@ const atmosphere = common + /* glsl */ `
     #include <colorspace_fragment>
     // Thin sky at orbital distance adds a halo. Near the surface the
     // atmosphere also attenuates the stars behind it.
-    gl_FragColor.rgb *= max(gl_FragColor.a,alpha*(1.-local));
+    gl_FragColor.rgb *= max(gl_FragColor.a,alpha*(1.-local))*uDetail.x;
   }
 `;
 
@@ -340,6 +347,7 @@ export function addSurface(scene,body,shared) {
   const center = new THREE.Vector3().fromArray(body.position);
   const uniforms = {
     ...shared.uniforms,
+    uDetail:shared.detail.get(body),
     uWater:{value:body.kind==='ocean'},
     uRadius:{value:body.radius},
     uEye:shared.eye(center),

@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {flightConfig,recoveryConfig} from './tuning.mjs';
-import {orbitLimits} from './orbit.mjs';
+import {flightConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
 import {contactRadius, firstContact} from './recovery.mjs';
 const $ = id=>document.getElementById(id);
@@ -8,55 +7,21 @@ function write(id,text) {
   const node = $(id);
   if (node.textContent !== text) node.textContent = text;
 }
-const cause = {capture:'黑洞捕获 · 信号重连',pressure:'深层超压',heat:'高温救援',impact:'高速撞击'};
-const rescue = {trail:'已回到安全航迹',local:'已就近脱险',spawn:'已返回初始航迹'};
+const cause = {capture:'黑洞捕获 · 信号重连',pressure:'深层超压',thermal:'高温救援',impact:'高速撞击',hard:'硬接触'};
+const rescue = {trail:'已回到安全航迹',local:'已就近脱险',spawn:'已返回初始航迹',landed:'已回到着陆点',orbit:'已回到安全轨道',saved:'已回到安全航迹'};
 const fields = {
   heat:'热流', pressure:'压力', tide:'潮汐', beam:'辐射', stream:'物质流', eclipse:'食分',
   ring:'冰环', belt:'碎石', dust:'尘埃', aurora:'极光', cloud:'云量', pulse:'脉冲', atmosphere:'大气',
 };
 const fieldOrder = Object.keys(fields);
-// X cancels the whole velocity vector, so compare distances along that
-// vector. Include an extra second of powered flight before the pilot reacts.
-export function approachWarning(s,command,bodies,safeBody,out={}) {
-  const [vx,vy,vz] = s.velocity, speed = Math.hypot(vx,vy,vz);
-  out.body = null;
-  if (s.landed || speed<.12) return out;
-  const a = command.cruise ? flightConfig.cruiseAccel : Math.abs(command.throttle || 0)*flightConfig.thrustAccel;
-  const cap = command.cruise ? flightConfig.cruiseSpeed : Math.max(speed,flightConfig.maxSpeed);
-  const nextSpeed = Math.min(cap,speed+a);
-  let nearest = Infinity;
-  for (const b of bodies) {
-    if (!b.radius || b.id===safeBody || b.id===s.sliding) continue;
-    const radius = contactRadius(b);
-    const x = b.position[0]-s.position[0], y = b.position[1]-s.position[1], z = b.position[2]-s.position[2];
-    const d = Math.hypot(x,y,z), along = (x*vx+y*vy+z*vz)/speed;
-    const gap = d-radius, closing = along*speed/d;
-    if (closing<=0 || (capability(b).surface && speed<flightConfig.touchdownSpeed)) continue;
-    const gravity = (b.mu ?? 0)/(radius*radius);
-    if (command.maneuver?.id===b.id && s.piloting && closing*closing < 2*(orbitLimits.accel-gravity)*gap) continue;
-    const pad = Math.min(recoveryConfig.clearance,.25*speed);
-    const chord2 = (radius+pad)**2 - Math.max(0,d*d-along*along);
-    if (chord2<0 && gap>=pad) continue;
-    const entry = Math.max(0,along-Math.sqrt(Math.max(0,chord2)));
-    const decel = Math.max(.01,flightConfig.brakeAccel-gravity);
-    const stop = speed*speed/(2*decel);
-    if (entry>nextSpeed+nextSpeed*nextSpeed/(2*decel) || entry>=nearest) continue;
-    nearest = entry;
-    out.body = b;
-    out.gap = gap;
-    out.closing = closing;
-    out.stop = stop;
-    out.margin = entry-stop;
-  }
-  return out;
-}
 export function instruments(bodies,rig) {
   const {camera} = rig;
   const hud = $('hud'), data = hud.dataset;
   const byId = new Map(bodies.map(b=>[b.id,b]));
   const v = new T.Vector3(), velocity = new T.Vector3();
-  const eye = [], direction = [], alert = {};
-  let expires = 0, pin = null, all = false, flown = false, contactTick = -1;
+  const eye = [], direction = [];
+  const touch = matchMedia('(pointer:coarse),(max-width:760px)');
+  let expires = 0, pin = null, all = false, flown = false, contactSeq = -1;
   const labels = bodies.map(body=>{
     const div = document.createElement('div');
     const arrow = document.createElement('i'), name = document.createElement('span');
@@ -75,7 +40,7 @@ export function instruments(bodies,rig) {
     for (const item of labels) {
       const {body,div,arrow,name} = item;
       const selected = body.id === pin;
-      div.hidden = !all && !selected;
+      div.hidden = (!all || data.threat===body.id) && !selected;
       div.classList.toggle('pinned',selected);
       if (div.hidden) continue;
       v.fromArray(body.position);
@@ -97,7 +62,7 @@ export function instruments(bodies,rig) {
       }
       // The warning already gives name, range to contact and closing
       // speed. Keep the precise reticle, or just an arrow if off-screen.
-      const duplicate = selected && alert.body===body;
+      const duplicate = selected && data.threat===body.id;
       name.hidden = duplicate;
       if (duplicate && !beacon.hidden) div.hidden = true;
       if (outside) {
@@ -110,10 +75,14 @@ export function instruments(bodies,rig) {
       arrow.style.transform = 'rotate('+(outside?angle:0)+'rad)';
       let text = body.name+' · '+Math.round(distance)+' u';
       if (selected) {
-        if (covered) text+='\n'+covered.name+' 遮挡';
-        else if (Math.abs(closing)>.5) text+='\n'+(closing>0?'接近 ':'远离 ')+Math.abs(closing).toFixed(1)+' u/s';
-        data.range = distance.toFixed(3);
-        data.closing = closing.toFixed(3);
+        const gap = Math.max(0,distance-contactRadius(body));
+        const distanceText = gap<10 ? gap.toFixed(1) : Math.round(gap);
+        const forecast = covered ? '被'+covered.name+'遮挡' : closing<0 ? '正在远离' :
+          closing<.5 ? '低速' : '约 '+Math.ceil(gap/closing)+' s';
+        text = body.name+' · '+distanceText+' u\n'+(closing<0?'远离 ':'接近 ')+
+          Math.abs(closing).toFixed(1)+' u/s · '+(closing<0 && !covered ? '无到达时间' : forecast);
+        data.range = gap;
+        data.closing = closing;
         data.occluded = covered?.id ?? '';
       }
       if (name.textContent!==text) name.textContent = text;
@@ -140,15 +109,25 @@ export function instruments(bodies,rig) {
     }
   }
   function tell(text) { write('message',text); expires = performance.now()+2850; }
+  function safe(point) {
+    $('safeReturn').disabled = !point;
+    const kind = {landed:'着陆点',orbit:'稳定轨道',recent:'安全飞行'};
+    write('safeInfo',point ? (byId.get(point.bodyId)?.name ?? '')+' '+(kind[point.kind] ?? '来路')+
+      ' · 距此 '+point.distance.toFixed(1)+' u' : '尚无可用的安全点');
+  }
   function recovered(s) {
     const event = s.contact;
-    if (!event || event.kind==='manual') return tell('已返回初始航迹　·　日志已保留');
-    tell((cause[event.kind] ?? '航迹恢复')+'　'+(rescue[event.source] ?? '已脱险')+'　·　日志已保留');
+    if (s.recoveryFailed) return tell('暂无安全位置，飞行已暂停');
+    if (!event) return tell('已返回初始航迹　·　日志已保留');
+    const reason = event.kind==='manual' ? '' : (cause[event.kind] ?? '航迹恢复')+'　';
+    tell(reason+(rescue[event.source] ?? '已脱险')+
+      (event.velocityAdjusted?'　·　救援已减速':'　·　日志已保留'));
   }
   function reportContact(s) {
     const e = s.contact;
-    if (!e || e.tick===contactTick) return;
-    contactTick = e.tick;
+    if (!e || e.seq===contactSeq) return;
+    contactSeq = e.seq;
+    data.eventSeq = e.seq;
     data.contact = e.kind;
     data.contactTick = e.tick;
     data.contactBody = e.id ?? '';
@@ -159,7 +138,6 @@ export function instruments(bodies,rig) {
     if (!body) return;
     const water = capability(body).surface==='water';
     if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':'冰面滑行　·　可制动或升空');
-    if (e.kind==='hard') tell('硬接触　·　下沉 '+e.normalSpeed.toFixed(1)+' u/s');
     if (e.kind==='land') tell(body.name+(water?'　·　平稳溅落':'　·　冰面着陆'));
   }
   function environment(field,peaks) {
@@ -194,7 +172,7 @@ export function instruments(bodies,rig) {
     node.style.left = (1+local.x)*50+'%';
     node.style.top = (1-local.y)*50+'%';
   }
-  function update(s,command,nose,safeBody) {
+  function update(s,command,nose) {
     reportContact(s);
     environment(s.environment,s.peaks);
     data.sliding = s.sliding ?? '';
@@ -212,7 +190,10 @@ export function instruments(bodies,rig) {
     $('center').hidden = !rig.looking;
     write('target',focus?.name ?? '搜索信号');
     const signal = s.environment?.signal ?? 1;
-    data.signal = signal.toFixed(3);
+    data.signal = signal;
+    for (const k of fieldOrder) data[k] = s.environment[k];
+    [data.vx,data.vy,data.vz] = s.velocity;
+    [data.fx,data.fy,data.fz] = s.forward;
     const strength = signal<.995 ? '信号 '+Math.round(100*signal)+'%' : '';
     write('distance',focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u '+strength :
       strength || '朝向附近天体');
@@ -220,12 +201,14 @@ export function instruments(bodies,rig) {
     $('scan').lastElementChild.style.width = known?'0':s.scanProgress*100+'%';
     if (command.scan && !focus) tell('将船头朝向天体，靠近后扫描');
     if (performance.now()>expires) write('message','');
-    approachWarning(s,command,bodies,safeBody,alert);
-    data.threat = alert.body?.id ?? '';
-    data.brakeDistance = alert.body ? alert.stop.toFixed(2) : '';
-    data.brakeMargin = alert.body ? alert.margin.toFixed(2) : '';
-    const warning = alert.body ? alert.body.name+'　'+alert.gap.toFixed(1)+' u · 接近 '+
-      alert.closing.toFixed(1)+' u/s　制动距 '+alert.stop.toFixed(1)+' u　'+(alert.margin<0?'紧急避让':'请制动') : '';
+    const risk = s.warning, threat = byId.get(risk?.id);
+    data.threat = threat?.id ?? '';
+    data.brakeDistance = risk?.stop ?? '';
+    data.brakeMargin = risk?.margin ?? '';
+    data.urgent = !!risk?.urgent;
+    const action = risk?.urgent ? '转向外侧' : touch.matches ? '按住制动' : 'X 制动';
+    const warning = threat ? threat.name+'　'+risk.gap.toFixed(1)+' u · 接近 '+
+      risk.closing.toFixed(1)+' u/s　'+action : '';
     write('caution',warning);
     if (pin || all) locate();
     project($('aim'),nose,true,true);
@@ -250,7 +233,7 @@ export function instruments(bodies,rig) {
     if (v.lengthSq()>1e-12) api.onPoint(v.normalize().toArray(direction));
   }
   $('align').onclick = point;
-  const api = {update,tell,recovered,point,get pin(){return pin;},get all(){return all;},
+  const api = {update,tell,recovered,safe,point,get pin(){return pin;},get all(){return all;},
     select(id){pin=id; all=false; locate();},
     markers(){all=!all; pin=null; locate();}};
   return api;

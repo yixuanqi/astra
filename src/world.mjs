@@ -41,9 +41,12 @@ function grains(points) {
         vec4 eye = modelViewMatrix * vec4(position, 1.);
         float d = length(eye.xyz);
         float brightness = fract(dot(position, vec3(27.7, 18.4, 9.1)));
-        float fade = 1. - smoothstep(48., 110., d);
-        vAlpha = (.11 + .44 * brightness) * fade * smoothstep(.2, 1., d);
-        gl_PointSize = clamp((7. + brightness * 12.) / max(.25, -eye.z), 1., 4.);
+        float fade = 1. - smoothstep(72., 159., d);
+        // Keep the broken lanes legible at the B1 survey distance while
+        // retaining the sparse, sharp grains as they pass the cockpit.
+        float glint = brightness*brightness*smoothstep(35.,77.,d);
+        vAlpha = (.11 + .44*brightness + .16*glint) * fade * smoothstep(.2,1.,d);
+        gl_PointSize = clamp((7. + brightness * 12.) / max(.25, -eye.z), 1.+1.46*glint, 4.);
         gl_Position = projectionMatrix * eye;
       }
     `,
@@ -192,7 +195,7 @@ export function createWorld(bodies) {
   const transmission = new V(1,1,1);
   const distant = createDistantLights(bodies,transmission);
   const shared = {
-    sphere:new THREE.SphereGeometry(1,112,64),
+    sphere:new THREE.SphereGeometry(1,112,64), detail:distant.detail,
     uniforms:{uTime,uLayers,uSamples,uSun:{value:SUN},uField:{value:field},
       uTransmission:{value:transmission},uContact:spray.points.material.uniforms.uContact},
     eye(center) {
@@ -222,17 +225,24 @@ export function createWorld(bodies) {
   const sky = new THREE.HemisphereLight(0xb7d6ff, 0x485da8, 1.04);
   scene.add(motes,spray.points,distant.lights,sun,sky);
 
-  // Low tessellation only below 32 px radius. At this threshold the
-  // projected sagitta is below 0.2 px. Shell intersections remain analytic.
+  // Both meshes are persistent. Switch near 14 CSS px diameter, where the
+  // projected sagitta of the coarse globe is less than 0.03 CSS px.
   const small = new THREE.SphereGeometry(1,40,24);
-  const spheres = [], size = new THREE.Vector2();
-  scene.traverse(o => { if (o.geometry===shared.sphere) spheres.push(o); });
+  const spheres = [], roots = [], size = new THREE.Vector2();
+  scene.traverse(o => {
+    if (o.geometry===shared.sphere) spheres.push(o);
+    const level = o.material?.uniforms?.uDetail ?? distant.detail.get(byId.get(o.name));
+    if (o.parent===scene && level) roots.push({object:o,level});
+  });
   scene.onBeforeRender = (renderer,scene,camera) => {
-    const focal = .5*camera.projectionMatrix.elements[5]*renderer.getDrawingBufferSize(size).y;
-    distant.update(camera,focal);
+    const ratio = renderer.getPixelRatio?.() ?? 1;
+    const focal = .5*camera.projectionMatrix.elements[5]*renderer.getDrawingBufferSize(size).y/ratio;
+    distant.update(camera,focal,ratio);
+    for (const {object,level} of roots) object.visible = level.resolved;
     for (const mesh of spheres) {
-      const d = mesh.material.uniforms.uEye.value.length();
-      mesh.geometry = focal*mesh.scale.x<32*d ? small : shared.sphere;
+      const uniforms = mesh.material.uniforms;
+      const detailed = uniforms.uDetail?.detailed ?? focal*mesh.scale.x>=32*uniforms.uEye.value.length();
+      mesh.geometry = detailed ? shared.sphere : small;
     }
     for (const belt of belts) belt.visible = camera.position.distanceToSquared(belt.position)<465**2;
   };

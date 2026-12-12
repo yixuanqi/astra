@@ -36,6 +36,7 @@ const header = /* glsl */ `
   uniform sampler3D uField;
   uniform float uTime;
   uniform vec3 uEye, uSun, uAxis, uTransmission;
+  uniform vec2 uDetail;
   uniform float uRadius;
   float noiseAt(vec3 p) { return textureLod(uField, p/64., 0.).r; }
   float filaments(vec3 p) {
@@ -87,7 +88,8 @@ const giant = ringProfile + /* glsl */ `
     float light = max(.0, dot(n,uSun));
     vec3 color = surface * (vec3(.038,.045,.08) + pow(light,.65)*(1.-.86*shade));
     color += vec3(.81,.43,.20) * pow(1.-clamp(dot(n,view),0.,1.),4.)*(.09+light);
-    gl_FragColor = vec4(color*uTransmission,1.);
+    color = mix(vec3(.86,.46,.23)*(.12+.88*light),color,uDetail.y);
+    gl_FragColor = vec4(color*uTransmission*uDetail.x,1.);
     #include <colorspace_fragment>
   }
 `;
@@ -101,7 +103,7 @@ const rings = ringProfile + /* glsl */ `
     float lit = smoothstep(.97,1.04,shadow);
     vec3 color = mix(vec3(.27,.17,.16), vec3(.98,.81,.58), density);
     color *= mix(vec3(.047,.055,.09), vec3(.94,.94,1.),lit);
-    gl_FragColor = vec4(color*uTransmission,density);
+    gl_FragColor = vec4(color*uTransmission,density*uDetail.x);
     #include <colorspace_fragment>
   }
 `;
@@ -143,6 +145,12 @@ const storm = /* glsl */ `
       vec3 light = mix(vec3(.06,.014,.044),vec3(1.,.76,.47),smoothstep(.30,.66,billow));
       float daylight = smoothstep(-.22,.48,dot(n,uSun));
       color += trans*opacity*light*(.22+.78*daylight)*(1.-.65*pressure);
+      // Diffuse lightning confined to a moving bank, with a dimmer
+      // return stroke. Neither the clear sky nor the hull flashes.
+      float phase = fract(.43*uTime);
+      float flash = exp(-46.*abs(phase-.16))+.54*exp(-57.*abs(phase-.206));
+      float cell = smoothstep(.54,.72,roll)*smoothstep(.42,.7,lace);
+      color += trans*opacity*cell*flash*vec3(.42,.56,1.1);
       trans *= 1.-opacity;
     }
     float local = 1.-smoothstep(uCloudHeight+.16,2.,h);
@@ -178,7 +186,7 @@ function planet(root, body, uniforms, sphere) {
   deck.onBeforeRender = (renderer,scene,camera) => { uniforms.uNear.value = camera.near; };
   deck.scale.setScalar(body.radius+mediumConfig.giantCloudTop+.02);
   deck.renderOrder = 1;
-  // Compile with about a second to spare even when cruising at 76 u/s.
+  // Compile on approach, before crossing the cloud deck.
   return () => { deck.visible = uniforms.uEye.value.length() < body.radius + 80.; };
 }
 
@@ -192,7 +200,8 @@ const starlight = /* glsl */ `
     float flux = .85*f + .15*granules;
     vec3 color = mix(uColor*uColor, vec3(1.), .065 + .42*flux*flux);
     color *= (.62 + .38*sqrt(view)) * (.45+1.27*flux);
-    gl_FragColor = vec4(color*uTransmission,1.);
+    color = mix(uColor*(.74+.2*view),color,uDetail.y);
+    gl_FragColor = vec4(color*uTransmission*uDetail.x,1.);
     #include <colorspace_fragment>
   }
 `;
@@ -207,7 +216,7 @@ const corona = /* glsl */ `
     float intensity = (.52 * exp(-height*5.) + .29 * exp(-height*.89))
                     * (1.-smoothstep(3.,5.,height)) * smoothstep(.0,1.,-along);
     float pulse = pow(abs(dot(normalize(delta),uPole)),32.);
-    gl_FragColor = vec4(sqrt(uColor)*uTransmission,intensity * (1.+2.5*pulse));
+    gl_FragColor = vec4(sqrt(uColor)*uTransmission,intensity * (1.+2.5*pulse)*uDetail.x);
   }
 `;
 
@@ -220,7 +229,7 @@ const beam = /* glsl */ `
     float edge = abs(dot(normalize(normalWorld),normalize(-vRay)));
     float ripple = .82 + .18*sin(29.*h - 7.*uTime);
     float energy = (1.-smoothstep(.05,1.,h)) * streams * ripple;
-    gl_FragColor = vec4(vec3(.39,.82,1.)*uTransmission,energy*.90*edge*edge);
+    gl_FragColor = vec4(vec3(.39,.82,1.)*uTransmission,energy*.90*edge*edge*uDetail.x);
   }
 `;
 const bridge = /* glsl */ `
@@ -229,7 +238,7 @@ const bridge = /* glsl */ `
     float gas = filaments(vec3(t*27.-1.6*uTime,local.xy*.6));
     vec3 color = mix(vec3(1.,.47,.16),vec3(.42,.74,1.),t);
     float thickness = abs(dot(normalize(normalWorld),normalize(-vRay)));
-    gl_FragColor = vec4(color*uTransmission,(.17 + 1.33*gas*gas) * pow(thickness,3.) * (.8+.2*cos(t*31.-5.*uTime)));
+    gl_FragColor = vec4(color*uTransmission,uDetail.x*(.17 + 1.33*gas*gas) * pow(thickness,3.) * (.8+.2*cos(t*31.-5.*uTime)));
   }
 `;
 
@@ -315,6 +324,7 @@ export function addPhenomenon(scene, body, byId, shared) {
     uRadius:{value:body.visualRadius ?? body.radius},
     uAxis:{value:body.axis ? new V().fromArray(body.axis).normalize() : Y},
   };
+  if (body.radius>0) uniforms.uDetail = shared.detail.get(body);
   if (body.lightFrom && byId.has(body.lightFrom)) {
     const source = byId.get(body.lightFrom);
     uniforms.uSun = {value:new V().fromArray(source.position).sub(root.position).normalize()};

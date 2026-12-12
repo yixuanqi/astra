@@ -1,5 +1,36 @@
 import * as T from 'three';
 import {flightConfig} from './tuning.mjs';
+import {capability,layoutId} from './catalog.mjs';
+import {contactRadius} from './recovery.mjs';
+
+const observationNames = {
+  cloud:'穿过云层',aurora:'掠过极光',beam:'进入辐射束',dust:'穿过暗尘',ring:'穿越冰环',
+  eclipse:'观测到双星相食',stream:'穿过物质流',belt:'进入碎石密集区',pressure:'下潜至高压层',
+  tide:'感受到潮汐引力',skim:'贴近表面滑行',
+};
+
+function historicalChart(canvas,points) {
+  const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+  ctx.clearRect(0,0,w,h);
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+  for (const p of points) if (p) {
+    x0=Math.min(p[0],x0); x1=Math.max(p[0],x1);
+    z0=Math.min(p[2],z0); z1=Math.max(p[2],z1);
+  }
+  if (!Number.isFinite(x0)) return;
+  const scale=.8*Math.min(w/Math.max(.1,x1-x0),h/Math.max(.1,z1-z0));
+  ctx.strokeStyle='#8be9f2';ctx.lineWidth=3;ctx.fillStyle='#ffd388';ctx.beginPath();
+  let drawing=false;
+  for (const p of points) {
+    if (!p) {drawing=false;continue;}
+    const x=w/2+(p[0]-(x0+x1)/2)*scale, z=h/2+(p[2]-(z0+z1)/2)*scale;
+    if (drawing) ctx.lineTo(x,z);
+    else {ctx.moveTo(x,z);ctx.fillRect(x-4,z-4,8,8);}
+    drawing=true;
+  }
+  ctx.stroke();
+  ctx.font='22px sans-serif';ctx.fillText('俯视　−Z ↑　+X →　·　方点为航段起点',18,29);
+}
 
 export function createChart(bodies,journal,sim,select) {
   const $ = id=>document.getElementById(id);
@@ -10,32 +41,56 @@ export function createChart(bodies,journal,sim,select) {
   geo.setAttribute('position',new T.BufferAttribute(samples,3).setUsage(T.DynamicDrawUsage));
   const course = new T.Line(geo,new T.LineBasicMaterial({color:0xffce83,transparent:true,opacity:.68,depthWrite:false}));
   course.frustumCulled = false;
-  let lastTick = -Infinity, recoveries = -1;
-  function forecast(s,visible) {
-    course.visible = visible;
-    if (!visible || (s.tick-lastTick < 12 && s.recoveries===recoveries)) return;
+  let lastTick = -Infinity, recoveries = -1, count = 0;
+  function plot(s) {
+    if (s.tick===lastTick && s.recoveries===recoveries) return;
     lastTick = s.tick;
     recoveries = s.recoveries;
     // Preserve metre-scale detail when travelling far from the origin.
-    const count = sim.trajectory(positions);
+    count = sim.trajectory(positions);
     course.position.fromArray(s.position);
     for (let i=0;i<count*3;i++) samples[i] = positions[i]-s.position[i%3];
     geo.setDrawRange(0,count);
     geo.attributes.position.needsUpdate = true;
   }
+  function forecast(s,visible) {
+    course.visible = visible;
+    if (visible && (s.tick-lastTick>=12 || s.recoveries!==recoveries)) plot(s);
+  }
   function book(s) {
-    $('storage').textContent = journal.persistent ? '首次观测保存在这台设备上。' : '存储不可用，记录仅在本次飞行保留。';
+    $('storage').textContent = !journal.persistent ? '存储不可用，记录仅在本次飞行保留。' :
+      location.protocol==='file:' ? '离线文件的记录仅在浏览器允许本地存储时保留。' : '首次观测保存在这台设备上。';
+    const history = journal.history, layouts = $('historyLayout');
+    $('history').hidden = !history.length;
+    layouts.hidden = history.length<2;
+    layouts.replaceChildren();
+    if (history.length) {
+      history.forEach((h,i)=>layouts.add(new Option(h.layoutId,String(i))));
+      layouts.onchange = ()=>historicalChart($('historicChart'),history[layouts.selectedIndex].points);
+      layouts.onchange();
+    }
+    const events = $('observations'), observed = journal.observations;
+    events.replaceChildren();
+    if (observed.length) events.textContent = '沿途现象';
+    for (const r of observed.reverse()) {
+      const row = document.createElement('p');
+      row.textContent = byId.get(r.id).name+' · '+(observationNames[r.kind] ?? r.kind)+
+        '　T+'+(r.tick/flightConfig.stepHz).toFixed(1)+' s';
+      events.append(row);
+    }
     const entries = $('entries');
     entries.replaceChildren();
-    if (!s.records.length) entries.textContent = '将船头朝向附近的天体，按住扫描，留下第一条记录。';
-    for (const r of s.records.slice().reverse()) {
+    const records = journal.records;
+    if (!records.length) entries.textContent = '将船头朝向附近的天体，按住扫描，留下第一条记录。';
+    for (const r of records.reverse()) {
       const item = byId.get(r.id);
       const row = document.createElement('article'), title = document.createElement('h2');
       const note = document.createElement('p'), pos = document.createElement('small');
       title.textContent = item.name + '　·　' + item.phenomenon;
       title.style.color = item.color;
       note.textContent = item.note;
-      pos.textContent = 'XYZ　'+r.position.map(n=>n.toFixed(2)).join('　')+'　·　T+'+(r.tick/flightConfig.stepHz).toFixed(1)+'s';
+      pos.textContent = (r.layoutId===layoutId?'XYZ　':'旧布局历史坐标　')+
+        r.position.map(n=>n.toFixed(2)).join('　')+'　·　T+'+(r.tick/flightConfig.stepHz).toFixed(1)+'s';
       row.append(title,note,pos);
       entries.append(row);
     }
@@ -56,17 +111,19 @@ export function createChart(bodies,journal,sim,select) {
     const nearest = bodies.reduce((a,b)=>distance(a.position,s.position)<=distance(b.position,s.position)?a:b);
     const group = (byId.get(pin) ?? nearest).group;
     const forecast = [];
-    if (predict) {
-      const n = sim.trajectory(positions);
-      for (let i=0;i<n;i++) forecast.push(positions.subarray(3*i,3*i+3));
-    }
-    view = {s,pin,predict,forecast,group};
+    plot(s);
+    for (let i=0;i<count;i++) forecast.push(positions.subarray(3*i,3*i+3));
+    const hit = sim.forecastContact();
+    if (hit) forecast.push(hit.position);
+    view = {s,pin,predict,forecast,group,zoom:1};
     focus(null);
   }
   function mark(b) { select(b.id===view.pin ? null : b.id); }
   function focus(group) {
     if (group) view.group = group;
     view.local = !!group;
+    view.zoom = 1;
+    view.centre = byId.get(view.pin)?.group===group ? byId.get(view.pin) : byId.get(group);
     $('mapGroup').value = group ?? '';
     $('globalMap').setAttribute('aria-pressed',String(!group));
     $('localMap').setAttribute('aria-pressed',String(!!group));
@@ -88,15 +145,65 @@ export function createChart(bodies,journal,sim,select) {
     }
     canvas.dataset.mode = group ? 'local' : 'global';
     canvas.dataset.group = group ?? '';
-    $('legend').textContent = '白箭 · 船首　青线 · 航迹'+(predict?'　金线 · 预测':'')+(group?'　虚圈 · 扫描范围':'');
-    $('chartHint').textContent = (group?'点图上天体或下方名称标记。':'点图放大天体组，点名称标记。')+
-      '再选可取消。ΔY 为相对高度。';
+    const centre = view.centre;
+    view.near = null;
+    if (group && centre.radius && view.forecast.length) {
+      view.near = view.forecast.reduce((a,b)=>distance(a,centre.position)<distance(b,centre.position)?a:b);
+    }
+    const closest = view.near ? Math.max(0,distance(view.near,centre.position)-contactRadius(centre)) : null;
+    $('legend').textContent = '白箭 · 船首　青线 · 航迹'+(predict || group?'　金线 · 8 秒滑行':'')+
+      (group && capability(centre).surface?'　青圈 · 可着陆':'');
+    $('chartHint').textContent = group ? '滚轮、双指或 ± 键缩放　虚圈为扫描范围'+
+      (view.near?'　近点距'+centre.name+' '+closest.toFixed(1)+' u':'') :
+      '点图放大天体组，点名称标记，再选可取消。ΔY 为相对高度。';
     paint();
   }
   $('globalMap').onclick = ()=>focus(null);
   $('localMap').onclick = ()=>focus(view.group);
   $('mapGroup').onchange = e=>focus(e.target.value || null);
+  function zoom(factor) {
+    if (!view.local) focus(view.group);
+    view.zoom = T.MathUtils.clamp(view.zoom*factor,.25,10);
+    paint();
+  }
+  canvas.addEventListener('wheel',e=>{
+    if (e.ctrlKey) return;
+    e.preventDefault();
+    zoom(Math.exp(-Math.sign(e.deltaY)*.24));
+  },{passive:false});
+  $('panel').addEventListener('keydown',e=>{
+    if ($('atlas').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['+','=','-','0'].includes(e.key)) {
+      e.preventDefault();
+      if (e.key==='0') focus(null);
+      else zoom(e.key==='-'?.8:1.25);
+    }
+  });
+  const fingers = new Map();
+  let pinched = false, span = 0;
+  function separation() {
+    const [a,b] = fingers.values();
+    return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  }
+  canvas.onpointerdown = e=>{
+    if (!fingers.size) pinched=false;
+    if (fingers.size>=2) return;
+    fingers.set(e.pointerId,e);
+    canvas.setPointerCapture(e.pointerId);
+    if (fingers.size===2) {pinched=true;span=separation();}
+  };
+  canvas.onpointermove = e=>{
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId,e);
+    if (fingers.size!==2) return;
+    const next=separation();
+    if (next>8 && span>8) zoom(next/span);
+    span=next;
+  };
+  canvas.onpointercancel = canvas.onpointerup = canvas.onlostpointercapture =
+    e=>fingers.delete(e.pointerId);
   canvas.onclick = e=>{
+    if (pinched) return;
     const rect = canvas.getBoundingClientRect(), x = e.clientX-rect.left, y = e.clientY-rect.top;
     const hit = hits.find(h=>Math.abs(x-h.cx)<h.w/2 && Math.abs(y-h.cy)<15) ??
       hits.filter(h=>Math.hypot(x-h.x,y-h.y)<=Math.max(h.r,18))
@@ -107,14 +214,14 @@ export function createChart(bodies,journal,sim,select) {
   function paint() {
     const {width:w,height:h} = canvas.getBoundingClientRect();
     if (!view || !w || !h) return; // A hidden dialog has not been laid out yet.
-    const {s,pin,group,local,forecast} = view;
+    const {s,pin,group,local,forecast,centre,zoom} = view;
     const members = local ? groups.get(group) : [...groups.keys()].map(key=>byId.get(key));
     canvas.width = Math.round(2*w);
     canvas.height = Math.round(2*h);
     ctx.setTransform(2,0,0,2,0,0);
     hits.length = 0;
     const xBounds = [], zBounds = [];
-    for (const b of members) {
+    for (const b of local ? members : bodies) {
       const r = local ? b.scanRange : b.radius;
       xBounds.push(b.position[0]-r,b.position[0]+r);
       zBounds.push(b.position[2]-r,b.position[2]+r);
@@ -122,9 +229,12 @@ export function createChart(bodies,journal,sim,select) {
     if (!local) { xBounds.push(s.position[0]); zBounds.push(s.position[2]); }
     const x0 = Math.min(...xBounds), x1 = Math.max(...xBounds);
     const z0 = Math.min(...zBounds), z1 = Math.max(...zBounds);
-    const inset = local ? 18 : 38;
-    const scale = Math.max(.00001,Math.min((w-2*inset)/(x1-x0),(h-2*inset)/(z1-z0)));
-    const X = p=>w/2+(p[0]-(x0+x1)/2)*scale, Z = p=>h/2+(p[2]-(z0+z1)/2)*scale;
+    const centreX = local ? centre.position[0] : (x0+x1)/2;
+    const centreZ = local ? centre.position[2] : (z0+z1)/2;
+    const width = 2*Math.max(x1-centreX,centreX-x0), height = 2*Math.max(z1-centreZ,centreZ-z0);
+    const scale = Math.max(1e-10,zoom*.76*Math.min(w/width,h/height));
+    canvas.dataset.scale = scale;
+    const X = p=>w/2+(p[0]-centreX)*scale, Z = p=>h/2+(p[2]-centreZ)*scale;
     const tau = 2*Math.PI;
     const circle = (x,y,r,color,width=1)=>{
       ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
@@ -138,7 +248,7 @@ export function createChart(bodies,journal,sim,select) {
     ctx.stroke();
     ctx.font = '11px monospace';ctx.fillStyle = '#a3bbce';
     ctx.fillText('−Z ↑   +X →',12,18);
-    ctx.fillText(unit+' u / 格',12,h-10);
+    ctx.fillText(Number(unit.toPrecision(3))+' u / 格',12,h-10);
     function path(points,color) {
       let pen = false;
       ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.beginPath();
@@ -150,7 +260,9 @@ export function createChart(bodies,journal,sim,select) {
       ctx.stroke();
     }
     path(journal.trail,'#8be9f2b3');
-    ctx.setLineDash([5,4]);path(forecast,'#ffca7c');ctx.setLineDash([]);
+    if (view.predict || local) {
+      ctx.setLineDash([5,4]);path(forecast,'#ffca7c');ctx.setLineDash([]);
+    }
 
     const sx = X(s.position), sy = Z(s.position);
     const off = Math.abs(sx-w/2)>w/2-12 || Math.abs(sy-h/2)>h/2-12;
@@ -193,9 +305,11 @@ export function createChart(bodies,journal,sim,select) {
       gradient.addColorStop(0,color);
       gradient.addColorStop(1,b.kind==='lens'?'#01040d':color+'50');
       circle(x,y,r,color);ctx.fillStyle = gradient;ctx.fill();
+      if (local && capability(b).surface) circle(x,y,contactRadius(b)*scale,'#a4fff2',2);
       const name = local ? b.name : groupName(groups.get(b.group));
       return {body:b,x,y,r,name};
-    });
+    }).filter(({x,y})=>x>=0 && y>=0 && x<=w && y<=h);
+    if (view.near && local) circle(X(view.near),Z(view.near),4,'#ffca7c',2);
     // Label lanes stay in screen pixels even when the ship leaves the cluster.
     ctx.font = (w<450?11:13)+'px sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';

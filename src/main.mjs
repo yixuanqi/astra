@@ -4,8 +4,8 @@ import {createRocket} from './rocket.mjs';
 import {createWorld} from './world.mjs';
 import {createSky} from './sky.mjs';
 
-import {bodies} from './catalog.mjs';
-import {flightConfig} from './tuning.mjs';
+import {bodies,layoutId} from './catalog.mjs';
+import {flightConfig,recoveryConfig} from './tuning.mjs';
 import {createQuality} from './quality.mjs';
 import {createCabin,createRig} from './camera.mjs';
 import {createAudio} from './audio.mjs';
@@ -19,7 +19,7 @@ const $ = id => document.getElementById(id);
 const canvas = $('space'), hud = $('hud'), panel = $('panel'), boot = $('boot');
 const params = new URLSearchParams(location.search);
 const journal = createJournal(bodies);
-const sim = createFlightSession({...flightConfig,bodies,records:journal.records});
+const sim = createFlightSession({...flightConfig,bodies,layoutId,anchors:journal.anchors,records:journal.records});
 const hole = {...bodies.find(b=>b.kind === 'lens'),lensing:params.get('lens') !== 'off'};
 function fallback(message) {
   sim.setPaused(true);
@@ -82,13 +82,22 @@ function start() {
     $('studio').hidden = !photo || lost;
     dirty = true;
   }
+  let savedRevision=-1, lastFlush=-Infinity, warnedStorage=false, interrupted=-1;
+  function saveProgress() {
+    if (savedRevision!==state.safeRevision) {
+      journal.saveAnchors(sim.safeAnchors());
+      savedRevision=state.safeRevision;
+    }
+    lastFlush=state.tick;
+    journal.flush();
+  }
   function freeze() {
     input.release();
-    command = input.read(navigation.mode);
+    command = input.read(navigation.mode,state.inputEpoch);
     last = 0;
     sound.pause(paused || photo || lost);
     sim.setPaused(paused || photo || lost);
-    if (paused || photo || lost) journal.flush();
+    if (paused || photo || lost) saveProgress();
     sync();
   }
   function menu(section) {
@@ -104,6 +113,7 @@ function start() {
     panel.dataset.section = section;
     for (const name of ['book','guide','atlas','planner']) $(name).hidden = name !== section;
     navigation.show(section);
+    if (section==='guide') ui.safe(sim.recentSafe());
     if (section === 'book') chart.book(state);
     if (section === 'atlas') chart.map(state,ui.pin,prefs.predict);
     if (!panel.open) panel.showModal();
@@ -127,6 +137,16 @@ function start() {
     if (paused || photo) menu();
     sim.recover();
     sim.snapshot(state);
+    resetFlight();
+    journal.sample(state);
+  }
+  function resumeSafe() {
+    if (!sim.recoverRecent()) {
+      ui.safe(sim.recentSafe());
+      return;
+    }
+    sim.snapshot(state);
+    menu();
     resetFlight();
     journal.sample(state);
   }
@@ -173,6 +193,7 @@ function start() {
   $('view').onclick = view;
   $('hide').onclick = hide;
   $('return').onclick = recover;
+  $('safeReturn').onclick = resumeSafe;
   $('center').onclick = center;
   $('nav').onclick = markers;
   $('predict').onclick = prediction;
@@ -226,14 +247,22 @@ function start() {
     ui.tell('图形已恢复　·　航迹已保留');
   });
 
-  let command = input.read(navigation.mode);
+  let command = input.read(navigation.mode,state.inputEpoch);
   const commandAtTick = (_,s)=>navigation.control(s,command);
   function simulate(dt) {
-    command = input.read(navigation.mode);
+    command = input.read(navigation.mode,state.inputEpoch);
     const count = state.records.length, recoveries = state.recoveries;
+    if (command.yaw || command.pitch || command.roll || command.aim || command.brake ||
+        command.throttle || command.burn || command.lift || command.strafe) interrupted=state.eventSeq;
     navigation.prepare(command);
     sim.advance(dt,commandAtTick);
     sim.snapshot(state);
+    if (state.recoveryFailed) {
+      lost=true;
+      freeze();
+      fallback('找不到安全位置。请重新加载，从初始航迹出发。');
+      return;
+    }
     if (state.records.length>count) {
       journal.save(state.records);
       const found = bodies.find(b=>b.id===state.records.at(-1).id);
@@ -242,9 +271,15 @@ function start() {
     }
     if (recoveries !== state.recoveries) {
       resetFlight();
-      command = input.read(navigation.mode);
+      command = input.read(navigation.mode,state.inputEpoch);
     }
     journal.sample(state);
+    if (state.tick-lastFlush>=flightConfig.stepHz*10 ||
+        (state.landed && savedRevision!==state.safeRevision)) saveProgress();
+    if (!warnedStorage && !journal.persistent) {
+      warnedStorage=true;
+      ui.tell('本地存储不可用　·　记录仅在本次飞行保留');
+    }
   }
   function draw(dt) {
     dirty = false;
@@ -253,8 +288,8 @@ function start() {
     // Tie carrier loss to simulation time so pausing, photography and
     // resuming don't consume the transition in the background.
     const age = state.contact?.kind==='capture' ? (state.tick-state.contact.tick)/flightConfig.stepHz : Infinity;
-    if (age<.85 && prefs.motion && !photo) {
-      canvas.style.opacity = .04+.96*THREE.MathUtils.smoothstep(age,.09,.85);
+    if (age<.5 && interrupted!==state.eventSeq && prefs.motion && !photo) {
+      canvas.style.opacity = .04+.96*THREE.MathUtils.smoothstep(age,.09,.5);
     } else if (canvas.style.opacity) canvas.style.opacity = '';
     const nose = rig.update(state,dt,prefs.motion,photo);
     state.gear = navigation.gear();
@@ -284,6 +319,17 @@ function start() {
       sound.update(state,rig.camera);
     }
     if (metrics) {
+      hud.dataset.layout=layoutId;
+      hud.dataset.epoch=state.inputEpoch;
+      hud.dataset.events=state.eventSeq;
+      hud.dataset.samples=state.safeSamples;
+      hud.dataset.saved=journal.anchors.length;
+      hud.dataset.auto=quality.adaptive;
+      hud.dataset.materials=renderer.info.programs?.reduce((n,p)=>n+p.usedTimes,0);
+      hud.dataset.eventSlots=Number(!!state.contact);
+      hud.dataset.candidateSlots=recoveryConfig.historySeconds*recoveryConfig.sampleHz;
+      hud.dataset.audioNodes=sound.nodes ?? 0;
+      hud.dataset.fov=rig.camera.fov;
       hud.dataset.programs = renderer.info.programs.length;
       hud.dataset.geometries = renderer.info.memory.geometries;
       hud.dataset.textures = renderer.info.memory.textures;
@@ -300,10 +346,10 @@ function start() {
     quality.sample(ms);
     const dt = Math.min(flightConfig.frameLimit,ms/1000);
     simulate(dt);
-    draw(dt);
+    if (!lost) draw(dt);
   }
   window.addEventListener('pagehide',e=>{
-    journal.flush();
+    saveProgress();
     if (e.persisted) return;
     disposed = true;
     chart.course.removeFromParent();

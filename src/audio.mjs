@@ -3,9 +3,13 @@ import {flightConfig} from './tuning.mjs';
 import {Vector3} from 'three';
 export function createAudio(bodies) {
   let ctx, master, engine, air, source, pan, enabled = false, paused = false;
+  // Count the graph owned by the game, excluding the device's destination.
+  const live = new Set();
+  function track(node) { live.add(node); return node; }
+  function release(node) { node.disconnect(); live.delete(node); }
   const relative = new Vector3(), right = new Vector3();
   function tone(hz, level, type = 'sine', destination = master) {
-    const oscillator = ctx.createOscillator(), volume = ctx.createGain();
+    const oscillator = track(ctx.createOscillator()), volume = track(ctx.createGain());
     oscillator.frequency.value = hz;
     oscillator.type = type;
     volume.gain.value = level;
@@ -15,23 +19,23 @@ export function createAudio(bodies) {
   }
   function initialize() {
     ctx = new AudioContext();
-    master = ctx.createGain();
+    master = track(ctx.createGain());
     master.gain.value = 0;
     master.connect(ctx.destination);
     // Slow beating creates a quiet cabin bed.
     tone(110,.018); tone(110.16,.014); tone(164.81,.009);
-    pan = ctx.createStereoPanner();
+    pan = track(ctx.createStereoPanner());
     pan.connect(master);
     source = tone(220,0,'sine',pan);
     engine = tone(42,0,'triangle');
     const buffer = ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
     const noise = buffer.getChannelData(0);
     for (let i=0;i<noise.length;i++) noise[i] = Math.random()*2-1;
-    const loop = ctx.createBufferSource(), filter = ctx.createBiquadFilter();
+    const loop = track(ctx.createBufferSource()), filter = track(ctx.createBiquadFilter());
     loop.buffer = buffer;
     loop.loop = true;
     filter.frequency.value = 650;
-    air = ctx.createGain();
+    air = track(ctx.createGain());
     air.gain.value = 0;
     loop.connect(filter).connect(air).connect(master);
     loop.start();
@@ -62,9 +66,9 @@ export function createAudio(bodies) {
     air.gain.setTargetAtTime(.12*push+.002*speed+noise+.35*splash+(state.braking ? .15 : 0),t,.08);
     let best = 0, target;
     for (const b of bodies) {
-      if (!b.mu && b.kind!=='nebula') continue;
+      if (!(b.audioRange || b.scanRange)) continue;
       const distance = relative.fromArray(b.position).distanceTo(camera.position);
-      const strength = Math.min(1,(b.scanRange / distance)**2);
+      const strength = Math.min(1,((b.audioRange ?? b.scanRange) / distance)**2);
       if (strength > best) { best = strength; target = b; }
     }
     if (!target) return;
@@ -79,15 +83,16 @@ export function createAudio(bodies) {
     if (!enabled) return;
     for (const [i,hz] of [523.25,784,1046.5].entries()) {
       const time = ctx.currentTime+i*.12;
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      const osc = track(ctx.createOscillator()), gain = track(ctx.createGain());
       osc.frequency.value = hz;
       gain.gain.setValueAtTime(0,time);
       gain.gain.linearRampToValueAtTime(.045,time+.025);
       gain.gain.exponentialRampToValueAtTime(.0001,time+.8);
       osc.connect(gain).connect(master);
-      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+      osc.onended = () => { release(osc); release(gain); };
       osc.start(time); osc.stop(time+.82);
     }
   }
-  return {toggle,update,chime, pause(value) { paused = value; mute(); }, dispose() { ctx?.close(); }};
+  return {toggle,update,chime,get nodes(){return live.size;},pause(value){ paused = value; mute(); },
+    dispose(){ for (const node of live) release(node); ctx?.close(); }};
 }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {PerspectiveCamera,Vector3} from 'three';
 import {bodies,sceneryQuality} from '../src/catalog.mjs';
 import {createWorld} from '../src/world.mjs';
+import {createSky} from '../src/sky.mjs';
 import {createFlightSession} from '../src/flight.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 
@@ -12,23 +13,50 @@ test('six rigid translations preserve every within-group separation and the offl
   const layout=JSON.parse(doc('layout.json'));
   const base=JSON.parse(doc('baseline.json'));
   const chart=doc('layout.html');
-  assert.ok(chart.includes('const start='+JSON.stringify(base.positions)+';'));
-  assert.ok(chart.includes('const end='+JSON.stringify(layout.positions)+';'));
-  assert.deepEqual(Object.fromEntries(bodies.map(b=>[b.id,b.position])),layout.positions);
-  assert.equal(Object.keys(layout.groups).length,6);
+  const raw=name=>JSON.parse(chart.match(new RegExp('const '+name+' = (\\[[^;]+\\]);'))[1]);
+  assert.deepEqual(Object.fromEntries(raw('catalog').map(([id,,,p])=>[id,p])),base.current.positions);
+  assert.deepEqual(raw('groups'),layout.groups.map(g=>[g.anchor,g.position,g.members]));
+  assert.equal(base.reference,layout.base);
+  assert.deepEqual(Object.fromEntries(bodies.map(b=>[b.id,b.position])),base.candidate.positions);
+  assert.equal(layout.groups.length,6);
   const byId=new Map(bodies.map(b=>[b.id,b]));
   const diff=(a,b)=>a.map((x,j)=>x-b[j]);
-  for(const [key,ids] of Object.entries(layout.groups)) {
+  for(const {anchor:key,members:ids,position} of layout.groups) {
+    assert.deepEqual(byId.get(key).position,position);
     assert.deepEqual(bodies.filter(b=>b.group===key).map(b=>b.id),ids);
     for(const id of ids) {
       assert.deepEqual(diff(byId.get(id).position,byId.get(key).position),
-        diff(base.positions[id],base.positions[key]));
+        diff(base.current.positions[id],base.current.positions[key]));
     }
-    for(const other of Object.keys(layout.groups)) if(other!==key) {
+    for(const {anchor:other} of layout.groups) if(other!==key) {
       const distance=Math.hypot(...diff(byId.get(key).position,byId.get(other).position));
-      assert.ok(distance>800,key+' vs '+other);
+      assert.equal(distance,Math.hypot(...diff(base.candidate.positions[key],base.candidate.positions[other])));
     }
   }
+});
+
+test('the B1 disk keeps its viewing angle and world-space basis through orbit and translation',()=>{
+  const sky=createSky(), camera=new PerspectiveCamera();
+  const legacy=JSON.parse(readFileSync(new URL('fixtures/catalog-a.json',import.meta.url))).find(b=>b.kind==='lens');
+  const current=bodies.find(b=>b.kind==='lens');
+  assert.ok(current.diskBasis);
+  for(const lens of [legacy,current]) {
+    const frame=[];
+    const renderer={render(scene){
+      const uniforms=scene.children[0].material.uniforms;
+      frame.push(['uDiskRight','uDiskNormal','uDiskForward'].map(key=>uniforms[key].value.clone()));
+    }};
+    camera.position.set(0,0,0);
+    sky.render(renderer,camera,0,lens);
+    camera.position.set(-41,80,733);
+    camera.lookAt(...lens.position);
+    sky.render(renderer,camera,1,{...lens,position:[702,-283,73]});
+    assert.deepEqual(frame[0],frame[1]);
+    const [right,normal,forward]=frame[0];
+    assert.ok(Math.abs(normal.dot(new Vector3(...lens.position).normalize())+Math.sin(lens.diskTilt))<1e-12);
+    assert.ok(Math.abs(right.clone().cross(normal).dot(forward)-1)<1e-12);
+  }
+  sky.dispose();
 });
 
 test('approach reuses both angular detail levels, retains near-surface precision and frees both geometries', () => {
@@ -76,6 +104,57 @@ test('skid contact wakes the particle batch and a manual return clears it', () =
     world.update(.18,session.snapshot(),'low');
     assert.equal(batch.geometry.drawRange.count,0);
   }
+  world.dispose();
+});
+
+test('CSS-pixel transitions are continuous across DPRs with a latched detail level',()=>{
+  const camera = new PerspectiveCamera(56,16/9,.006,8000);
+  const world = createWorld(bodies);
+  const ice = bodies.find(b=>b.kind==='rogue');
+  const mesh = world.scene.getObjectByName(ice.id);
+  const level = mesh.material.uniforms.uDetail;
+  const focal = 216*camera.projectionMatrix.elements[5];
+  function view(diameter,ratio=1) {
+    const d = ice.radius*Math.hypot(1,2*focal/diameter);
+    camera.position.fromArray(ice.position);
+    camera.position.z+=d;
+    world.update(0,{},'high',false,camera);
+    const renderer = {getPixelRatio:()=>ratio,getDrawingBufferSize:v=>v.set(768*ratio,432*ratio)};
+    world.scene.onBeforeRender(renderer,world.scene,camera);
+    return level.value.toArray().map(n=>+n.toFixed(6));
+  }
+  assert.deepEqual(view(1.9),[0,0]);
+  assert.equal(mesh.visible,false);
+  assert.deepEqual(view(3),[.5,0]);
+  assert.deepEqual(view(3,2),[.5,0]);
+  assert.equal(mesh.visible,true);
+  assert.deepEqual(view(1.9),[0,0]);
+  assert.equal(mesh.visible,true);
+  assert.deepEqual(view(12),[1,.5]);
+  const small=mesh.geometry;
+  assert.deepEqual(view(14.1),[1,1]);
+  assert.notEqual(mesh.geometry,small);
+  assert.deepEqual(view(12),[1,.5]);
+  assert.notEqual(mesh.geometry,small);
+  assert.deepEqual(view(11.8),[1,.42525]);
+  assert.equal(mesh.geometry,small);
+  world.dispose();
+});
+
+test('a foreground disk blocks distant signals even outside the depth buffer',()=>{
+  const stars=bodies.filter(b=>b.kind==='star');
+  const world=createWorld(stars);
+  const camera=new PerspectiveCamera(56,16/9,.006,8000);
+  const renderer={getDrawingBufferSize:v=>v.set(768,432)};
+  const light=world.scene.getObjectByName('unresolved').geometry.attributes.strength;
+  const center=new Vector3(...stars[0].position);
+  const span=new Vector3(...stars[1].position).sub(center).normalize();
+  camera.position.copy(center).addScaledVector(span,-9100);
+  world.scene.onBeforeRender(renderer,world.scene,camera);
+  assert.ok(light.getX(0)>0 && light.getX(1)===0);
+  camera.position.copy(center).addScaledVector(span,9100);
+  world.scene.onBeforeRender(renderer,world.scene,camera);
+  assert.ok(light.getX(1)>0);
   world.dispose();
 });
 

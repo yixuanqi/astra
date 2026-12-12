@@ -290,6 +290,8 @@ void main() {
   float impact = length(cross(p,v));
   float approach = s < 0.0 ? impact : observerR;
   vec3 skyRay = weakField(p,normalize(v));
+  vec3 farRay = skyRay;
+  float resolved = 1.-smoothstep(2.,10.,pixelWidth);
   vec3 radiance = vec3(0.0);
   float transmission = 1.0;
   bool captured = false;
@@ -299,7 +301,7 @@ void main() {
 
   // When a pixel spans the entire disk the world layer supplies the
   // unresolved glow. Avoid expensive, unstable intersections in that limit.
-  if (approach < 14.0 && pixelWidth < 16.) {
+  if (approach < 14.0 && resolved>0.) {
     // Skip the distant inbound segment. For an isolated Schwarzschild
     // lens the angular momentum of the ray is conserved.
     p += max(-s - 48.0, 0.0) / dot(v,v) * v;
@@ -367,7 +369,7 @@ void main() {
 
   captured = captured || length(p) < 1.5;
   float angle = max(length(dFdx(skyRay)), length(dFdy(skyRay)));
-  if (captured || surface) {
+  if ((captured || surface) && resolved>.5) {
     vec4 clip = uClipFromLocal * vec4(surface ? surfacePoint : p, 1.0);
     gl_FragDepth = clamp(0.5 + 0.5 * clip.z / max(clip.w, 0.00001), 0.0, 1.0);
   }
@@ -380,6 +382,10 @@ void main() {
     float corona = exp(-ring*ring) + .065 * exp(-ring*ring * .1);
     radiance += transmission * transmission * vec3(1.,.52,.21) * (.018 / sigma) * corona;
   }
+  float farAngle = max(length(dFdx(farRay)),length(dFdy(farRay)));
+  if (resolved<1. && approach<14.) {
+    radiance = mix(sampleDeepSpaceSky(farRay,farAngle),radiance,resolved);
+  }
   float vignette = 1.0 - 0.115 * dot(vNdc, vNdc);
   // Selective absorption inside the nebula leaves the nearby emissive
   // filaments visible. Tidal redshift grows as the receiver nears capture.
@@ -391,6 +397,10 @@ void main() {
   fragColor = vec4(pow(acesFilm(radiance * vignette), vec3(1.0/2.2)), 1.0);
 }
 `;
+
+// Freeze the v0.3 frame for pre-basis catalog entries. Translation, targeting
+// and movement through the disk must not change the orbital plane.
+const originalBasis = [13,3,-53];
 
 export function createSky() {
   const uniforms = {
@@ -419,7 +429,8 @@ export function createSky() {
   scene.add(quad);
 
   const center = new THREE.Vector3();
-  const spawnForward = new THREE.Vector3(0, 0, -1);
+  const reference = new THREE.Vector3(0, 0, -1);
+  const axis = new THREE.Vector3();
   const alignment = new THREE.Quaternion();
   const model = new THREE.Matrix4();
 
@@ -439,7 +450,7 @@ export function createSky() {
     // Keep the disk plane fixed in world space as the player flies around it.
     const roll = body.diskRoll ?? .12;
     const tilt = body.diskTilt ?? .16;
-    alignment.setFromUnitVectors(spawnForward, center.normalize());
+    alignment.setFromUnitVectors(reference,axis.fromArray(body.diskBasis ?? originalBasis).normalize());
     const right = uniforms.uDiskRight.value.set(Math.cos(roll), Math.sin(roll), 0)
       .applyQuaternion(alignment);
     const normal = uniforms.uDiskNormal.value.set(

@@ -167,7 +167,7 @@ export function createNavigation(bodies,state,ui,menu) {
     return b;
   }
   function start(kind) {
-    plan = {...draft,kind};
+    plan = {...draft,kind,epoch:state.inputEpoch};
     body = find(plan.id);
     lastTick = -Infinity;
     track = mode!=='manual';
