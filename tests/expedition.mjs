@@ -157,9 +157,20 @@ async function recovery() {
     window.loss.loseContext();
   });
   await page.locator('#boot').waitFor({state:'visible'});
+  const fallback=await page.locator('#boot').evaluate(el=>{
+    const style=getComputedStyle(el), rect=el.getBoundingClientRect();
+    return {background:style.backgroundColor,text:style.color,
+      full:rect.width===innerWidth && rect.height===innerHeight,
+      message:el.innerText,active:document.elementFromPoint(6,6)===el};
+  });
+  assert.ok(fallback.full && fallback.active,'native lost canvas must be covered');
+  assert.match(fallback.message,/观测记录 2 条/);
+  assert.equal(fallback.background,'rgb(7, 13, 25)');
+  assert.equal(fallback.text,'rgb(245, 250, 255)');
   await capture('context-lost');
   await page.evaluate(()=>window.loss.restoreContext());
   await page.locator('#panel').waitFor({state:'visible'});
+  assert.ok(await page.locator('#boot').isHidden());
   await click('resume'); await fly(null,1);
   assert.equal((await state()).tick,before.tick);
   assert.equal((await state()).discoveries,'blue,belt');
@@ -235,6 +246,7 @@ async function recovery() {
     HTMLCanvasElement.prototype.getContext = function(type,...args){return type==='webgl2'?null:get.call(this,type,...args);};
   });
   assert.match(await page.locator('#boot').innerText(),/WebGL 2/);
+  await capture('webgl-unavailable');
   assert.ok(await page.locator('#boot button').isVisible());
   await page.close();
 }
