@@ -42,3 +42,11 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+      - name: Save standalone game
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: astra-offline
+          path: offline/ASTRA.html
+          if-no-files-found: error
+          retention-days: 14

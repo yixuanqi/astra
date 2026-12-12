@@ -176,6 +176,9 @@ function start() {
   function recover() {
     if (paused) toggle();
     sim.recover();
+    // Avoid releasing a new input again on the next frame.
+    previous = sim.snapshot();
+    tell('已返回初始航迹　·　日志已保留');
     center();
     release();
   }

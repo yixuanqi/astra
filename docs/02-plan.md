@@ -13,7 +13,7 @@ npm run dev
 
 打开 [本机预览](http://127.0.0.1:4173/)。`tools/serve.mjs` 在启动时执行一次构建，默认监听本机 4173 端口。修改代码后重新执行 `npm run build` 并刷新页面，也可重启预览。服务同时提供 `/astra/` 和 `/PhotoGallery/astra/`，方便检查子路径下的资源引用。
 
-项目用原生 ES 模块与 Three.js r164.1。`index.html` 通过 import map 将 `three` 映射到 `./vendor/three.module.min.js`。`tools/build.mjs` 校验映射、重建 `dist/`，按清单复制入口、样式、游戏模块和本地 Three.js 模块及许可文件。若增加运行时文件，同步更新构建清单。直接改 `dist/` 的内容会在下次构建时丢失。
+项目用原生 ES 模块与 Three.js r164.1。`index.html` 通过 import map 将 `three` 映射到 `./vendor/three.module.min.js`。`tools/build.mjs` 校验映射、重建 `dist/`，按清单复制入口、样式、游戏模块和本地 Three.js 模块及许可文件。若增加运行时文件，同步更新构建清单。直接改 `dist/` 的内容会在下次构建时丢失。`npm run build` 还会调用 `tools/portable.mjs` 从本次构建递归内联依赖，生成可独立打开的 `offline/ASTRA.html`。
 
 ## 从输入到画面
 

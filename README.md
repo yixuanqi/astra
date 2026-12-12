@@ -4,7 +4,11 @@
 
 这是一款以真实物理现象为基础、以视觉奇观为特色、以自由驾驶和未知探索为核心的 3D 太空遨游游戏。当前版本提供一个连续星域。进入后就能驾驶，航向和停留时间由你决定。三处观测点从开始就可接近，所有扫描都可以跳过。
 
-## 本地起飞
+## 下载即玩
+
+打开 [Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml)，选择最近一次通过的运行记录，在 **Artifacts** 下载 `astra-offline`，解压后用支持 WebGL 2 的浏览器打开 **ASTRA.html**。下载流水线附件需要登录 GitHub。离线版无外部依赖，浏览器对本地文件的存储策略可能影响日志保留。
+
+## 本地开发
 
 需要 Node.js 20 或更新版本、npm 和支持 WebGL 2 的浏览器。
 
@@ -36,9 +40,9 @@ npm run check
 
 - `npm test` 校验上游快照与文档，并在实际模拟器上跑数值和行为回归。
 - `npm run check` 复核飞行契约、构建 `dist/`，在 Chromium 中加载真实 WebGL 场景。截图和 JSON 在 `reports/browser/`。
-- `npm run build` 可单独构建。用 HTTP 静态服务托管 `dist/`，支持子目录，运行时无需 CDN。修改源码后请重新构建或重启开发服务。
+- `npm run build` 会同时生成单文件 `offline/ASTRA.html` 和静态站点。用 HTTP 静态服务托管 `dist/`，支持子目录，运行时无需 CDN。修改源码后请重新构建或重启开发服务。
 
-[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 在推送、拉取请求和手动触发时执行自检，保存浏览器证据 `astra-browser`，通过后保存静态包 `astra-dist`。工作流只读，不发布网站。
+[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 在推送、拉取请求和手动触发时执行自检，保存浏览器证据 `astra-browser`，通过后保存静态包 `astra-dist` 与离线版 `astra-offline`。工作流只读，不发布网站。
 
 ## 实现与边界
 

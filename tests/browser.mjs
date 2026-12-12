@@ -112,7 +112,16 @@ async function capture(name, sceneOnly = false) {
       if (peak > 90) bright++;
       if (peak < 50) dark++;
     }
-    return {bright, dark};
+    // The warm upper arc of the far side of the accretion disk is visible
+    // above the shadow only when light is bent. Exclude the direct disk.
+    let arc = 0;
+    for (let y = 16; y < 25; ++y) {
+      for (let x = 73; x < 90; ++x) {
+        const i = (y * 128 + x) * 4;
+        if (data[i] > 140 && data[i] > data[i+2] + 35) ++arc;
+      }
+    }
+    return {bright, dark, arc};
   }, png.toString('base64'));
   report.graphics.at(-1).contrast = contrast;
   assert.ok(contrast.bright > 20 && contrast.dark > 20, 'missing light or shadow in ' + file);
@@ -131,6 +140,7 @@ async function desktop() {
   // Capturing screenshots can take several seconds on a loaded software GPU.
   // Restore the known initial flight path before targeting the belt.
   await page.keyboard.press('r');
+  await advance(1);
   await until('focus','belt');
   await page.keyboard.down('f');
   await until('discoveries', 'belt');
@@ -208,6 +218,46 @@ async function desktop() {
   await ready();
   await state('opticalControl');
   await capture('lens-off', true);
+  const [on, off] = report.graphics.filter(g => g.contrast).map(g => g.contrast.arc);
+  assert.ok(on > off + 20, 'upper lensed arc absent: ' + on + ' vs ' + off);
+  await page.close();
+}
+
+// Drive an independent pilot through the real star system. The Playwright
+// clock controls only frame delivery. All inputs, physics and rendering run
+// in the built game. In particular, this pilot skips the nearest signal.
+async function alternateRoute() {
+  await openPage(false);
+  await page.setViewportSize({width:640,height:360});
+  await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
+  await page.context().setOffline(true);
+  await page.goto(new URL('../offline/ASTRA.html?quality=low', import.meta.url).href);
+  async function fly(key, frames) {
+    if (key) await page.keyboard.down(key);
+    for (let n = 0; n < frames; ++n) await page.clock.fastForward(100);
+    if (key) await page.keyboard.up(key);
+  }
+  await fly(null,2);
+  assert.equal((await state('secondPilot')).discoveries,'');
+  report.standalone = 'file:// with network disabled';
+  await fly('a',5);
+  assert.equal((await state()).focus,'blue');
+  await fly('f',10);
+  assert.equal((await state('planetFirst')).discoveries,'blue');
+  await fly('d',5);
+  await fly('w',18);
+  assert.equal((await state('approach')).focus,'hole');
+  await fly('f',10);
+  assert.equal((await state('blackHole')).discoveries,'blue,hole');
+  await capture('approach');
+  await page.keyboard.press('r');
+  await fly('f',10);
+  assert.equal((await state('beltLast')).discoveries,'blue,hole,belt');
+  await fly(null,1);
+  await fly('f',10);
+  await page.keyboard.press('l');
+  assert.equal(await page.locator('#entries article').count(),3);
   await page.close();
 }
 
@@ -253,6 +303,7 @@ try {
   report.browser = browser.version();
   await desktop();
   await mobile();
+  await alternateRoute();
   assert.deepEqual(report.errors, []);
   report.passed = true;
   console.log('PASS Chromium flight, discovery, persistence, pause, WebGL and touch');

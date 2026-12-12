@@ -19,7 +19,7 @@
 | `npm run check` | 未执行 | |
 | GitHub Actions · ASTRA verification | 未执行 | |
 
-状态可填「通过」「失败」「阻塞」「未执行」。若组合命令中断，写明最后执行的步骤。记录 `reports/browser/` 中实际生成的文件及对应提交。CI 归档名称为 `astra-browser` 和 `astra-dist`，缺失时标出原因。
+状态可填「通过」「失败」「阻塞」「未执行」。若组合命令中断，写明最后执行的步骤。记录 `reports/browser/` 中实际生成的文件及对应提交。CI 归档名称为 `astra-browser`、`astra-dist` 和 `astra-offline`，缺失时标出原因。
 
 ## 浏览器与人工体验
 
