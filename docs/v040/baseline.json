@@ -1,95 +1,478 @@
 {
-  "version": "0.3.0",
-  "stepHz": 120,
-  "positions": {
-    "blue": [
-      -20,
-      2,
-      -31
+  "reference": "7d0c891654d615c7f2f8ee62293f994643963114",
+  "normalizedSourceSHA256": "aa1c9bf474d867ca11016fad36f5cbae87ad95738f821e84c758966ce307c7bb",
+  "layout": "B1",
+  "hz": 120,
+  "cruise": 32,
+  "brake": 13,
+  "idealStop": 39.3846,
+  "current": {
+    "positions": {
+      "blue": [
+        -20,
+        2,
+        -31
+      ],
+      "belt": [
+        0,
+        -4.5,
+        -21
+      ],
+      "hole": [
+        13,
+        3,
+        -53
+      ],
+      "rings": [
+        111,
+        42,
+        -152
+      ],
+      "pulse": [
+        -108,
+        24,
+        68
+      ],
+      "veil": [
+        -153,
+        36,
+        138
+      ],
+      "dawn": [
+        191,
+        82,
+        63
+      ],
+      "dusk": [
+        215,
+        86,
+        47
+      ],
+      "drift": [
+        8,
+        -104,
+        -96
+      ]
+    },
+    "initialScan": [
+      "belt"
     ],
-    "belt": [
-      0,
-      -4.5,
-      -21
+    "gapBlueHole": 24.6737,
+    "straightShift": [
+      {
+        "target": "blue",
+        "firstInRange": 0.0083,
+        "nearestAtContact": "blue",
+        "hitTickAfterAim": 292,
+        "hitSeconds": 2.4333,
+        "lastCleanBrakeSeconds": 1.85
+      },
+      {
+        "target": "hole",
+        "firstInRange": 0.825,
+        "nearestAtContact": "hole",
+        "hitTickAfterAim": 388,
+        "hitSeconds": 3.2333,
+        "lastCleanBrakeSeconds": 2.4333
+      },
+      {
+        "target": "rings",
+        "firstInRange": 5.8333,
+        "nearestAtContact": "rings",
+        "hitTickAfterAim": 892,
+        "hitSeconds": 7.4333
+      },
+      {
+        "target": "pulse",
+        "firstInRange": 4.3667,
+        "nearestAtContact": "pulse",
+        "hitTickAfterAim": 694,
+        "hitSeconds": 5.7833
+      },
+      {
+        "target": "dawn",
+        "firstInRange": 6.95,
+        "nearestAtContact": "dawn",
+        "hitTickAfterAim": 996,
+        "hitSeconds": 8.3
+      },
+      {
+        "target": "dusk",
+        "firstInRange": 7.6,
+        "nearestAtContact": "dusk",
+        "hitTickAfterAim": 1076,
+        "hitSeconds": 8.9667
+      },
+      {
+        "target": "drift",
+        "firstInRange": 4.8417,
+        "nearestAtContact": "drift",
+        "hitTickAfterAim": 710,
+        "hitSeconds": 5.9167
+      }
     ],
-    "hole": [
-      13,
-      3,
-      -53
+    "straightW": [
+      {
+        "target": "blue",
+        "firstInRange": 0.0083,
+        "nearestAtContact": "blue",
+        "hitTickAfterAim": 413,
+        "hitSeconds": 3.4417,
+        "lastCleanBrakeSeconds": 2.9333
+      },
+      {
+        "target": "hole",
+        "firstInRange": 1.0167,
+        "nearestAtContact": "hole",
+        "hitTickAfterAim": 621,
+        "hitSeconds": 5.175,
+        "lastCleanBrakeSeconds": 4.6583
+      }
     ],
-    "rings": [
-      111,
-      42,
-      -152
-    ],
-    "pulse": [
-      -108,
-      24,
-      68
-    ],
-    "veil": [
-      -153,
-      36,
-      138
-    ],
-    "dawn": [
-      191,
-      82,
-      63
-    ],
-    "dusk": [
-      215,
-      86,
-      47
-    ],
-    "drift": [
-      8,
-      -104,
-      -96
+    "guidedOrbit": [
+      {
+        "id": "blue",
+        "firstStableSeconds": 4.3917
+      },
+      {
+        "id": "drift",
+        "firstStableSeconds": 9.5167
+      },
+      {
+        "id": "rings",
+        "firstStableSeconds": 11.475
+      }
     ]
   },
-  "rates": [
-    30,
-    60,
-    120
-  ],
-  "flight": {
-    "tick": 600,
-    "position": [
-      -0.0428817633076444,
-      0.012085183344064571,
-      -31.088567777039223
+  "candidate": {
+    "positions": {
+      "blue": [
+        -32,
+        5,
+        -82
+      ],
+      "belt": [
+        -12,
+        -1.5,
+        -72
+      ],
+      "hole": [
+        94,
+        21,
+        -312
+      ],
+      "rings": [
+        -645,
+        177,
+        -326
+      ],
+      "pulse": [
+        -644,
+        179,
+        885
+      ],
+      "veil": [
+        -689,
+        191,
+        955
+      ],
+      "dawn": [
+        1150,
+        331,
+        520
+      ],
+      "dusk": [
+        1174,
+        335,
+        504
+      ],
+      "drift": [
+        235,
+        -471,
+        284
+      ]
+    },
+    "initialScan": [
+      "belt"
     ],
-    "velocity": [
-      -0.007322885040419368,
-      0.0011260729450607164,
-      -1.3827139981476544
+    "gapBlueHole": 247.7394,
+    "straightShift": [
+      {
+        "target": "blue",
+        "firstInRange": 3.0917,
+        "nearestAtContact": "blue",
+        "hitTickAfterAim": 495,
+        "hitSeconds": 4.125,
+        "lastCleanBrakeSeconds": 3.0083
+      },
+      {
+        "target": "hole",
+        "firstInRange": 10.2583,
+        "nearestAtContact": "hole",
+        "hitTickAfterAim": 1407,
+        "hitSeconds": 11.725,
+        "lastCleanBrakeSeconds": 10.4833
+      },
+      {
+        "target": "rings",
+        "firstInRange": 23.075,
+        "nearestAtContact": "rings",
+        "hitTickAfterAim": 2960,
+        "hitSeconds": 24.6667
+      },
+      {
+        "target": "pulse",
+        "timeLimit": 90,
+        "hitSeconds": null,
+        "firstInRange": 35.025,
+        "closestGap": 2.3735,
+        "closestAtSeconds": 36.4583
+      },
+      {
+        "target": "dawn",
+        "firstInRange": 40.9417,
+        "nearestAtContact": "dawn",
+        "hitTickAfterAim": 5075,
+        "hitSeconds": 42.2917
+      },
+      {
+        "target": "dusk",
+        "firstInRange": 41.5083,
+        "nearestAtContact": "dusk",
+        "hitTickAfterAim": 5144,
+        "hitSeconds": 42.8667
+      },
+      {
+        "target": "drift",
+        "firstInRange": 19.15,
+        "nearestAtContact": "drift",
+        "hitTickAfterAim": 2428,
+        "hitSeconds": 20.2333
+      }
     ],
-    "forward": [
-      0.29825761924698285,
-      0,
-      -0.9544854072017663
+    "straightW": [
+      {
+        "target": "blue",
+        "firstInRange": 4.8417,
+        "nearestAtContact": "blue",
+        "hitTickAfterAim": 885,
+        "hitSeconds": 7.375,
+        "lastCleanBrakeSeconds": 6.8667
+      },
+      {
+        "target": "hole",
+        "firstInRange": 22.4833,
+        "nearestAtContact": "hole",
+        "hitTickAfterAim": 3130,
+        "hitSeconds": 26.0833,
+        "lastCleanBrakeSeconds": 25.5667
+      }
     ],
-    "recoveries": 0
+    "guidedOrbit": [
+      {
+        "id": "blue",
+        "firstStableSeconds": 7.125
+      },
+      {
+        "id": "drift",
+        "firstStableSeconds": 28.55
+      },
+      {
+        "id": "rings",
+        "firstStableSeconds": 34.45
+      }
+    ]
   },
-  "sweep": {
-    "tick": 12,
-    "position": [
-      0,
-      0,
-      0
-    ],
-    "velocity": [
-      0,
-      0,
-      -1200
-    ],
-    "forward": [
-      0,
-      0,
-      -1
-    ],
-    "recoveries": 12,
-    "contact": null
+  "candidateOrbitSweep": [
+    {
+      "id": "blue",
+      "direction": -1,
+      "height": 1,
+      "stableSeconds": 7.2417,
+      "maxHeightError": 0.0318,
+      "sweptRadians": 6.3058,
+      "endDot": 0.9997,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "blue",
+      "direction": -1,
+      "height": 4,
+      "stableSeconds": 7.125,
+      "maxHeightError": 0.041,
+      "sweptRadians": 6.2997,
+      "endDot": 0.9999,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "blue",
+      "direction": -1,
+      "height": 12,
+      "stableSeconds": 6.8167,
+      "maxHeightError": 0.0492,
+      "sweptRadians": 6.2912,
+      "endDot": 1,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "blue",
+      "direction": 1,
+      "height": 1,
+      "stableSeconds": 7.2417,
+      "maxHeightError": 0.0318,
+      "sweptRadians": 6.3058,
+      "endDot": 0.9997,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "blue",
+      "direction": 1,
+      "height": 4,
+      "stableSeconds": 7.125,
+      "maxHeightError": 0.0409,
+      "sweptRadians": 6.2997,
+      "endDot": 0.9999,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "blue",
+      "direction": 1,
+      "height": 12,
+      "stableSeconds": 6.8167,
+      "maxHeightError": 0.0491,
+      "sweptRadians": 6.2912,
+      "endDot": 1,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "drift",
+      "direction": -1,
+      "height": 1,
+      "stableSeconds": 28.6583,
+      "maxHeightError": 0.0237,
+      "sweptRadians": 6.3214,
+      "endDot": 0.9993,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "drift",
+      "direction": -1,
+      "height": 4,
+      "stableSeconds": 28.55,
+      "maxHeightError": 0.0318,
+      "sweptRadians": 6.3028,
+      "endDot": 0.9998,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "drift",
+      "direction": -1,
+      "height": 12,
+      "stableSeconds": 28.25,
+      "maxHeightError": 0.0463,
+      "sweptRadians": 6.292,
+      "endDot": 1,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "drift",
+      "direction": 1,
+      "height": 1,
+      "stableSeconds": 28.6583,
+      "maxHeightError": 0.0238,
+      "sweptRadians": 6.3214,
+      "endDot": 0.9993,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "drift",
+      "direction": 1,
+      "height": 4,
+      "stableSeconds": 28.55,
+      "maxHeightError": 0.0319,
+      "sweptRadians": 6.3028,
+      "endDot": 0.9998,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "drift",
+      "direction": 1,
+      "height": 12,
+      "stableSeconds": 28.25,
+      "maxHeightError": 0.0464,
+      "sweptRadians": 6.292,
+      "endDot": 1,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "rings",
+      "direction": -1,
+      "height": 1,
+      "stableSeconds": 34.5583,
+      "maxHeightError": 0.0301,
+      "sweptRadians": 6.3337,
+      "endDot": 0.9987,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "rings",
+      "direction": -1,
+      "height": 4,
+      "stableSeconds": 34.45,
+      "maxHeightError": 0.0381,
+      "sweptRadians": 6.3189,
+      "endDot": 0.9994,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "rings",
+      "direction": -1,
+      "height": 12,
+      "stableSeconds": 34.1667,
+      "maxHeightError": 0.0466,
+      "sweptRadians": 6.3007,
+      "endDot": 0.9998,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "rings",
+      "direction": 1,
+      "height": 1,
+      "stableSeconds": 34.5583,
+      "maxHeightError": 0.0299,
+      "sweptRadians": 6.3337,
+      "endDot": 0.9987,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "rings",
+      "direction": 1,
+      "height": 4,
+      "stableSeconds": 34.45,
+      "maxHeightError": 0.0379,
+      "sweptRadians": 6.3189,
+      "endDot": 0.9994,
+      "withinDraftBudget": true
+    },
+    {
+      "id": "rings",
+      "direction": 1,
+      "height": 12,
+      "stableSeconds": 34.1667,
+      "maxHeightError": 0.0463,
+      "sweptRadians": 6.3007,
+      "endDot": 0.9998,
+      "withinDraftBudget": true
+    }
+  ],
+  "repeatCapture": {
+    "core": {
+      "tick": 12,
+      "recoveries": 12
+    },
+    "shell": {
+      "tick": 12,
+      "recoveries": 12
+    }
   }
 }

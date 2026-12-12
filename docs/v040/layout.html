@@ -1,52 +1,252 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ASTRA · 星域尺度对照</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星域排布对照 · ASTRA v0.4 方案 B1</title>
 <style>
-body{color:#e8f2ff;background:#050d1c;font:15px/1.65 system-ui;max-width:900px;margin:2em auto;padding:0 1rem}
-h1{font-size:clamp(21px,4vw,32px);margin:.5em 0}label{display:flex;align-items:center;gap:1em}
-input{accent-color:#8be8dd;flex:1;max-width:440px}svg{width:100%;background:#0a182b;border:1px solid #284361;margin-top:1rem;border-radius:12px}
-button{font:inherit;border-radius:8px;padding:.4em .68em;color:inherit;background:#13243b;border:1px solid #324867;cursor:pointer;margin:.2em}
-button[aria-pressed=true]{background:#a0ede7;color:#08242b}small{color:#b0cce4}output{color:#84f1d7}
-</style>
-<h1>ASTRA　星域尺度对照</h1>
-<p>拖动滑块，观察天体组整体平移。组内距离保持不变。XZ 俯视图，上方是 −Z。重建布局的坐标来自本版目录，起点在十字中心。</p>
-<label>v0.3.0 <input aria-label="布局过渡" type="range" min="0" max="100" value="100"> v0.4.0</label>
-<svg viewBox="0 0 800 470" role="img" aria-label="九个观测点及六组相对位置"></svg>
-<div id="list"></div>
-<p><output></output></p>
-<small>单位为游戏长度 u。预估时间假定从静止沿直线出发，使用 11 u/s² 推进和 13 u/s² 制动，限速 76 u/s，忽略转向、引力、发动机响应和遮挡。游戏内以实际仪表为准。</small>
-<script>
-const start={"blue":[-20,2,-31],"belt":[0,-4.5,-21],"hole":[13,3,-53],"rings":[111,42,-152],"pulse":[-108,24,68],"veil":[-153,36,138],"dawn":[191,82,63],"dusk":[215,86,47],"drift":[8,-104,-96]};
-const end={"blue":[-20,2,-31],"belt":[0,-4.5,-21],"hole":[208,48,-848],"rings":[888,336,-1216],"pulse":[-1080,240,680],"veil":[-1125,252,750],"dawn":[1528,656,504],"dusk":[1552,660,488],"drift":[64,-832,-768]};
-const names=['沧蓝星','碎星带','暮光黑洞','织环星','弦音脉冲星','绯纱星云','双曦 · 绛','双曦 · 霜','静夜流浪星'];
-const ids=Object.keys(end), colors=['#86dafa','#86dafa','#ffca77','#ffdfac','#ade4ef','#ade4ef','#fa9c94','#fa9c94','#93ecbc'];
-const svg=document.querySelector('svg'), slider=document.querySelector('input'), buttons=[];
-let selected=3;
-function draw(){
-  const t=slider.value/100;
-  const scale=0.142;
-  let art='<defs><pattern id="grid" width="71" height="71" x="308" y="266" patternUnits="userSpaceOnUse"><path d="M71 0H0V71" stroke="#284361" fill="none"/></pattern></defs><path fill="url(#grid)" d="M0 0H800V470H0Z"/><path stroke="#c3d3fe" d="M308 258v16m-8-8h16"/><text x="14" y="28" fill="#93accc">500 u / 格</text>';
-  ids.forEach((id,i)=>{
-    const p=end[id].map((v,j)=>start[id][j]*(1-t)+v*t);
-    const x=308+p[0]*scale, y=266+p[2]*scale;
-    const focus=i===selected;
-    art+='<circle fill="'+colors[i]+'" cx="'+x+'" cy="'+y+'" r="'+(focus?7:3.5)+'"/>';
-    buttons[i].setAttribute('aria-pressed',String(focus));
-    if(!focus)return;
-    const d=Math.hypot(...p), vmax=Math.min(76,Math.sqrt(2*d/(1/11+1/13)));
-    const sec=d/vmax+vmax*(1/11+1/13)/2;
-    document.querySelector('output').textContent=names[i]+'　XYZ ('+p.map(x=>x.toFixed(1)).join(', ')+')　距起点 '+d.toFixed(1)+' u　理想航时 '+sec.toFixed(1)+' 秒';
-    art+='<path d="M308 266L'+x+' '+y+'" stroke="'+colors[i]+'" stroke-dasharray="4 5"/><text x="'+(x+12)+'" y="'+(y-9)+'" font-size="18" fill="'+colors[i]+'">'+names[i]+'</text>';
-  });
-  svg.innerHTML=art;
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#27394b;--ink:#e9f1fa;--muted:#a3b6cc;--accent:#76ebda}
+body{background:#080f19;color:var(--ink);font:14px/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0}
+main{margin:auto;max-width:1440px;padding:32px 4vw}
+header,nav,.actions,.title,.reading,.example,.choices{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,nav,.title,.example{justify-content:space-between}
+.brand{display:flex;gap:10px;align-items:center;color:var(--accent);font:600 12px monospace;letter-spacing:2px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,34px);letter-spacing:.05em;margin-top:4px}
+h2{font-size:17px;font-weight:600}
+p,small,footer,label{color:var(--muted)}
+button,select{font:inherit;cursor:pointer;border-radius:7px;border:1px solid #374960;background:#121e2c;color:var(--ink);padding:7px 12px;min-height:38px}
+button:hover,select:hover{border-color:var(--accent)}
+button[aria-pressed=true]{color:var(--accent);background:#11302f;border-color:#3c746e}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select{margin-left:8px;min-width:150px}
+nav{margin:18px 0 12px}
+.actions,.choices{gap:5px}
+.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+article,.demo{border:1px solid var(--line);border-radius:14px;background:#0e1825;overflow:hidden}
+.title,.reading{padding:12px 16px}
+.title{border-bottom:1px solid var(--line)}
+code,.num,b{font:500 13px/1.5 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+code,.num{color:#b2c7dc}
+.plot{display:block;width:100%;height:clamp(290px,30vw,460px);background:radial-gradient(ellipse at center,#102337,#0a1421 80%);touch-action:pan-y}
+.plot text{font-size:12px;fill:#d6e4f0;paint-order:stroke;stroke:#0e1b2b;stroke-width:3;stroke-linejoin:round}
+.plot .feature{cursor:pointer}
+.plot .feature:hover text,.plot .chosen text{fill:var(--accent);font-weight:700}
+.plot .axis{fill:#95acc3;font:11px monospace}
+.reading{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;border-top:1px solid var(--line)}
+.reading span{font-size:12px;color:var(--muted)}
+.reading b{display:block;color:var(--ink);font-size:16px}
+.reading .coord{grid-column:1/-1}
+#summary{font-size:14px;color:var(--accent)}
+.tip,footer{font-size:13px;margin:12px 1px}
+.demo{padding:18px 20px;margin:18px 0}
+.demo p{margin-top:10px}
+.bar{display:grid;grid-template-columns:8em 1fr 6em;align-items:center;gap:8px;margin-top:10px;font-size:13px}
+.bar b{text-align:right}
+i{display:block;background:#203344;height:6px;border-radius:3px}
+i em{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+#scaled{background:#f8b878}
+@media(max-width:760px){
+main{padding:18px 12px}.maps{grid-template-columns:1fr}.plot{height:clamp(248px,69vw,375px)}
+button,select{padding:6px 9px}nav{gap:9px;margin-top:12px}.reading,.title{padding:9px 12px}
+.demo{padding:14px}.reading b{font-size:14px}.bar{grid-template-columns:7em 1fr 5em}.choices button{font-size:13px}
 }
-names.forEach((name,i)=>{
-  const item=document.createElement('button');
-  item.textContent=name;item.onclick=()=>{selected=i;draw()};
-  buttons.push(item);document.querySelector('#list').append(item);
-});
-slider.oninput=draw;draw();
+</style>
+<main>
+<header>
+<div><div class="brand"><svg width="30" height="24" viewBox="-15 -12 30 24" aria-hidden="true"><ellipse rx="14" ry="6" transform="rotate(-29)" stroke="currentColor" fill="none"/><circle r="4" fill="currentColor"/><circle cx="8" cy="-9" r="2" fill="#ffc188"/></svg>ASTRA　/　V0.4</div>
+<h1>星域排布对照</h1></div>
+<label>查看天体<select id="object"></select></label>
+</header>
+<nav aria-label="同步视野">
+<div class="actions">
+<button data-view="all">全域</button><button data-view="start">出发点</button><button data-view="local">目标近景</button>
+<button id="minus" aria-label="同步缩小">−</button><button id="plus" aria-label="同步放大">＋</button>
+</div>
+<span id="summary" aria-live="polite"></span>
+</nav>
+<div class="maps">
+<article><div class="title"><h2>现有星域</h2><code>v0.3.0 · 7d0c891</code></div>
+<svg class="plot" role="img" aria-label="现有星域的 XZ 俯视图"></svg><div class="reading"></div></article>
+<article><div class="title"><h2 style="color:var(--accent)">分组平移</h2><code>v0.4 提案 · B1</code></div>
+<svg class="plot" role="img" aria-label="B1 星域的 XZ 俯视图"></svg><div class="reading"></div></article>
+</div>
+<p class="tip">两图始终等比例尺，向右为 +X，向上为 −Z。金色箭头标出原点和初始航向。点名称或标记选中天体，点「目标近景」让两图分别以所选天体为中心。全域与出发点视图共用中心。</p>
+<section class="demo">
+<div class="example"><h2>拉开星域，保留组内间距</h2>
+<div class="choices"><button data-group="blue">碎星带</button><button data-group="pulse">星云</button><button data-group="dawn">双曦</button></div></div>
+<p id="reason"></p>
+<div class="bar">B1 整组平移<i><em id="kept"></em></i><b id="original"></b></div>
+<div class="bar">假设等比放大<i><em id="scaled"></em></i><b id="hypothesis"></b></div>
+<p id="consequence"></p>
+</section>
+<footer>本页内嵌 7d0c891 的天体目录坐标及 layout.json 的 B1 锚点快照。每组成员与锚点移动相同的三维向量。ΔY 为相对出发点的高度，正值在投影面上方。距离用游戏单位 u 表示，按中心或目录标记计算。点大小和文字引线仅供定位，图中未模拟引力、遮挡、扫描或实际航程。游戏不读取本页。</footer>
+</main>
+<script>
+'use strict';
+const catalog = [
+  ["blue","沧蓝星","#75d9ff",[-20,2,-31]],
+  ["belt","倾斜碎星带","#bebed2",[0,-4.5,-21]],
+  ["hole","暮光黑洞","#ffb778",[13,3,-53]],
+  ["rings","织环星","#ffcc9e",[111,42,-152]],
+  ["pulse","弦音脉冲星","#84e8ff",[-108,24,68]],
+  ["veil","绯纱星云","#f490c8",[-153,36,138]],
+  ["dawn","双曦 · 绛","#ff994d",[191,82,63]],
+  ["dusk","双曦 · 霜","#86bdff",[215,86,47]],
+  ["drift","静夜流浪星","#8dffd4",[8,-104,-96]]
+];
+const groups = [
+  ["blue",[-32,5,-82],["blue","belt"]],
+  ["hole",[94,21,-312],["hole"]],
+  ["rings",[-645,177,-326],["rings"]],
+  ["drift",[235,-471,284],["drift"]],
+  ["pulse",[-644,179,885],["pulse","veil"]],
+  ["dawn",[1150,331,520],["dawn","dusk"]]
+];
+const byId = id => document.getElementById(id);
+const all = selector => [...document.querySelectorAll(selector)];
+const bodies = Object.fromEntries(catalog.map(([id,name,color,xyz])=>[id,{id,name,color,xyz}]));
+for(const [anchor,destination,members] of groups){
+  const delta = destination.map((n,i)=>n-bodies[anchor].xyz[i]);
+  for(const id of members){
+    const body=bodies[id];
+    body.next=body.xyz.map((n,i)=>n+delta[i]);
+    body.anchor=anchor;
+  }
+}
+const fields=['xyz','next'];
+const items=Object.values(bodies);
+const positions=items.flatMap(body=>fields.map(field=>body[field]));
+const extent=i=>[Math.min(0,...positions.map(p=>p[i])),Math.max(0,...positions.map(p=>p[i]))];
+const [x0,x1]=extent(0),[z0,z1]=extent(2);
+const origin=[0,0,0], middle=[(x0+x1)/2,0,(z0+z1)/2];
+const format=n=>n.toFixed(1)+' u';
+const signed=n=>(n>0?'+':'')+n+' u';
+let selected=bodies.blue, view='all', zoom=1, example='blue';
+for(const body of items) byId('object').add(new Option(body.name,body.id));
+function choose(id){
+  selected=bodies[id];
+  if(groups.some(([a,,m])=>a===selected.anchor && m.length>1)) example=selected.anchor;
+  render();
+}
+byId('object').onchange=e=>choose(e.target.value);
+for(const button of all('[data-view]')) button.onclick=()=>{
+  view=button.dataset.view; zoom=1; render();
+};
+for(const button of all('[data-group]')) button.onclick=()=>{
+  view='local'; zoom=1; choose(button.dataset.group);
+};
+function magnify(factor){
+  if(factor>1 && view!=='local'){
+    const span=height()/scale();
+    view='local'; zoom=localSpan()/span;
+  }
+  zoom=Math.max(.05,Math.min(100,zoom*factor));
+  render();
+}
+byId('minus').onclick=()=>magnify(1/1.65);
+byId('plus').onclick=()=>magnify(1.65);
+const plots=all('.plot');
+const width=()=>Math.min(...plots.map(plot=>plot.clientWidth));
+const height=()=>plots[0].clientHeight;
+const localSpan=()=>selected.anchor==='pulse'?240:128;
+function scale(){
+  if(view==='all') return zoom*Math.min((width()-70)/(x1-x0),(height()-64)/(z1-z0));
+  return zoom*height()/(view==='start'?470:localSpan());
+}
+function gridStep(k){
+  const power=10**Math.floor(Math.log10(46/k));
+  return [1,2,5,10].find(n=>n*power*k>=46)*power;
+}
+function plot(svg,field,k,step){
+  const w=svg.clientWidth,h=svg.clientHeight;
+  const center=view==='local'?selected[field]:view==='start'?origin:middle;
+  const x=n=>w/2+(n-center[0])*k, y=n=>h/2+(n-center[2])*k;
+  const line=(x1,y1,x2,y2,color)=>'<path stroke="'+color+'" d="M'+x1+' '+y1+'L'+x2+' '+y2+'"/>';
+  let content='';
+  for(let i=Math.ceil((center[0]-w/2/k)/step);x(i*step)<w;i++)
+    content+=line(x(i*step),0,x(i*step),h,i?'#1e3246':'#446079');
+  for(let i=Math.ceil((center[2]-h/2/k)/step);y(i*step)<h;i++)
+    content+=line(0,y(i*step),w,y(i*step),i?'#1e3246':'#446079');
+  const bars=step*k;
+  content+='<g transform="translate(15 '+(h-15)+')"><path d="M0 -4V0H'+bars+'v-4" stroke="#96abc3" fill="none"/><text y="-7" class="axis">'+Number(step.toPrecision(4))+' u</text></g>';
+  content+='<text x="'+(w-14)+'" y="'+(h-14)+'" text-anchor="end" class="axis">−Z ↑　+X →</text>';
+  const visible=items.map(body=>({body,px:x(body[field][0]),py:y(body[field][2])}))
+    .filter(a=>a.px>=0&&a.px<w&&a.py>=0&&a.py<h)
+    .sort((a,b)=>Number(b.body===selected)-Number(a.body===selected));
+  const boxes=[[0,h-34,bars+24,h],[w-102,h-28,w,h],[x(0)-12,y(0)-20,x(0)+12,y(0)+13],
+    ...visible.map(({px,py})=>[px-9,py-9,px+9,py+9])];
+  const labels=[],markers=[];
+  for(const {body,px,py} of visible){
+    const active=body===selected;
+    const labelWidth=body.name.length*12+5;
+    const direction=Math.atan2(py-h/2,px-w/2);
+    let best;
+    for(let r=0;r<Math.hypot(w,h);r+=15){
+      for(let j=0;j<24;j++){
+        const angle=direction+Math.ceil(j/2)*(j%2?1:-1)*Math.PI/12;
+        const tx=Math.max(labelWidth/2+8,Math.min(w-labelWidth/2-8,px+Math.cos(angle)*(r+labelWidth/2+18)));
+        const ty=Math.max(16,Math.min(h-16,py+Math.sin(angle)*(r+24)));
+        const left=tx-labelWidth/2,right=tx+labelWidth/2;
+        if(boxes.some(([a,b,c,d])=>left<c+2&&right>a-2&&ty-10<d&&ty+10>b)) continue;
+        const cost=Math.hypot(tx-px,ty-py)+j*.85;
+        if(!best||cost<best.cost) best={tx,ty,left,right,cost};
+      }
+      if(best) break;
+    }
+    const open='<g class="feature'+(active?' chosen':'')+'" data-id="'+body.id+'"><title>'+body.name+'　ΔY '+signed(body[field][1])+'</title>';
+    if(best){
+      const {tx,ty,left,right}=best;
+      boxes.push([left,ty-10,right,ty+10]);
+      const cx=Math.min(right,Math.max(left,px));
+      content+=line(px,py,cx,ty,active?'#76ebda':'#536e86');
+      labels.push(open+'<rect x="'+left+'" y="'+(ty-10)+'" width="'+labelWidth+'" height="20" fill="transparent"/><text x="'+tx+'" y="'+(ty+4)+'" text-anchor="middle">'+body.name+'</text></g>');
+    }
+    markers.unshift(open+'<g transform="translate('+px+' '+py+')">'+
+      (active?'<circle r="11" fill="#76ebda20" stroke="#76ebda"/>':'')+
+      '<circle r="10" fill="transparent"/><circle r="'+(active?5:3.7)+'" fill="'+body.color+'" stroke="#07111f"/></g></g>');
+  }
+  svg.innerHTML=content+labels.join('')+markers.join('')+
+    '<path pointer-events="none" d="M0 -12L7 6L0 3L-7 6Z" transform="translate('+x(0)+' '+y(0)+')" fill="#ffd088" stroke="#191e24" stroke-width="1.4"/>';
+}
+for(const svg of plots) svg.onclick=e=>{
+  const feature=e.target.closest('[data-id]');
+  if(feature) choose(feature.dataset.id);
+};
+const explanations={
+  blue:'碎星带标记与沧蓝星的距离决定碎星带半径。等比放大会把岩块推到远离行星的轨道。',
+  pulse:'星云与脉冲星的相对位置决定近处的叠景。只放大坐标，星云本身的尺度不变，两者会相隔更远。',
+  dawn:'双曦之间的气流桥连接两颗恒星。只放大坐标会拉长气流桥，恒星自身的半径保持不变。'
+};
+function comparison(){
+  const [anchor,,members]=groups.find(([id])=>id===example);
+  const a=bodies[anchor],b=bodies[members[1]];
+  const ratio=Math.hypot(...a.next)/Math.hypot(...a.xyz);
+  const original=Math.hypot(...a.xyz.map((n,i)=>n-b.xyz[i]));
+  byId('reason').textContent=a.name+'距出发点变为原来的 '+ratio.toFixed(2)+' 倍。若将同一倍数用于组内偏移，'+a.name+'与'+b.name+'之间的三维距离会怎样变化？';
+  byId('kept').style.width=(100/ratio)+'%';
+  byId('scaled').style.width='100%';
+  byId('original').textContent=format(original);
+  byId('hypothesis').textContent=format(original*ratio);
+  byId('consequence').textContent=explanations[anchor];
+}
+function render(){
+  const k=scale(),step=gridStep(k);
+  byId('object').value=selected.id;
+  byId('summary').textContent=selected.name+'　·　每格 '+Number(step.toPrecision(4))+' u';
+  for(const button of all('[data-view]')) button.setAttribute('aria-pressed',button.dataset.view===view);
+  for(const button of all('[data-group]')) button.setAttribute('aria-pressed',button.dataset.group===example);
+  fields.forEach((field,i)=>{
+    plot(plots[i],field,k,step);
+    const [x,y,z]=selected[field];
+    all('.reading')[i].innerHTML='<span>距出发点 · 三维<b>'+format(Math.hypot(x,y,z))+'</b></span>'+
+      '<span>XZ 投影距离<b>'+format(Math.hypot(x,z))+'</b></span>'+
+      '<span>高度 ΔY<b>'+signed(y)+'</b></span>'+
+      '<span class="coord">'+selected.name+'　<code>[X, Y, Z]　['+[x,y,z].join(', ')+']</code></span>';
+  });
+  comparison();
+}
+window.addEventListener('resize',render);
+render();
 </script>
 </html>

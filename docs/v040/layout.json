@@ -1,74 +1,87 @@
 {
-  "name": "B1-reconstructed",
-  "base": "7d0c891",
-  "groups": {
-    "blue": [
-      "blue",
-      "belt"
-    ],
-    "hole": [
-      "hole"
-    ],
-    "rings": [
-      "rings"
-    ],
-    "pulse": [
-      "pulse",
-      "veil"
-    ],
-    "dawn": [
-      "dawn",
-      "dusk"
-    ],
-    "drift": [
-      "drift"
-    ]
+  "name": "B1",
+  "base": "7d0c891654d615c7f2f8ee62293f994643963114",
+  "units": "u",
+  "frame": "右手系，出生点 [0,0,0]，初始朝向 −Z。下列坐标为组中心所附主天体的绝对位置，附属对象仅保留 v0.3 的相对位移。",
+  "groups": [
+    {
+      "anchor": "blue",
+      "name": "沧蓝近域",
+      "position": [
+        -32,
+        5,
+        -82
+      ],
+      "members": [
+        "blue",
+        "belt"
+      ]
+    },
+    {
+      "anchor": "hole",
+      "name": "暮光引力区",
+      "position": [
+        94,
+        21,
+        -312
+      ],
+      "members": [
+        "hole"
+      ]
+    },
+    {
+      "anchor": "rings",
+      "name": "织环外域",
+      "position": [
+        -645,
+        177,
+        -326
+      ],
+      "members": [
+        "rings"
+      ]
+    },
+    {
+      "anchor": "drift",
+      "name": "静夜偏轨区",
+      "position": [
+        235,
+        -471,
+        284
+      ],
+      "members": [
+        "drift"
+      ]
+    },
+    {
+      "anchor": "pulse",
+      "name": "弦音与绯纱",
+      "position": [
+        -644,
+        179,
+        885
+      ],
+      "members": [
+        "pulse",
+        "veil"
+      ]
+    },
+    {
+      "anchor": "dawn",
+      "name": "双曦系统",
+      "position": [
+        1150,
+        331,
+        520
+      ],
+      "members": [
+        "dawn",
+        "dusk"
+      ]
+    }
+  ],
+  "scanRangeOverrides": {
+    "belt": 76
   },
-  "positions": {
-    "blue": [
-      -20,
-      2,
-      -31
-    ],
-    "belt": [
-      0,
-      -4.5,
-      -21
-    ],
-    "hole": [
-      208,
-      48,
-      -848
-    ],
-    "rings": [
-      888,
-      336,
-      -1216
-    ],
-    "pulse": [
-      -1080,
-      240,
-      680
-    ],
-    "veil": [
-      -1125,
-      252,
-      750
-    ],
-    "dawn": [
-      1528,
-      656,
-      504
-    ],
-    "dusk": [
-      1552,
-      660,
-      488
-    ],
-    "drift": [
-      64,
-      -832,
-      -768
-    ]
-  }
+  "purpose": "仅供离线对照，运行时不读取。初始碎星带保留可扫描性。"
 }
