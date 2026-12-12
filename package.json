@@ -1,17 +1,27 @@
 {
   "name": "astra-stellar-roaming",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "ASTRA · 星海漫游 — a free-flight WebGL observatory",
   "scripts": {
     "dev": "node tools/serve.mjs",
     "build": "node tools/build.mjs && node tools/portable.mjs",
-    "test": "node tools/check.mjs flight && node --test tests/flight.test.mjs",
+    "test": "node tools/check.mjs flight && node --test tests/flight.test.mjs tests/dynamics.test.mjs tests/camera.test.mjs tests/world.test.mjs tests/journal.test.mjs",
     "test:browser": "node tests/browser.mjs",
-    "check": "node tools/check.mjs web"
+    "check": "node tools/check.mjs web",
+    "test:journey": "node tests/expedition.mjs && node tests/controls.mjs",
+    "test:visual": "node tests/optics.mjs && node tests/scenery.mjs",
+    "test:performance": "node tests/performance.mjs",
+    "verify": "npm test && npm run check && npm run test:journey && npm run test:visual && npm run test:performance"
   },
-  "dependencies": { "three": "0.164.1" },
-  "devDependencies": { "playwright": "1.56.1" },
-  "engines": { "node": ">=20" }
+  "dependencies": {
+    "three": "0.164.1"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

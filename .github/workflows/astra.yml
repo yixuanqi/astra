@@ -10,9 +10,13 @@ permissions:
 
 jobs:
   verify:
-    # Playwright 1.56 ships Chromium and system dependency lists for 24.04.
+    # Full Chromium supports the isolated target used by the lifecycle test.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [browser, journey, visual, performance]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -22,20 +26,43 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Source, physics, discovery and resource tests
+        run: |
+          mkdir -p reports/browser
+          set -o pipefail
+          npm test | tee reports/browser/unit.txt
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run check
-        id: web
+      - name: Install Chinese UI fonts
+        run: sudo apt-get install -y fonts-noto-cjk
+      - name: Run real WebGL checks
+        run: |
+          set -o pipefail
+          npm run test:${{ matrix.suite }} 2>&1 | tee reports/browser/${{ matrix.suite }}.log
       - name: Save browser evidence
-        if: always() && steps.web.outcome != 'skipped'
+        if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: astra-browser
+          name: ${{ matrix.suite == 'browser' && 'astra-browser' || format('astra-{0}', matrix.suite) }}
           path: reports/browser/
           if-no-files-found: error
           retention-days: 14
+
+  package:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - name: Save verified web build
-        if: success()
         uses: actions/upload-artifact@v6
         with:
           name: astra-dist
@@ -43,7 +70,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Save standalone game
-        if: success()
         uses: actions/upload-artifact@v6
         with:
           name: astra-offline

@@ -7,7 +7,7 @@ export function launchBrowser({hardware = false} = {}) {
     [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
       .filter(Boolean).map(dir => join(dir,'Google/Chrome/Application/chrome.exe')).find(existsSync)
     : undefined);
-  return chromium.launch({headless:true, executablePath,
+  return chromium.launch({headless:true, executablePath:executablePath || chromium.executablePath(),
     args:['--enable-webgl','--enable-precise-memory-info', ...(hardware ? ['--enable-gpu'] :
       ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])]});
 }

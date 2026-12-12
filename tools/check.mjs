@@ -1,5 +1,5 @@
 // Offline preflight. No package install, network access or execution of reference HTML.
-import {readFileSync,statSync,mkdtempSync,rmdirSync,unlinkSync,writeFileSync,existsSync} from 'node:fs';
+import {readdirSync,readFileSync,statSync,mkdtempSync,rmdirSync,unlinkSync,writeFileSync,existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -23,7 +23,7 @@ function prep(){
     for(const marker of s.markers)assert(src.includes(marker),'missing '+marker);
     console.log('OK',s.file,src.length+' bytes',blob);
   }
-  for(const path of ['README.md','AGENTS.md','docs/01-game.md','docs/02-plan.md','docs/03-acceptance.md','docs/04-report-template.md','tools/flight-contract.mjs']){
+  for(const path of ['README.md','AGENTS.md',...readdirSync(here('docs')).filter(n=>n.endsWith('.md')).map(n=>'docs/'+n),'tools/flight-contract.mjs']){
     assert(statSync(here(path)).size>180,'empty or missing '+path);
     if(!path.endsWith('.md'))continue;
     const pages=read(path);
@@ -33,6 +33,15 @@ function prep(){
       assert(existsSync(resolve(here(path),'..',link.split('#')[0])),'bad local link in '+path+' -> '+link);
     }
   }
+  for (const folder of ['src','tests','tools']) {
+    for(const file of readdirSync(here(folder)).filter(n=>n.endsWith('.mjs'))) {
+      const result=spawnSync(process.execPath,['--check',here(folder+'/'+file)],{encoding:'utf8'});
+      assert.equal(result.status,0,result.stderr || ('syntax error in '+file));
+    }
+  }
+  const pkg=JSON.parse(read('package.json')),lock=JSON.parse(read('package-lock.json'));
+  assert.equal(pkg.version,lock.version);
+  assert.equal(pkg.version,lock.packages[''].version);
   const tmp=mkdtempSync(join(root,'.astra-probe-'));
   const file=join(tmp,'probe');
   try{
