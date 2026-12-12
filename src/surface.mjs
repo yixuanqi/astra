@@ -195,6 +195,18 @@ const ground = common + /* glsl */ `
     float shade = smoothstep(.26,.72,.52*drift+.18*ice+.3*salt);
     vec3 color = mix(vec3(.014,.046,.106),vec3(.29,.53,.72),shade);
     color = mix(color,vec3(.62,.82,.95),.7*snow);
+    // At one-unit orbit the contact-scale fissures have already filtered
+    // away. Reveal larger floes, with a snowbank on one side of each lead.
+    // Fade thin seams before their width falls below a sample.
+    float floes = smoothstep(.0008,.0035,pixel)*filterAt(pixel,9.);
+    if (floes>0.) {
+      float edge = filaments(2.95*p+.28*drift)-.48;
+      float width = .013+pixel*.66;
+      float crack = 1.-smoothstep(.16,1.,abs(edge)/width);
+      float bank = exp(-abs(edge-width*1.2)/(width*.64));
+      color += floes*bank*vec3(.22,.31,.36);
+      color = mix(color,vec3(.006,.075,.13),crack*floes*.92);
+    }
     float sun = max(0.,dot(up,uSun));
     float light = max(.0,dot(n,uSun));
     color *= .086 + .89*light + .42*sun;

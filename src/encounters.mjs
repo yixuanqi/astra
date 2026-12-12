@@ -46,16 +46,17 @@ const vertexShader = /* glsl */ `
       float density = max(max(ring,belt),max(gas,beam));
       p = mod(seed*6.-uCell+3.,6.)-3.;
       float d = length(p);
-      vec3 grit = mix(vec3(.75,.64,.54),vec3(.96,.92,.79),ring);
-      tint.rgb = mix(grit,vec3(1.,.56,.18),gas);
+      // Backlit shards need a dark facet against the bright gas giant.
+      vec3 grit = mix(vec3(.75,.64,.54),vec3(.91,.97,1.),ring);
+      tint.rgb = mix(grit,vec3(1.,.5,.13),gas);
       tint.rgb = mix(tint.rgb,vec3(.52,.85,1.),beam);
-      tint.a = density*(.38+.52*sparkle) * smoothstep(.10,.38,d) * (1.-smoothstep(1.7,2.95,d));
+      tint.a = density*(.55+.45*sparkle) * smoothstep(.10,.38,d) * (1.-smoothstep(1.7,2.95,d));
       facet = max(ring,belt);
-      size = mix(.003,.017,sparkle*sparkle) * (.55+facet);
+      size = mix(.004,.019,sparkle*sparkle) * (1.2+2.9*facet+2.6*gas);
     }
     vec3 eye = mat3(viewMatrix)*p;
     gl_Position = projectionMatrix*vec4(eye,1.);
-    gl_PointSize = clamp(size*uFocal/max(.016,-eye.z),1.,17.);
+    gl_PointSize = clamp(size*uFocal/max(.016,-eye.z),1.,strength>0. ? 17. : 24.);
   }
 `;
 
@@ -68,7 +69,7 @@ const fragmentShader = /* glsl */ `
     vec2 q = abs(uv);
     float r = mix(length(q),dot(q,vec2(1.34,.94)),facet);
     float alpha = tint.a*(1.-smoothstep(mix(.18,.85,facet),1.,r));
-    float sheen = mix(1.,.46+.54*step(uv.x,.0),facet);
+    float sheen = mix(1.,.22+.78*step(uv.x,.0),facet);
     gl_FragColor = vec4(tint.rgb*sheen,alpha);
   }
 `;

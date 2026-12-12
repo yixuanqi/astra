@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mkdirSync,writeFileSync} from 'node:fs';
+import {platform,release} from 'node:os';
 import {launchBrowser} from './launch.mjs';
 
 const native = process.argv.includes('--hardware');
@@ -11,7 +12,9 @@ const output = join(root,'reports/browser',native?'surface-native':'surface');
 mkdirSync(output,{recursive:true});
 const viewport = {width:768,height:432};
 const browser = await launchBrowser({hardware:native});
-const report = {browser:browser.version(),viewport,passed:false,errors:[],shots:[]};
+const report = {browser:browser.version(),os:[platform(),release()],viewport,passed:false,errors:[],shots:[],
+  clock:'fixed',mode:'render fixture + contact integrations',layout:'B1',adaptive:false,offline:false,
+  started:new Date().toISOString()};
 try {
   const page = await browser.newPage({viewport});
   page.on('console',message => {
@@ -24,7 +27,7 @@ try {
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
     if (!['/catalog.mjs','/surface.mjs','/world.mjs','/phenomena.mjs','/sky.mjs','/three.js',
       '/tuning.mjs','/environment.mjs','/encounters.mjs','/flight.mjs','/orbit.mjs','/recovery.mjs',
-      '/quality.mjs'].includes(path)) {
+      '/quality.mjs','/layout.mjs','/contact.mjs'].includes(path)) {
       return route.abort();
     }
     return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
@@ -37,6 +40,8 @@ try {
     const {createWorld} = await import('/world.mjs');
     const {createSky} = await import('/sky.mjs');
     const {createFlightSession} = await import('/flight.mjs');
+    const {createEnvironment} = await import('/environment.mjs');
+    const field = createEnvironment(bodies);
     const {flightConfig} = await import('/tuning.mjs');
     const {createQuality} = await import('/quality.mjs');
     const world = createWorld(bodies), sky = createSky();
@@ -52,19 +57,21 @@ try {
     const prev = new Uint8Array(pixels.length);
     const hole = bodies.find(b=>b.id==='hole');
     const info = () => ({programs:renderer.info.programs.length,...renderer.info.memory});
-    window.draw = ({bodyId,height,pitch,normal,time,quality,mask,touch,control,clear=0xff00ff}) => {
+    window.draw = ({bodyId,height,pitch,normal,time,quality,mask,touch,phase,control,clear=0xff00ff}) => {
       const body = bodies.find(b=>b.id===bodyId);
       const up = new T.Vector3().fromArray(normal).normalize();
       const sun = new T.Vector3(.86,.51,-.34).normalize();
       const forward = sun.projectOnPlane(up).normalize();
       const angle = pitch*Math.PI/180;
       camera.position.fromArray(body.position).addScaledVector(up,height+body.radius);
-      let state = {velocity:[0,0,0]};
+      let state = {position:camera.position.toArray(),velocity:[0,0,0]};
+      state.environment = field.sample(state.position,time);
       if (touch) {
         const velocity = up.clone().multiplyScalar(-.19).addScaledVector(forward,touch==='skim' ? 1.2 : 0);
         const sim = createFlightSession({...flightConfig,bodies,
           position:camera.position.toArray(),velocity:velocity.toArray()});
-        sim.advance(.18);
+        if (phase!=='before') sim.advance(.18);
+        if (phase==='after') sim.advance(.74,()=>({lift:1}));
         state = sim.snapshot();
         time = state.tick/flightConfig.stepHz;
         camera.position.fromArray(state.position);
@@ -81,7 +88,7 @@ try {
       renderer.render(world.scene,camera);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       const count = w*h;
-      let sum = 0, sum2 = 0, detail = 0, delta = 0, holes = 0, clipped = 0;
+      let sum = 0, sum2 = 0, detail = 0, foreground = 0, delta = 0, holes = 0, clipped = 0;
       for (let i=0;i<pixels.length;i+=4) {
         const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
         if (r>245 && b>245 && g<16) holes++;
@@ -90,7 +97,11 @@ try {
         sum += luma;
         sum2 += luma*luma;
         // Six-pixel horizontal contrast detects bland close-up shading.
-        if (i/4%w>=6) detail += Math.abs(g-pixels[i+1-6*4]);
+        if (i/4%w>=6) {
+          const contrast = Math.abs(g-pixels[i+1-6*4]);
+          detail += contrast;
+          if (i<pixels.length/5) foreground += contrast;
+        }
         delta += Math.abs(r-prev[i])+Math.abs(g-prev[i+1])+Math.abs(b-prev[i+2]);
       }
       prev.set(pixels);
@@ -108,8 +119,11 @@ try {
           }
         }
       }
-      return {position:camera.position.toArray(),contact:state.contact,resources:info(),error:gl.getError(),holes,clipped,streak,
-        deviation:Math.sqrt(sum2/count-(sum/count)**2),detail:detail/count,delta:delta/(count*3)};
+      return {position:camera.position.toArray(),contact:state.contact,environment:state.environment,
+        tick:state.tick??Math.round(time*flightConfig.stepHz),phase:state.contactPhase,velocity:state.velocity,
+        buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],dpr:devicePixelRatio,
+        resources:info(),error:gl.getError(),holes,clipped,streak,
+        deviation:Math.sqrt(sum2/count-(sum/count)**2),detail:detail/count,foreground:5*foreground/count,delta:delta/(count*3)};
     };
     window.qualitySwitch = () => {
       const sizes = [];
@@ -155,11 +169,22 @@ try {
   }
   for (const id of ['blue','drift']) {
     await shot(id+'-orbit',id,5,-50);
+    const orbit = await shot(id+'-low-orbit',id,1,-24);
+    assert.equal(orbit.environment.atmosphere,0);
+    if (id==='drift') {
+      const near = await shot('drift-low-orbit-nudge',id,1.0001,-24);
+      const low = await shot('drift-low-orbit-low',id,1,-24,{quality:'low'});
+      assert.ok(near.delta<2,'no low-orbit ice flicker');
+      for (const image of [orbit,low]) assert.ok(image.foreground>3,'low-orbit ice floes resolved');
+    }
     await shot(id+'-approach',id,.9,-24);
     if (id==='blue') {
       await shot('cloud-top',id,.431,-24);
       const crossed = await shot('cloud-entry',id,.429,-24);
       assert.ok(crossed.delta<12,'cloud boundary popping');
+      const cloud = await shot('cloud-inside',id,.33,-24);
+      const clear = await shot('cloud-clear',id,.239,-24);
+      assert.ok(cloud.environment.cloud>.99 && clear.environment.cloud===0 && cloud.delta>1);
     }
     await shot(id+'-lowpass',id,.17,-18);
     const horizon = await shot(id+'-land',id,.04,-9);
@@ -178,11 +203,16 @@ try {
     else assert.equal(changed.delta,0,'surface remains fixed');
     await shot(id+'-pole',id,.04,-35,{normal:[0,1,0]});
     for (const touch of ['land','skim']) {
+      const before = await shot(id+'-'+touch+'-before',id,.041,-15,{touch,phase:'before'});
+      assert.equal(before.contact,null);
       const base = await shot(id+'-'+touch+'-control',id,.041,-15,{touch,control:true});
       const active = await shot(id+'-'+touch+'-spray',id,.041,-15,{touch});
       assert.equal(active.contact.kind,touch);
       assert.deepEqual(active.position,base.position);
       assert.ok(active.delta>.015,id+' visible spray on '+touch);
+      const after = await shot(id+'-'+touch+'-after',id,.041,-15,{touch,phase:'after'});
+      assert.equal(after.phase,'free');
+      assert.ok(after.delta>1);
     }
   }
   // Hit a mesh vertex head-on. Here 0.001 u is inside the 0.006 u near
@@ -194,6 +224,7 @@ try {
     const deep = await shot('giant-limit-'+quality,'rings',.001,-90,camera);
     const check = await shot('giant-black-'+quality,'rings',.001,-90,{...camera,clear:0});
     assert.equal(check.delta,0,'pressure boundary leaked the background at '+quality);
+    assert.ok(deep.deviation>8 && deep.detail>.2,'pressure boundary retains turbulent cloud detail');
     assert.deepEqual(deep.resources,warm.resources,'first plunge must reuse warm shaders');
   }
   const change = report.qualitySwitch = await page.evaluate(()=>window.qualitySwitch());

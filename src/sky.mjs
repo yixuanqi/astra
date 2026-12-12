@@ -374,6 +374,21 @@ void main() {
     gl_FragDepth = clamp(0.5 + 0.5 * clip.z / max(clip.w, 0.00001), 0.0, 1.0);
   }
   if (!captured) radiance += transmission * sampleDeepSpaceSky(skyRay, angle);
+  // Close enough that the shadow can fill the view, oblique rays still
+  // traverse the inner disk atmosphere. Estimate one foreground column,
+  // with no background light borrowed by captured rays.
+  if (observerR<3.2 && s<0.) {
+    vec3 gas = uObserver+.58*normalize(vWorldRay);
+    vec2 orbit = vec2(dot(gas,uDiskRight),dot(gas,uDiskForward));
+    float h = dot(gas,uDiskNormal);
+    vec2 q = rot2(orbit,.28*uTime);
+    float stream = fbm4(vec3(q*3.,h*14.));
+    float scatter = fbm4(vec3(q*5.,h*32.+3.6*stream));
+    float column = exp(-h*h*6.)*(.24+.76*smoothstep(.26,.73,scatter));
+    float slant = 1.-pow(clamp(-s/observerR,0.,1.),2.);
+    float fade = (1.-smoothstep(2.12,3.2,observerR))*smoothstep(0.,.25,-s);
+    radiance += transmission*vec3(.46,.14,.045)*column*slant*slant*fade;
+  }
   // Only near-critical rays linger around the photon sphere. Integrating a
   // glowing spherical shell would also tint the center of the shadow.
   if (uLensing && s < 0.) {

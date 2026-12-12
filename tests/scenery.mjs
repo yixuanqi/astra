@@ -2,6 +2,9 @@
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {platform,release} from 'node:os';
+import {Vector3,Quaternion,CubicBezierCurve3} from 'three';
+import {bodies} from '../src/catalog.mjs';
 import assert from 'node:assert/strict';
 import {launchBrowser} from './launch.mjs';
 
@@ -10,7 +13,8 @@ const root = fileURLToPath(new URL('../',import.meta.url));
 const folder = join(root,'reports/browser',hardware ? 'scenery-native':'scenery');
 mkdirSync(folder,{recursive:true});
 const browser = await launchBrowser({hardware});
-const report = {browser:browser.version(),passed:false,shots:[],errors:[]};
+const report = {browser:browser.version(),os:[platform(),release()],passed:false,shots:[],errors:[],
+  clock:'fixed',mode:'render fixture',layout:'B1',adaptive:false,offline:false,started:new Date().toISOString()};
 try {
   const viewport = {width:768,height:432};
   const page = await browser.newPage({viewport});
@@ -21,7 +25,7 @@ try {
     if (path === '/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
     if (['/world.mjs','/surface.mjs','/catalog.mjs','/sky.mjs','/phenomena.mjs','/three.js',
-      '/tuning.mjs','/environment.mjs','/encounters.mjs'].includes(path)) {
+      '/tuning.mjs','/environment.mjs','/encounters.mjs','/layout.mjs','/camera.mjs'].includes(path)) {
       return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
         'node_modules/three/build/three.module.min.js':'src'+path)});
     }
@@ -34,9 +38,11 @@ try {
     const {createSky} = await import('/sky.mjs');
     const {createWorld} = await import('/world.mjs');
     const {createEnvironment} = await import('/environment.mjs');
+    const {createRig} = await import('/camera.mjs');
+    const rig = createRig(bodies);
     const field = createEnvironment(bodies);
     const renderer = new THREE.WebGLRenderer({preserveDrawingBuffer:true});
-    const {innerWidth:w,innerHeight:h} = window;
+    let {innerWidth:w,innerHeight:h} = window;
     renderer.autoClear = false;
     renderer.setSize(w,h);
     document.body.append(renderer.domElement);
@@ -44,14 +50,28 @@ try {
     const sky = createSky(), world = createWorld(bodies);
     const camera = new THREE.PerspectiveCamera(56,w/h,.02,8000);
     const at = id => bodies.find(b => b.id===id);
-    const pixels = new Uint8Array(w*h*4);
+    let pixels = new Uint8Array(w*h*4);
     let last;
-    window.draw = ({id,eye,time,quality,velocity,motion}) => {
+    window.draw = ({id,eye,time,quality,velocity,motion,focus,withoutBelt,withoutSpray}) => {
+      if (innerWidth!==w || innerHeight!==h) {
+        w=innerWidth; h=innerHeight;
+        renderer.setSize(w,h);
+        pixels=new Uint8Array(w*h*4);
+        last=null;
+      }
+      rig.resize(w,h);
+      rig.update({position:[0,0,0],velocity:[0,0,0],quaternion:[0,0,0,1]},0,false);
+      camera.aspect=w/h;
+      camera.fov=rig.camera.fov;
+      camera.updateProjectionMatrix();
       const target = new THREE.Vector3();
       if (id) target.fromArray(at(id).position);
       else target.set(0,0,-1);
       camera.position.fromArray(eye).add(target);
+      if (focus) target.fromArray(at(focus).position);
       camera.lookAt(target);
+      world.scene.getObjectByName('belt').children.forEach(mesh=>mesh.visible=!withoutBelt);
+      world.scene.getObjectByName('encounter').visible=!withoutSpray;
       const position = camera.position.toArray();
       const state = {position,velocity,environment:field.sample(position,time)};
       world.update(time,state,quality,motion,camera);
@@ -77,6 +97,7 @@ try {
       }
       last = pixels.slice();
       return {stats,position,environment:state.environment,target:target.toArray(),error:gl.getError(),
+        tick:Math.round(time*120),fov:camera.fov,buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],dpr:devicePixelRatio,
         programs:renderer.info.programs.length,...renderer.info.memory};
     };
     window.release = () => {
@@ -101,6 +122,14 @@ try {
   }
 
   await capture('departure',null,[0,0,1]);
+  await page.setViewportSize({width:390,height:844});
+  await capture('portrait-control',null,[0,0,1],{quality:'low',withoutBelt:true});
+  const portrait = await capture('portrait',null,[0,0,1],{quality:'low'});
+  assert.ok(portrait.changed>300,'visible debris in narrow field');
+  await page.setViewportSize({width:1366,height:768});
+  await capture('departure-wide',null,[0,0,1]);
+  await capture('outer-return',null,[1722,779,2966]);
+  await page.setViewportSize(viewport);
   const blue = await capture('storm','blue',[19,1,24]);
   const flow = await capture('clouds','blue',[19,1,24],{time:10});
   const rings = await capture('rings','rings',[29,14,34]);
@@ -123,14 +152,63 @@ try {
   const depth = await capture('giant-depth','rings',[0,0,9.04]);
   assert.ok(report.shots.at(-1).environment.pressure>.8,'high pressure above the rescue sphere');
   assert.ok(descent.changed>5000 && depth.changed>5000,'clouds thicken during descent');
-  for (const distance of [6000,1200,365,90]) {
+  for (const distance of [8800,6000,2700,2375,1720,1320,1200,530,441,378,365,90]) {
     const target = await capture('ice-'+distance,'drift',[0,0,distance]);
     assert.ok(target.peak>80,'ice world visible at '+distance);
   }
+  // Each triplet samples actual field strengths along a local chord or
+  // rotating beam. These optical fixtures are independent of piloting.
+  const xyz = id=>new Vector3(...bodies.find(b=>b.id===id).position);
+  const Y = new Vector3(0,1,0);
+  const offset = (p,v,d)=>p.clone().addScaledVector(v,d);
+  async function passage(name,id,locations,field,extra={}) {
+    const values=[];
+    for (const [index,stage] of ['before','inside','after'].entries()) {
+      const {eye,...options}=locations[index];
+      const compare = index===1 && ['ring','belt','stream'].includes(field);
+      if (compare) await capture(name+'-control',id,eye.toArray(),{...extra,...options,withoutSpray:true});
+      const image = await capture(name+'-'+stage,id,eye.toArray(),{...extra,...options});
+      if (compare) assert.ok(image.changed>250,name+' has a visible near-field effect');
+      values.push(report.shots.at(-1).environment[field]);
+    }
+    assert.ok(values[0]<.01 && values[1]>.5 && values[2]<.01,name+JSON.stringify(values));
+  }
+  const belt = xyz('belt').sub(xyz('blue'));
+  const normal = new Vector3(.15,1,.35).projectOnPlane(belt.clone().normalize()).normalize();
+  const chord = (center,axis,span)=>[-span,0,span].map(d=>({eye:offset(center,axis,d)}));
+  await passage('belt','blue',chord(belt,normal,4),'belt');
+  const giant = bodies.find(b=>b.kind==='giant');
+  const axis = new Vector3(...giant.axis).normalize();
+  const radial = new Vector3(1,0,0).projectOnPlane(axis).normalize();
+  const lane = radial.clone().multiplyScalar(15);
+  await passage('ring-lane','rings',chord(lane,axis,2.4),'ring');
+  const gap = giant.radius*(giant.rings[0]+.61*(giant.rings[1]-giant.rings[0]));
+  await capture('ring-gap','rings',radial.multiplyScalar(gap).toArray());
+  assert.equal(report.shots.at(-1).environment.ring,0);
+  await passage('pressure','rings',[.92,.18,.84].map(h=>({eye:new Vector3(0,0,9+h)})),'pressure');
+  await capture('thunder-before','rings',[0,0,9.34],{time:2.56});
+  const lightning = await capture('thunder-inside','rings',[0,0,9.34],{time:2.7});
+  await capture('thunder-after','rings',[0,0,9.34],{time:2.96});
+  assert.ok(lightning.changed>500,'storm changes near cloud illumination');
+  const pulseBody = bodies.find(b=>b.kind==='pulsar');
+  const beamEye = new Vector3(Math.sin(pulseBody.obliquity),Math.cos(pulseBody.obliquity),0)
+    .applyQuaternion(new Quaternion().setFromUnitVectors(Y,new Vector3(...pulseBody.axis).normalize())).multiplyScalar(18);
+  await passage('beam','pulse',[.37,.5,.63].map(t=>({eye:beamEye,time:pulseBody.period*t})),'beam');
+  const through = xyz('pulse').sub(xyz('veil')).normalize();
+  await passage('dust','veil',chord(new Vector3(),through,63),'dust',{focus:'pulse'});
+  const span = xyz('dusk').sub(xyz('dawn'));
+  const across = new Vector3().crossVectors(Y,span).normalize();
+  const bend = offset(across,Y,1.3).multiplyScalar(.21*span.length());
+  const path = new CubicBezierCurve3(new Vector3(),offset(span.clone().multiplyScalar(.44),bend,-.16),
+    span.clone().add(bend),span);
+  await passage('gas','dawn',chord(path.getPoint(.5),across,5),'stream',{focus:'dusk'});
+  await passage('occultation','dusk',chord(span.multiplyScalar(.55),across,30),'eclipse',{focus:'dawn'});
+  await capture('deep-ice','drift',[0,0,8100]);
+  await capture('deep-ice-return','drift',[0,0,7900]);
   report.released = await page.evaluate(() => window.release());
   assert.deepEqual(report.released,{geometries:0,textures:0,programs:0});
-  for (const {stats,name} of report.shots) {
-    assert.ok(stats.clipped < viewport.width*viewport.height*.001,name+' white clipping');
+  for (const {stats,name,buffer} of report.shots) {
+    assert.ok(stats.clipped < buffer[0]*buffer[1]*.001,name+' white clipping');
   }
   assert.ok(blue.cool>10000 && flow.changed>5000,'weather over the ocean');
   assert.ok(rings.warm>2000,'ring system');

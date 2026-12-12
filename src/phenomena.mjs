@@ -129,6 +129,8 @@ const storm = /* glsl */ `
     float pressure = 1.-smoothstep(.0,uCloudHeight,h);
     vec3 color = vec3(0.);
     float trans = 1.;
+    float phase = fract(.43*uTime);
+    float flash = exp(-46.*abs(phase-.16))+.54*exp(-57.*abs(phase-.206));
     for (int i=0; i<uLayers; ++i) {
       vec3 p = uEye+ray*(front+(float(i)+.5)*ds);
       float depth = 1.-smoothstep(.0,uCloudHeight,length(p)-uRadius);
@@ -147,8 +149,6 @@ const storm = /* glsl */ `
       color += trans*opacity*light*(.22+.78*daylight)*(1.-.65*pressure);
       // Diffuse lightning confined to a moving bank, with a dimmer
       // return stroke. Neither the clear sky nor the hull flashes.
-      float phase = fract(.43*uTime);
-      float flash = exp(-46.*abs(phase-.16))+.54*exp(-57.*abs(phase-.206));
       float cell = smoothstep(.54,.72,roll)*smoothstep(.42,.7,lace);
       color += trans*opacity*cell*flash*vec3(.42,.56,1.1);
       trans *= 1.-opacity;
@@ -159,6 +159,18 @@ const storm = /* glsl */ `
     if (hitsCore) {
       float viewDepth = -end*(mat3(viewMatrix)*ray).z;
       trans *= smoothstep(uNear,4.*uNear,viewDepth);
+      // The sampled chord collapses at the pressure surface. Approximate
+      // diffuse light from neighbouring turbulent cells over the last
+      // mean free path, even where that chord is shorter than a pixel.
+      float deep = 1.-smoothstep(.006,.19,end);
+      if (deep>0.) {
+        vec3 q = uEye+ray*.12+cross(uAxis,uEye)*(.006*uTime);
+        float bank = filaments(q*16.);
+        float tendril = filaments(q*53.+bank*2.8);
+        float jet = smoothstep(.28,.72,.56*bank+.44*tendril);
+        color *= mix(1.,.39+1.13*jet,deep);
+        color += deep*flash*vec3(.15,.26,.54)*smoothstep(.52,.91,jet);
+      }
     }
     gl_FragColor = vec4(color/max(.00001,1.-trans),(1.-trans)*local);
     #include <colorspace_fragment>

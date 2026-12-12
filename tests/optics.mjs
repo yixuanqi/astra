@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {platform,release} from 'node:os';
 import {launchBrowser} from './launch.mjs';
 
 const hardware = process.argv.includes('--hardware');
@@ -11,7 +12,8 @@ const folder = join(root, 'reports/browser', hardware ? 'optics-native' : 'optic
 mkdirSync(folder, {recursive:true});
 const browser = await launchBrowser({hardware});
 const width = 512, height = 320;
-const report = {browser:browser.version(), width, height, shots:[], errors:[], passed:false};
+const report = {browser:browser.version(),os:[platform(),release()],width,height,shots:[],errors:[],passed:false,
+  clock:'fixed',mode:'render fixture',layout:'B1',adaptive:false,offline:false,started:new Date().toISOString()};
 try {
   const page = await browser.newPage({viewport:{width,height}});
   page.on('console', msg => { if (msg.type() === 'error') report.errors.push(msg.text()); });
@@ -21,7 +23,7 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path === '/') return route.fulfill({contentType:'text/html', body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
-    if (['/sky.mjs','/catalog.mjs','/three.js'].includes(path)) return route.fulfill({
+    if (['/sky.mjs','/catalog.mjs','/layout.mjs','/tuning.mjs','/environment.mjs','/three.js'].includes(path)) return route.fulfill({
       contentType:'text/javascript', path:join(root, path === '/three.js' ?
         'node_modules/three/build/three.module.min.js' : 'src'+path),
     });
@@ -32,6 +34,8 @@ try {
     const THREE = await import('three');
     const {createSky} = await import('/sky.mjs');
     const {bodies} = await import('/catalog.mjs');
+    const {createEnvironment} = await import('/environment.mjs');
+    const field = createEnvironment(bodies);
     const renderer = new THREE.WebGLRenderer({preserveDrawingBuffer:true});
     renderer.autoClear = false;
     const w = innerWidth, h = innerHeight;
@@ -41,15 +45,16 @@ try {
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const camera = new THREE.PerspectiveCamera(56,w/h,.02,5000);
     const sky = createSky();
-    const body = {...bodies.find(b=>b.kind==='lens'),diskRoll:0,diskTilt:0};
+    const lensBody = bodies.find(b=>b.kind==='lens');
+    const body = {...lensBody,diskRoll:0,diskTilt:0};
     const center = new THREE.Vector3().fromArray(body.position);
     const align = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0,0,-1),center.clone().normalize());
+      new THREE.Vector3(0,0,-1),new THREE.Vector3(...(body.diskBasis??body.position)).normalize());
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(1,1),
       new THREE.MeshBasicMaterial({color:0x00ff00}));
     const pixels = new Uint8Array(w * h * 4);
     let reference;
-    window.draw = ({angle,radius,quality,lens,time,depth,saveReference}) => {
+    window.draw = ({angle,radius,quality,lens,time,depth,saveReference,production}) => {
       const a = angle * Math.PI / 180;
       const direction = new THREE.Vector3(0, Math.sin(a), Math.cos(a)).applyQuaternion(align);
       camera.position.copy(center).addScaledVector(direction, radius*body.opticalRadius);
@@ -57,7 +62,9 @@ try {
       camera.lookAt(center);
       body.lensing = lens;
       renderer.clear();
-      sky.render(renderer,camera,time,body,quality);
+      const environment = field.sample(camera.position.toArray(),time);
+      sky.render(renderer,camera,time,production ? {...lensBody,lensing:lens} : body,quality,
+        production ? {environment} : undefined);
       if (depth) {
         panel.position.copy(center).addScaledVector(direction,depth);
         panel.quaternion.copy(camera.quaternion);
@@ -66,11 +73,12 @@ try {
       }
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       const stats = {darkCore:0, warm:0, bright:0, clipped:0, green:0,
-        upperArc:0, left:0, right:0, changed:0, difference:0};
+        upperArc:0, left:0, right:0, changed:0, difference:0, plasma:0};
       for (let i=0; i<pixels.length; i+=4) {
         const x = i/4 % w - w/2 + .5, y = Math.floor(i/4/w) - h/2 + .5;
         const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
         if (x*x+y*y < 100 && Math.max(r,g,b)<40) stats.darkCore++;
+        if (r>24 && r>1.2*g) stats.plasma++;
         if (r>130 && r>b+45) {
           stats.warm++;
           if (y>26 && y<90 && Math.abs(x)<40) stats.upperArc++;
@@ -88,7 +96,8 @@ try {
       }
       stats.difference /= w*h*3;
       if (saveReference) reference = pixels.slice();
-      return {...stats, position:camera.position.toArray(), programs:renderer.info.programs.length, error:gl.getError()};
+      return {...stats,position:camera.position.toArray(),programs:renderer.info.programs.length,error:gl.getError(),
+        tick:Math.round(time*120),buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],dpr:devicePixelRatio};
     };
     window.release = () => {
       sky.dispose();
@@ -128,6 +137,22 @@ try {
   }
   const behind = await capture('behind',{depth:-25});
   const ahead = await capture('ahead',{depth:25});
+  for (const [name,angle,radius] of [
+    ['far',0,131],['side',0,20],['north',90,20],['below',-29,20],['reverse',180,20],
+    ['capture-limit',0,2.01],['retreat',0,32],
+  ]) {
+    const shot = {production:true,angle,radius};
+    const high = await capture(name+'-b1',{...shot,saveReference:true});
+    const low = await capture(name+'-b1-low',{...shot,quality:'low'});
+    const off = await capture(name+'-b1-off',{...shot,lens:false});
+    assert.ok(low.difference<12,name+' quality drift');
+    assert.ok(off.changed>20,name+' lensing changes the image');
+    assert.ok(high.clipped<width*height*.001,name+' clipped highlights');
+    if (name==='capture-limit') for (const view of [high,low]) {
+      assert.equal(view.darkCore,316,'core stays dark near capture');
+      assert.ok(view.plasma>1000,'foreground plasma still visible when shadow fills the view');
+    }
+  }
   const resources = report.released = await page.evaluate(() => window.release());
   assert.equal(resources.geometries + resources.textures,0);
   assert.equal(profile.programs,1);
