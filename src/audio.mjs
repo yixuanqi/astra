@@ -3,7 +3,7 @@ import {Vector3} from 'three';
 import {createMechanics} from './mechanics.mjs';
 import {createMusic} from './music.mjs';
 
-const levels=Object.freeze({music:.84,environment:.5,mechanical:.54});
+export const levels=Object.freeze({music:.84,environment:.5,mechanical:.54});
 const volumeKey='astra:mix:1';
 
 export function createVolumes(storage=()=>localStorage) {
@@ -25,12 +25,12 @@ export function createVolumes(storage=()=>localStorage) {
   };
 }
 
-// The switch is session-only. Browser audio and music downloads are never
-// initialized by the presence of a settings record.
+// Loading a preference must never start a context or download a score.
 export function createAudio(bodies) {
   const mix=createVolumes(),buses={},live=new Set();
-  let ctx,master,music,cabin,mechanics,air,source,pan;
-  let focus=1,enabled=false,paused=false,disposed=false,timer;
+  let ctx,master,music,cabin,mechanics,air,filter,drift,source,pan;
+  let focus=1,onGround=false,enabled=false,paused=false,disposed=false,timer;
+  let notify=()=>{};
   const relative=new Vector3(),right=new Vector3();
   function track(node) { live.add(node); return node; }
   function release(node) { node.disconnect(); live.delete(node); }
@@ -45,6 +45,7 @@ export function createAudio(bodies) {
   }
   function initialize() {
     ctx=new AudioContext();
+    ctx.onstatechange=()=>{if(!disposed) notify();};
     master=track(ctx.createGain());
     master.gain.value=0;
     master.connect(ctx.destination);
@@ -64,14 +65,16 @@ export function createAudio(bodies) {
     const buffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
     const noise=buffer.getChannelData(0);
     for (let i=0;i<noise.length;i++) noise[i]=Math.random()*2-1;
-    const loop=track(ctx.createBufferSource()),filter=track(ctx.createBiquadFilter());
+    const loop=track(ctx.createBufferSource());
+    filter=track(ctx.createBiquadFilter());
     loop.buffer=buffer;
     loop.loop=true;
     filter.frequency.value=650;
     loop.connect(filter);
     air=track(ctx.createGain());
     air.gain.value=0;
-    filter.connect(air).connect(buses.environment);
+    drift=track(ctx.createStereoPanner());
+    filter.connect(air).connect(drift).connect(buses.environment);
     loop.start();
   }
   function setVolume(name,value) {
@@ -87,29 +90,31 @@ export function createAudio(bodies) {
   }
   // Fade first, then freeze the *audio* clock. Returning from a menu does
   // not consume the rest of a phrase or unpause on a late decode.
-  function gate() {
+  function gate(unlock=false) {
     clearTimeout(timer);
     if (!ctx || disposed) return;
     const on=enabled && !paused;
     master.gain.cancelScheduledValues(ctx.currentTime);
     master.gain.setTargetAtTime(on ? .83 : 0,ctx.currentTime,.018);
-    if (on) ctx.resume().catch(()=>{});
-    else timer=setTimeout(()=>{
+    // Unlock in the gesture, including when the player opts in from a
+    // paused menu. The master stays silent there until flight resumes.
+    if (on || unlock) ctx.resume().catch(()=>{if(!disposed) notify();});
+    if (!on) timer=setTimeout(()=>{
       if (!disposed && (!enabled || paused)) ctx.suspend().catch(()=>{});
     },160);
   }
-  async function toggle() {
-    if (disposed) return false;
+  function setEnabled(on,state,rover) {
+    if (disposed || (!on && !enabled)) return;
     if (!ctx) initialize();
-    clearTimeout(timer);
-    if (!enabled && ctx.state!=='running') await ctx.resume();
-    enabled=!enabled;
+    // Sample before the first input reaches physics. Otherwise the detector
+    // sees a running engine on its first frame and misses the ignition.
+    if (on && !enabled && mix.values.mechanical>0 && Number.isFinite(state.gear)) mechanics.update(state,rover);
+    enabled=on;
     if (!enabled) {music.reset();mechanics.reset();}
-    gate();
-    return enabled;
+    gate(on);
   }
   function update(state,camera,rover) {
-    if (!enabled || paused || disposed) return;
+    if (!enabled || paused || disposed || ctx.state!=='running') return;
     if (mix.values.music>0) music.update(state,camera,rover);
     const foreground=mix.values.mechanical>0 ? mechanics.update(state,rover) : 0;
     // Give the struts room under the crescendo without changing the score
@@ -127,7 +132,17 @@ export function createAudio(bodies) {
     const splash=contact && !['manual','land','skim'].includes(contact.kind) ? Math.exp(-age*5) : 0;
     const noise=.065*e.atmosphere*Math.min(1,speed)+.15*e.cloud+.19*state.peaks.ring+
       .1*state.peaks.pressure+.07*e.belt+.11*e.stream+.12*friction;
-    air.gain.setTargetAtTime(noise+.28*splash,t,.05);
+    // Let the shore breathe through the rests in the score. Reuse the
+    // existing air path. No engine or wheel loops run on a parked vehicle.
+    const sea=state.landed==='blue',ice=state.landed==='drift';
+    const swell=.5+.5*Math.sin(1.12*t+.79*Math.sin(.41*t));
+    const wash=sea ? .019+.071*swell**2 : ice ? .009+.019*(.5+.5*Math.sin(.61*t)) : 0;
+    if (wash || onGround) {
+      filter.frequency.setTargetAtTime(sea ? 480+1130*swell : ice ? 1050-420*swell : 650,t,.32);
+      drift.pan.setTargetAtTime(wash ? .39*Math.sin(.67*t) : 0,t,.43);
+    }
+    onGround=!!wash;
+    air.gain.setTargetAtTime(noise+.28*splash+wash,t,.05);
     let best=0,target;
     for (const b of bodies) {
       if (!(b.audioRange || b.scanRange)) continue;
@@ -160,10 +175,14 @@ export function createAudio(bodies) {
         oscillator.start(at);oscillator.stop(at+.83);
       }
     },
-    toggle,update,setVolume,get volumes(){return {...mix.values};},
+    setEnabled,update,setVolume,get volumes(){return {...mix.values};},
+    set onChange(listener){notify=listener;},
+    get paused(){return paused;},
+    get enabled(){return enabled;},
+    get running(){return enabled && ctx.state==='running';},
     get nodes(){return live.size;},
     get metrics(){return {...music?.metrics,...mechanics?.metrics};},
-    pause(value){paused=value;gate();},
+    pause(value){paused=value;gate();notify();},
     dispose(){
       disposed=true;
       clearTimeout(timer);

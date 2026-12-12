@@ -51,12 +51,16 @@ export function createInput(canvas, pad, actions, mode) {
       if (mode() === 'fly' && !(e.code === 'Space' && document.activeElement instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (!e.repeat) {
+          if (!e.ctrlKey || e.code.startsWith('Control')) actions.engage?.(e);
           if (e.code === 'KeyE' && onSurface() && actions.key(e.code)) return;
           activate(e.code);
           keyboard.add(e.code);
         }
       }
-    } else if (!e.ctrlKey && !e.repeat && actions.key(e.code)) e.preventDefault();
+    } else if (!e.ctrlKey && !e.repeat) {
+      if (mode()==='fly' && ['KeyH','KeyB','KeyV','KeyC'].includes(e.code)) actions.engage?.(e);
+      if (actions.key(e.code)) e.preventDefault();
+    }
   });
   window.addEventListener('keyup', e => keyboard.delete(e.code));
   window.addEventListener('blur', release);
@@ -81,9 +85,16 @@ export function createInput(canvas, pad, actions, mode) {
     for (let i=0;i<3;i++) target[i] = dir[i];
     aim();
   }
+  // Touch activation can arrive on release. Retry on the same control
+  // without changing pointer ownership or consuming the driving gesture.
+  window.addEventListener('pointerup',e=>{
+    if (e.pointerType==='mouse' || mode()!=='fly') return;
+    if (owner===e.pointerId || contacts.has(e.pointerId) || look.has(e.pointerId)) actions.engage?.(e);
+  },true);
   canvas.oncontextmenu = e => e.preventDefault();
   canvas.onpointerdown = e => {
     if (mode() === 'paused' || (e.button !== 0 && e.button !== 2) || look.size >= 2) return;
+    if (mode()==='fly') actions.engage?.(e);
     clearTimeout(tapTimer);
     const steering = mode() === 'fly' && !onSurface() && e.button === 0 && e.pointerType !== 'touch';
     const {width,height} = canvas.getBoundingClientRect();
@@ -163,6 +174,7 @@ export function createInput(canvas, pad, actions, mode) {
     button.onpointerdown = e => {
       if (mode() !== 'fly' || e.button !== 0) return;
       e.preventDefault();
+      actions.engage?.(e);
       activate(key);
       button.setPointerCapture(e.pointerId);
       contacts.set(e.pointerId,button);
@@ -195,6 +207,7 @@ export function createInput(canvas, pad, actions, mode) {
   }
   pad.onpointerdown = e => {
     if (owner !== undefined || mode() !== 'fly' || e.button !== 0) return;
+    actions.engage?.(e);
     pad.setPointerCapture(e.pointerId);
     owner = e.pointerId;
     steer(e);

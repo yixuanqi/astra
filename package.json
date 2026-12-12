@@ -11,7 +11,7 @@
     "test:browser": "node tests/browser.mjs",
     "check": "node tools/check.mjs web",
     "test:mechanical": "node tests/mechanical-browser.mjs",
-    "test:music": "node tests/music-browser.mjs",
+    "test:music": "node tests/music-browser.mjs && node tests/sound-entry.mjs",
     "score": "node tools/score/render.mjs && node tools/score/compare.mjs && node tools/score/encode.mjs",
     "test:journey": "node tests/expedition.mjs && node tests/controls.mjs",
     "test:atlas": "node tests/atlas.mjs",

@@ -13,6 +13,7 @@ import {flightConfig,recoveryConfig} from './tuning.mjs';
 import {createQuality} from './quality.mjs';
 import {createCabin,createRig} from './camera.mjs';
 import {createAudio} from './audio.mjs';
+import {createSoundControls} from './sound-controls.mjs';
 import {createInput} from './input.mjs';
 import {createJournal} from './journal.mjs';
 import {createChart} from './chart.mjs';
@@ -57,7 +58,7 @@ function start() {
   rim.position.set(-4,1,-3);
   ship.add(rocket.root, key, rim, new THREE.HemisphereLight(0xf7fbff,0x939ec6,1.25));
 
-  const prefs = {motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,predict:false,sound:false};
+  const prefs = {motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,predict:false};
   let last = 0, paused = false, photo = false, withShip = true, lost = false, disposed = false;
   let clean = false, dirty = true, resizePending = false;
   const state = sim.snapshot();
@@ -73,6 +74,8 @@ function start() {
   });
   const navigation = createNavigation(bodies,state,ui,menu);
   world.scene.add(chart.course,navigation.ring);
+
+  const audioUI=createSoundControls(sound,state,rover,ui);
 
   function release() {
     input.release();
@@ -151,7 +154,7 @@ function start() {
   function closePanel() {
     panel.close();
     $('instructions').open = false;
-    showMixer(false);
+    audioUI.closeMixer();
     document.activeElement?.blur();
   }
   function menu(section) {
@@ -235,6 +238,7 @@ function start() {
     else if (code === 'KeyP' && tools) studio();
     else if (code === 'KeyC' && !paused) center();
     else if (photo) return false;
+    else if (code==='KeyU' && !paused) audioUI.toggle();
     else if (!paused && roverUI.key(code)) return true;
     else if (rover.state && ['KeyO','KeyB','KeyJ','KeyV','KeyN','KeyT'].includes(code)) return true;
     else if (code === 'KeyO') menu(tools?'planner':null);
@@ -253,7 +257,7 @@ function start() {
   const input = createInput(canvas,$('stick'),{
     rover:()=>!!rover.state, grounded:()=>!!state.landed,
     rig,clean:()=>clean,override:navigation.takeover,aimed:navigation.detach,
-    key:handleKey,zoom,look(x,y){rig.look(x,y); dirty = true;},doubleTap(){if (clean && !photo) hide(); else center();},
+    key:handleKey,engage:audioUI.engage,zoom,look(x,y){rig.look(x,y); dirty = true;},doubleTap(){if (clean && !photo) hide(); else center();},
   },()=>lost || paused?'paused':photo?'photo':'fly');
   ui.onPoint = input.point;
   canvas.ondblclick = ()=>{if (clean && !photo) hide();};
@@ -263,7 +267,7 @@ function start() {
   $('resume').onclick = $('close').onclick = ()=>menu();
   panel.oncancel = e=>{e.preventDefault();menu();};
   $('view').onclick = view;
-  $('hide').onclick = hide;
+  $('hide').onclick = event=>{hide();audioUI.engage(event);};
   $('return').onclick = recover;
   $('safeReturn').onclick = resumeSafe;
   $('center').onclick = center;
@@ -272,52 +276,6 @@ function start() {
   $('detail').onclick = ()=>{quality.cycle();resizePending=true;sync();};
   $('auto').onclick = ()=>{quality.toggle();resizePending=true;sync();};
   $('motionToggle').onclick = ()=>{prefs.motion = !prefs.motion;sync();};
-  const listenStart=$('listenStart');
-  function dismissStart(){ listenStart.hidden=true; }
-  $('quietFlight').onclick=dismissStart;
-  $('sound').onclick = $('enableFlightSound').onclick = async event=>{
-    const quick=event.currentTarget.id==='enableFlightSound';
-    $('enableFlightSound').disabled=$('sound').disabled=true;
-    try {
-      prefs.sound=await sound.toggle();
-      $('sound').textContent=prefs.sound?'声音 · 开':'声音 · 关';
-      dismissStart();
-      sync();
-      if(quick && prefs.sound) {
-        sound.check();
-        ui.tell('声音已开启');
-      }
-    } catch {
-      $('sound').textContent='重试开启';
-      ui.tell('未能启动声音，请重试');
-    } finally {
-      $('enableFlightSound').disabled=$('sound').disabled=false;
-    }
-  };
-  function showMixer(open) {
-    $('mixToggle').setAttribute('aria-expanded',String(open));
-    $('mixer').hidden = !open;
-  }
-  $('mixToggle').onclick = event=>{
-    showMixer($('mixer').hidden);
-    if (!$('mixer').hidden) {
-      if (!event.detail) $('musicVolume').focus({preventScroll:true});
-      $('resume').scrollIntoView({block:'nearest'});
-    }
-  };
-  for (const channel of ['music','environment','mechanical']) {
-    const slider = $(channel+'Volume'), output = slider.nextElementSibling;
-    slider.value = Math.round(sound.volumes[channel]*100);
-    function showValue() {
-      output.value = slider.value+'%';
-      slider.setAttribute('aria-valuetext',output.value);
-    }
-    showValue();
-    slider.oninput = ()=>{
-      sound.setVolume(channel,slider.valueAsNumber/100);
-      showValue();
-    };
-  }
   $('photo').onclick = $('leave').onclick = studio;
   $('shipToggle').onclick = ()=>{withShip = !withShip;sync();};
   $('zoomOut').onclick = ()=>zoom(1.22);
@@ -369,7 +327,6 @@ function start() {
     if (command.yaw || command.pitch || command.roll || command.aim || command.brake ||
         command.throttle || command.burn || command.lift || command.strafe) {
       interrupted=state.eventSeq;
-      if (!listenStart.hidden) dismissStart();
     }
     if (rover.state) {
       // Keep the parked capsule, journal and sky running on the same clock.

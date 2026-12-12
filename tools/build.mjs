@@ -12,7 +12,7 @@ const assets = new Map([
   ...musicFiles.map(path => [path, path]),
   ...['index.html', 'src/style.css', 'src/main.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
     'src/world.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
-    'src/instruments.mjs', 'src/audio.mjs', 'src/foley.mjs', 'src/mechanical-motion.mjs', 'src/vehicle-motion.mjs', 'src/mechanics.mjs',
+    'src/instruments.mjs', 'src/audio.mjs', 'src/sound-controls.mjs', 'src/foley.mjs', 'src/mechanical-motion.mjs', 'src/vehicle-motion.mjs', 'src/mechanics.mjs',
     'src/music-score.mjs', 'src/music-director.mjs', 'src/music.mjs', 'src/music-bank.mjs', 'src/journal.mjs', 'src/chart.mjs',
     'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/ground.mjs', 'src/bay.mjs', 'src/buggy.mjs', 'src/terrain.mjs', 'src/landforms.mjs',
     'src/rocket.mjs', 'src/sky.mjs'].map(path => [path, path]),

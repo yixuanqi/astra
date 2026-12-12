@@ -13,10 +13,11 @@
   <canvas id="space" aria-label="三维太空飞行，拖动环视"></canvas>
   <div id="boot" role="status">正在点亮星空…</div>
   <main id="hud" hidden>
-    <div id="listenStart">
-      <button id="enableFlightSound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>开启声音</button>
-      <a id="listenLink" href="./listen/" title="无需 WebGL 的实录试听">试听录音</a>
-      <button id="quietFlight" aria-label="保持静音" title="保持静音">×</button>
+    <div id="listenStart" role="group" aria-label="飞行声音" aria-describedby="soundHint">
+      <button id="enableFlightSound" aria-describedby="soundHint" aria-keyshortcuts="U"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg><span id="soundAction">开启声音</span></button>
+      <button id="quietFlight" title="保持静音并记住选择">静音</button>
+      <a id="listenLink" href="./listen/" title="无需 WebGL 的实录试听">试听</a>
+      <span id="soundHint" role="status">驾驶时自动开启</span>
     </div>
     <div id="bearing"><span id="heading">000°</span><div class="scale"></div></div>
     <div id="aim" class="reticle" aria-hidden="true"><i></i></div>
@@ -234,6 +235,7 @@
           <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。</p>
         </div>
         <p>按 Esc 或点齿轮打开设置。按 H 隐藏或显示仪表，双击画面也能恢复。摄影时可拖动环视，按 P 返回。</p>
+        <p>第一次驾驶或点击星空时会自动开声。飞行时按 U 开关声音，静音选择会保留。菜单和摄影模式会暂停播放，返回飞行后继续。</p>
       </details>
       <div id="guideModes">
         <div class="segments" id="modes" role="group" aria-label="驾驶方式">
@@ -248,12 +250,13 @@
         <button id="detail">画质</button>
         <button id="motionToggle" aria-pressed="true">镜头动态</button>
         <div id="audioOptions" role="group" aria-label="声音设置">
-          <button id="sound" aria-pressed="false" aria-label="游戏声音">声音 · 关</button>
+          <button id="sound" aria-pressed="false" aria-label="游戏声音" title="返回飞行后播放，飞行时按 U 切换">开启声音</button>
           <button id="mixToggle" aria-expanded="false" aria-controls="mixer" aria-label="调节音量">音量</button>
         </div>
         <button id="predict" aria-pressed="false">滑行预测 · 8 秒</button>
         <button id="auto" aria-pressed="true">自适应分辨率</button>
         <div id="mixer" role="group" aria-label="分项音量" hidden>
+          <button id="restoreMix" hidden>音量均为零　·　恢复默认音量</button>
           <div><label for="musicVolume">音乐</label>
             <input id="musicVolume" type="range" min="0" max="100" step="1">
             <output for="musicVolume"></output>
