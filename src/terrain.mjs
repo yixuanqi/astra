@@ -72,7 +72,7 @@ const vertexShader=/*glsl*/`
   uniform float uRadius,uDescent;
   uniform vec3 uFocus,uHome;
   attribute vec4 iSite,iAxis,iScale;
-  varying vec3 vLocal,vNormal,vUp,vView,vEye,vPilot;
+  varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
   void main() {
     vec3 up=iSite.xyz;
@@ -83,12 +83,25 @@ const vertexShader=/*glsl*/`
     if(iScale.w<0.) {
       amount*=(1.-smoothstep(.51,.74,d))*smoothstep(.016,.035,d)
              *smoothstep(.034,.049,length(uHome-up)*uRadius);
+    } else if(d<.39) {
+      // Project the chase line onto this local tangent plane. Ease only
+      // the occluding instance below the eye, without cutting individual
+      // triangles or changing the vehicle's physical contact boundary.
+      vec3 center=(modelMatrix*vec4(uRadius*up,1.)).xyz;
+      vec3 pilot=uRadius*(uFocus-up);
+      vec3 path=cameraPosition-center-pilot;
+      path-=up*dot(up,path);
+      float span=max(.00001,length(path));
+      vec3 dir=path/span;
+      float t=clamp(-dot(pilot,dir),0.,span);
+      float miss=length(pilot+t*dir);
+      float margin=iAxis.w*(iScale.w>1.5?1.32:1.04);
+      float block=1.-smoothstep(margin+.004,margin+.026,miss);
+      amount*=1.-block*smoothstep(.005,.029,t);
     }
     vec3 p=position*extent;
     vec3 pos=uRadius*up+tx*p.x+tz*p.z+up*(p.y*amount-(1.-amount)*.006);
     vec4 eye=modelViewMatrix*vec4(pos,1.);
-    vEye=eye.xyz;
-    vPilot=(modelViewMatrix*vec4(uFocus*(uRadius+.014),1.)).xyz;
     vLocal=position;
     vec3 n=normal/extent;
     vNormal=normalize(n.x*tx+n.y*up+n.z*tz);
@@ -100,14 +113,10 @@ const vertexShader=/*glsl*/`
 `;
 const fragmentShader=/*glsl*/`
   uniform bool uSea;
-  varying vec3 vLocal,vNormal,vUp,vView,vEye,vPilot;
+  varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
   const vec3 sun=vec3(.815,.483,-.322);
   void main() {
-    // Only a foreground silhouette between chase camera and vehicle can
-    // obstruct steering. Keep the passage and its two posts intact ahead.
-    float l=max(.0001,length(vPilot)), z=dot(vEye,vPilot)/l;
-    if(z<l-.012 && length(vEye-z*vPilot/l)<.024) discard;
     vec3 normal=normalize(vNormal), view=normalize(vView);
     float incidence=dot(vUp,sun);
     float day=smoothstep(-.23,.26,incidence), light=max(0.,dot(normal,sun));

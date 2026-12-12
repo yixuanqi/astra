@@ -1,5 +1,7 @@
 # 02　ASTRA v0.4.0 工程架构
 
+[地表探索实现说明与复现](15-surface-survey.md) · 近地外景由 ground.mjs 接管火箭姿态、镜头与地形深度。rover.mjs 在固定步内处理小车运动与采样，landforms.mjs 提供渲染和碰撞共用的地标。
+
 [独立仓库 yixuanqi/astra](https://github.com/yixuanqi/astra) 包含游戏、固定参考快照和验证脚本。驾驶者可以从任何方向接近或离开天体。星图、扫描和日志均不参与区域准入。操作见[驾驶与探索](01-game.md)，本轮实施顺序见[执行记录](10-v040-execution.md)。
 
 ## 构建与运行
