@@ -10,7 +10,7 @@
 npm ci
 npm test
 npx playwright install chromium
-npm run check
+npm run verify
 ```
 
 | 命令 | 覆盖范围 | 结果核对 |
@@ -22,11 +22,21 @@ npm run check
 
 排查浏览器故障时，先执行 `npm run build`，再单独运行 `npm run test:browser`。先区分 Chromium 启动失败、资源加载失败和着色器编译失败，再核对画面和输入。上一轮残留的截图不能作为本轮结果。
 
+运行 `npm run verify` 会串行执行单元和数值契约、构建和原浏览器回归，接着运行以下三组检查。Windows 默认选择系统 Chrome。可将 `CHROME_BIN` 指向指定 Chromium。以下证据均在 `reports/browser/` 下，受控时钟只用于回放操作。
+
+| 命令 | 额外验证与输出 |
+|---|---|
+| `npm run test:journey` | expedition 检查舱内、摄影、连续飞行、旧存档、存储受限和上下文恢复。controls 通过 CDP 发送多指事件并检查后台冻结、音频节点与开关 |
+| `npm run test:visual` | optics 与 scenery 使用源模块和可复现机位验证图像、遮挡、程序与资源释放。报告区分物理驾驶和定位测试 |
+| `npm run test:performance` | 真实时间分别运行近场和远场，每段至少 60 秒。检查位移、错误、程序、几何、纹理数与强制回收后堆增长。追加 `-- --hardware` 请求本机 GPU，可再加 `--mobile` 或 `--high` |
+
+`npm run build` 后运行 `node tools/compare.mjs`，使用本地 Git 历史中的 94180f5 与当前静态构建，在同一浏览器的第 12 步截图。需要该提交的完整历史。图片保存在 `reports/comparison/`。只加载两个版本的游戏文件和已安装的 Three.js，不打开参考快照。
+
 ## GitHub Actions
 
-`.github/workflows/astra.yml` 在 push、pull request 或手动触发时执行。在 [Actions](https://github.com/yixuanqi/astra/actions) 选择 **ASTRA verification**，确认待测提交 SHA 后查看 **verify** 各步骤。Ubuntu 环境安装浏览器时额外使用 `--with-deps`。
+`.github/workflows/astra.yml` 在 push、pull request 或手动触发时运行。打开 [ASTRA verification](https://github.com/yixuanqi/astra/actions/workflows/astra.yml)，核对提交 SHA。四个 Ubuntu 24.04 任务各自执行 npm ci、源码和单元检查、静态及离线构建，安装 Chromium 与中文字体后运行各自的套件。
 
-流水线即使失败也会尝试将 `reports/browser/` 上传为 `astra-browser`。若检查在浏览器启动前就停止，该目录可能不存在，此时先查看最早失败步骤的日志。检查成功后另存静态构建 `astra-dist` 和可离线打开的单文件包 `astra-offline`。三类产物的保留期均为 14 天。工作流只做验证与归档，不部署站点。
+即使某个任务失败也会尝试归档该任务的报告、日志与截图。四份证据分别为 `astra-browser`、`astra-journey`、`astra-visual` 和 `astra-performance`。全部成功后 package 再生成 `astra-dist` 和 `astra-offline`。均保留 14 天，工作流只有读取权限，不部署站点。
 
 ## 数值回归
 
@@ -59,7 +69,7 @@ npm run check
 | B09 | 连续飞行至少 60 秒，分别测远离黑洞与正对吸积盘 | 记录设备、图形后端、分辨率、画质和帧时间中位数、P95。软件渲染结果与实际 GPU 分开统计 |
 | B10 | 查看构建内容、页面导航与运行时请求 | `dist/` 只含运行时文件和依赖许可，不含参考网页或测试报告。飞行途中不会自动跳转博客 |
 
-### 下一轮专项验证目标
+### 需要单列的环境与边界
 
 - 邀请首次玩家独立尝试。记录 30 秒内能否开始驾驶，能否解释松手后仍在滑行，以及何时主动转向第二处景观。单独记录看不清、难操控和镜头不适的情形。开发者自测与玩家试玩分列。
 - 性能初测目标为桌面 60 FPS、移动端 30 FPS。真机触控需另测按压、滑出和取消。未覆盖的设备和操作不得从桌面模拟推断。
