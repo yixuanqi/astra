@@ -1,4 +1,5 @@
 references/*.html -text
+music/*.mp3 binary
 *.md text eol=lf
 *.mjs text eol=lf
 *.json text eol=lf
