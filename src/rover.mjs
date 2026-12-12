@@ -1,0 +1,393 @@
+import {flightConfig} from './tuning.mjs';
+import {eachFormation} from './landforms.mjs';
+
+// All lengths in u, speeds in u/s. A rover consumes exactly one flight tick
+// per step, independently of the camera, render quality and display rate.
+export const roverConfig=Object.freeze({
+  spawnRange:.032, rolloutRange:.09, clearance:.04, dockRange:.043,
+  footprint:.013, lookAhead:.34, wheelRadius:.0045, rolloutSeconds:1, scanSeconds:2, sampleSpacing:.2, sampleLimit:96,
+  speed:.23, boost:.60, reverse:.65, brake:1.2, turnRate:2.15,
+  waterAccel:.42, iceAccel:.32, waterDrag:.27, iceDrag:.095,
+});
+const cfg=roverConfig, hz=flightConfig.stepHz, dt=1/hz, degrees=180/Math.PI;
+const key='astra:specimens:1';
+const clamp=x=>Math.max(-1,Math.min(1,x));
+const input=x=>Number.isFinite(x)?clamp(x):0;
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const xyz=p=>p?.isVector3?[p.x,p.y,p.z]:p;
+function normalize(v) {
+  const m=Math.hypot(v[0],v[1],v[2]);
+  if(m>0) for(let j=0;j<3;j++) v[j]/=m;
+  return v;
+}
+function cross(a,b,out=[]) {
+  out[0]=a[1]*b[2]-a[2]*b[1];
+  out[1]=a[2]*b[0]-a[0]*b[2];
+  out[2]=a[0]*b[1]-a[1]*b[0];
+  return out;
+}
+
+// Shared with the parked rocket. Project once, then parallel-transport
+// the heading along the surface so a pole never causes a heading flip.
+export function surfaceHeading(normal,forward,out=[]) {
+  const n=xyz(normal), f=xyz(forward) ?? [0,0,-1];
+  const d=dot(n,f);
+  for(let j=0;j<3;j++) out[j]=f[j]-n[j]*d;
+  if(!(dot(out,out)>1e-12)) {
+    const axis=Math.abs(n[2])<.85?[0,0,-1]:[1,0,0], along=dot(n,axis);
+    for(let j=0;j<3;j++) out[j]=axis[j]-n[j]*along;
+  }
+  return normalize(out);
+}
+
+function geography(radius,axis) {
+  const north=normalize(axis), meridian=surfaceHeading(north,[0,0,1]);
+  return {radius,north,meridian,east:normalize(cross(north,meridian))};
+}
+// Same polar axes and light source as the planetary surface shaders.
+const geo={blue:geography(10,[.19,1,-.21]),drift:geography(6.5,[.32,1,.24])};
+const sun=normalize([.86,.51,-.34]);
+const sea=[
+  ['深洋盆地','深层水样','声呐回波微弱，探针下方的水层还在加深。'],
+  ['冷流带','上涌冷水','冷流把深处的细小颗粒带到了海面。'],
+  ['潮汐海原','表层海水','长涌下方有一道薄薄的淡水层。'],
+  ['碧光浅海','荧光微粒','扰动水样时，悬浮微粒发出短暂的青光。'],
+  ['盐沫滩','海盐晶粒','浪沫退去后，盐晶留在取样器内壁。'],
+];
+const ice=[
+  ['蓝冰原','透明冰芯','冰芯里几乎看不到气泡，蓝光能穿透很深。'],
+  ['裂隙带','含盐坚冰','细裂纹中夹着一层富盐的暗色颗粒。'],
+  ['霜原','层状霜晶','交替的明暗纹层记录着多次凝霜。'],
+  ['晶脉丘','针状冰晶','透亮晶针沿同一方向生长，折射出细长光带。'],
+  ['风积雪脊','疏松雪粒','迎风面上的细雪压实成了薄壳。'],
+];
+
+export function surfaceNormal(id,lat,lon,out=[]) {
+  const g=geo[id], a=lat/degrees, b=lon/degrees;
+  const north=Math.sin(a), east=Math.cos(a)*Math.sin(b), zero=Math.cos(a)*Math.cos(b);
+  for(let i=0;i<3;i++) out[i]=north*g.north[i]+east*g.east[i]+zero*g.meridian[i];
+  return normalize(out);
+}
+
+// A continuous field in body-fixed XYZ, without a longitude seam. The
+// scenery and sampler query the same two scales, even across the poles.
+export function surfaceField(id,normal,out={}) {
+  const n=xyz(normal), g=geo[id];
+  const x=n[0]*g.radius,y=n[1]*g.radius,z=n[2]*g.radius;
+  const wide=.5+.23*Math.sin(.7*x+.56*z+.55*Math.sin(.9*y))+
+    .16*Math.cos(1.4*y+.38*x)+.11*Math.sin(.65*z-1.3*y);
+  const local=.5+.24*Math.sin(11*x+9*z+Math.sin(12*y))+
+    .17*Math.cos(18*y-14*x)+.09*Math.sin(23*z+2.4*x);
+  const v=.62*wide+.38*local;
+  const zone=v<.34?0:v<.48?1:v<.62?2:v<.74?3:4;
+  out.wide=wide;
+  out.local=local;
+  out.value=v;
+  out.zone=zone;
+  return out;
+}
+export function surfaceRegion(id,normal,out={}) {
+  const n=xyz(normal), g=geo[id], water=id==='blue';
+  const {value:v,zone,local}=surfaceField(id,n,out);
+  const lat=clamp(dot(n,g.north)), east=dot(n,g.east), meridian=dot(n,g.meridian);
+  const solar=dot(n,sun), polar=Math.abs(lat);
+  out.water=water;
+  out.lat=Math.asin(lat)*degrees;
+  out.lon=Math.abs(east)+Math.abs(meridian)<1e-12?0:Math.atan2(east,meridian)*degrees;
+  const region=(water?sea:ice)[zone];
+  out.site=region[0];
+  out.material=region[1];
+  out.detail=region[2];
+  if(water) {
+    const temp=Math.max(-1.8,21-22*polar*polar+6*solar+5*(v-.5));
+    const salt=27+11*v+3*local;
+    out.reading='水温 '+temp.toFixed(1)+' °C · 盐度 '+salt.toFixed(1)+'‰';
+    if(polar>.9) {
+      out.site='极地浮冰海';
+      out.material='融冰水';
+      out.detail='浮冰下的低盐水与下方海水之间有清晰的分界。';
+    }
+  } else {
+    const temp=-82+24*solar-13*polar+8*(v-.5);
+    const thickness=4+29*v+8*local;
+    out.reading='冰温 '+temp.toFixed(1)+' °C · 冰厚 '+thickness.toFixed(1)+' m';
+    if(Math.abs(polar-.78)<.035) {
+      out.site='极光雪带';
+      out.material='带电霜尘';
+      out.detail='细尘附着在探针两极，正上方的磁场信号很强。';
+    }
+  }
+  return out;
+}
+
+function specimen(id,normal,tick) {
+  const {lat,lon,site,material,detail,reading}=surfaceRegion(id,normal);
+  const key=id+'/'+normal.map(x=>Math.round(x*1e5)).join('/');
+  return Object.freeze({key,id,tick,normal:Object.freeze(normal.slice()),lat,lon,site,material,reading,detail});
+}
+
+// Only the normal and simulation tick are trusted after validation. Derive
+// every label again so saved strings can never inject content into the UI.
+function createCollection(index,storage) {
+  let persistent=true;
+  function read() {
+    try {
+      const raw=storage().getItem(key);
+      if(raw==null) return [];
+      try {
+        const entries=JSON.parse(raw);
+        if(Array.isArray(entries)) {
+          const records=[];
+          for(const entry of entries.slice(-cfg.sampleLimit)) {
+            const n=entry?.normal,id=entry?.id,tick=entry?.tick;
+            if(!index.has(id) || !Number.isSafeInteger(tick) || tick<0 ||
+              !Array.isArray(n) || n.length!==3 || !n.every(Number.isFinite) ||
+              Math.abs(Math.hypot(...n)-1)>1e-7 || nearby(records,id,n)) continue;
+            records.push(specimen(id,n,tick));
+          }
+          return records;
+        }
+      } catch { /* keep damaged input for manual recovery */ }
+      storage().setItem(key+':damaged',raw);
+    } catch { persistent=false; }
+    return [];
+  }
+  function nearby(records,id,n) {
+    const r=index.get(id).radius, limit=Math.cos(cfg.sampleSpacing/r);
+    for(let i=records.length-1;i>=0;i--) {
+      const a=records[i];
+      if(a.id===id && dot(a.normal,n)>limit) return a;
+    }
+    return null;
+  }
+  let samples=Object.freeze(read());
+  function add(id,n,tick) {
+    const joint=read();
+    // Other tabs may have collected newer samples and evicted older ones.
+    // Merge unsaved local records only after an actual storage failure.
+    if(!persistent) for(const a of samples) if(!nearby(joint,a.id,a.normal)) joint.push(a);
+    const existing=nearby(joint,id,n);
+    const record=existing ?? specimen(id,n,tick);
+    if(!existing) joint.push(record);
+    samples=Object.freeze(joint.slice(-cfg.sampleLimit));
+    try { if(!existing) storage().setItem(key,JSON.stringify(samples)); }
+    catch { persistent=false; }
+    return {record,fresh:!existing};
+  }
+  return {add,find:(id,n)=>nearby(samples,id,n),get samples(){return samples;},get persistent(){return persistent;}};
+}
+
+function steer(s,angle) {
+  const c=Math.cos(angle), d=Math.sin(angle), f=s.forward, r=s.right;
+  for(let j=0;j<3;j++) f[j]=c*f[j]+d*r[j];
+  normalize(cross(f,s.normal,r));
+  cross(s.normal,r,f);
+}
+
+// Rotate the normal and forward about the right axis by the travelled
+// arc. Signed motion supports reverse, while the odometer stays monotone.
+function roll(s,arc,radius) {
+  if(!arc) return;
+  const c=Math.cos(arc/radius), d=Math.sin(arc/radius), n=s.normal, f=s.forward;
+  for(let j=0;j<3;j++) n[j]=c*n[j]+d*f[j];
+  normalize(n);
+  normalize(cross(n,s.right,f));
+  s.distance+=Math.abs(arc);
+  s.wheel+=arc/cfg.wheelRadius;
+}
+
+function homeVector(s,radius) {
+  const x=dot(s.home,s.right), y=dot(s.home,s.forward), z=dot(s.home,s.normal);
+  const lateral=Math.hypot(x,y);
+  s.range=radius*Math.atan2(lateral,z);
+  s.bearing=lateral<1e-12 ? 0 : Math.atan2(Math.abs(x)<1e-12?0:x,y)*degrees;
+}
+
+// Signed projection of a sphere centre onto a travelling great circle is
+// a*cos(t)+b*sin(t). Find the first entry into its cap, even for an arc
+// with both ends outside it. Angles are in radians on the unit sphere.
+function entry(a,b,edge,sweep) {
+  if(b<=0) return Infinity;
+  const top=Math.atan2(b,a), t=Math.min(top,sweep);
+  if(a*Math.cos(t)+b*Math.sin(t)<=edge) return Infinity;
+  const chord=Math.sqrt(Math.max(0,a*a+b*b-edge*edge));
+  return Math.max(0,top-Math.atan2(chord,edge));
+}
+
+// Keep steering authority during side slip. Transport the chassis parallel
+// to the tangent displacement, without turning its nose into the object.
+function slide(s,direction,arc,radius) {
+  const c=Math.cos(arc/radius), d=Math.sin(arc/radius), n=s.normal, f=s.forward;
+  const along=dot(f,direction);
+  for(let j=0;j<3;j++) {
+    f[j]+=along*((c-1)*direction[j]-d*n[j]);
+    n[j]=c*n[j]+d*direction[j];
+  }
+  normalize(n);
+  normalize(cross(f,n,s.right));
+  cross(n,s.right,f);
+  s.distance+=arc;
+  s.wheel+=Math.sign(s.speed)*arc/cfg.wheelRadius;
+}
+
+export function createRover(bodies,storage=()=>localStorage) {
+  const index=new Map(bodies.filter(b=>(b.id==='blue'||b.id==='drift') && b.radius>0).map(b=>[b.id,b]));
+  const specimens=createCollection(index,storage);
+  let s=null, radius=0, scanTicks=0, sequence=0;
+  let obstacle=null, avoidanceSide=0, lastImpact=-Infinity;
+  const centre=[0,0,0], tangent=[0,0,0];
+  function readSite() {
+    surfaceRegion(s.id,s.normal,s);
+    const existing=specimens.find(s.id,s.normal);
+    s.sampled=!!existing;
+    s.sampleKey=existing?.key ?? null;
+  }
+  function deploy(ship) {
+    const body=index.get(ship?.landed);
+    if(s || !body || !ship.position || ship.recoveryFailed) return false;
+    const home=ship.position.map((v,j)=>v-body.position[j]);
+    if(home.length!==3 || !Number.isFinite(Math.hypot(...home)) || Math.hypot(...home)<1e-9) return false;
+    radius=body.radius;
+    obstacle=null;
+    lastImpact=-Infinity;
+    normalize(home);
+    const forward=surfaceHeading(home,ship.forward);
+    s={id:body.id,phase:'deploy',home,normal:home.slice(),forward,right:normalize(cross(forward,home)),
+      tick:0,departureTick:ship.tick ?? 0,speed:0,turn:0,wheel:0,distance:0,range:0,bearing:0,
+      deployment:0,progress:0,sampled:false,sampleKey:null,sampleSeq:sequence,
+      contact:null,bump:0,avoiding:false};
+    roll(s,cfg.spawnRange,radius);
+    s.distance=s.wheel=0;
+    homeVector(s,radius);
+    readSite();
+    return true;
+  }
+  function recall() {
+    if(!s) return false;
+    s.phase='return';
+    s.progress=scanTicks=0;
+    return true;
+  }
+  function reset() {
+    s=null;
+    scanTicks=0;
+  }
+  function rollout() {
+    const t=Math.min(1,s.tick/(hz*cfg.rolloutSeconds));
+    const blend=t*t*(3-2*t);
+    const arc=(blend-s.deployment)*(cfg.rolloutRange-cfg.spawnRange);
+    s.deployment=blend;
+    roll(s,arc,radius);
+    s.speed=arc/dt;
+    if(t===1) {s.phase='drive';s.speed=0;}
+  }
+  // Look down the shortest great circle toward home. When a formation
+  // blocks that arc, aim just outside its nearer tangent. Retain the chosen
+  // side through the pass to avoid oscillating across a head-on obstacle.
+  function returnHeading() {
+    const desired=s.bearing/degrees, a=Math.cos(desired), b=Math.sin(desired);
+    const sweep=Math.min(cfg.lookAhead,s.range)/radius;
+    let nearest=Infinity, centreBearing=0, width=0, selected=null, side=0;
+    eachFormation(index.get(s.id),s.normal,s.home,cfg.lookAhead,(x,y,z,size,id,kind)=>{
+      centre[0]=x;centre[1]=y;centre[2]=z;
+      const f=dot(s.forward,centre), r=dot(s.right,centre);
+      const ahead=a*f+b*r, lateral=a*r-b*f;
+      const inflated=(size+cfg.footprint+.007)/radius;
+      const hit=entry(dot(s.normal,centre),ahead,Math.cos(inflated),sweep);
+      if(hit>=nearest) return;
+      nearest=hit;
+      selected=id*4+kind;
+      side=lateral>0?-1:1;
+      centreBearing=Math.atan2(r,f);
+      width=Math.asin(clamp(Math.sin(inflated)/Math.hypot(f,r)))+.025;
+    });
+    if(obstacle!==selected) {obstacle=selected;avoidanceSide=side;}
+    s.avoiding=selected!==null;
+    if(!s.avoiding) return desired;
+    const error=centreBearing+avoidanceSide*width;
+    return Math.atan2(Math.sin(error),Math.cos(error));
+  }
+  function travel(arc) {
+    if(!arc) return;
+    const sign=Math.sign(arc), sweep=Math.abs(arc)/radius;
+    let first=Infinity, landmark=null, type=-1;
+    if(s.range<=cfg.clearance+Math.abs(arc)) {
+      first=entry(dot(s.normal,s.home),sign*dot(s.forward,s.home),Math.cos(cfg.clearance/radius),sweep);
+    }
+    eachFormation(index.get(s.id),s.normal,s.home,cfg.footprint+Math.abs(arc),(x,y,z,size,id,kind)=>{
+      const n=s.normal,f=s.forward;
+      const hit=entry(x*n[0]+y*n[1]+z*n[2],sign*(x*f[0]+y*f[1]+z*f[2]),
+        Math.cos((size+cfg.footprint)/radius),sweep);
+      if(hit>=first) return;
+      first=hit;
+      landmark=id;
+      type=kind;
+      centre[0]=x;centre[1]=y;centre[2]=z;
+    });
+    if(first===Infinity) {roll(s,arc,radius);return;}
+    const travelled=Math.min(Math.abs(arc),first*radius);
+    roll(s,sign*travelled,radius);
+    const fresh=s.tick-lastImpact>12 || landmark!==s.contact?.id || type!==s.contact?.kind;
+    lastImpact=s.tick;
+    if(fresh) {
+      s.contact={id:landmark,kind:type,tick:s.tick,speed:Math.abs(s.speed)};
+      s.bump=Math.max(.22,Math.abs(s.speed)/cfg.boost);
+    }
+    if(type<0) {s.speed=0;return;}
+    normalize(cross(s.normal,centre,tangent));
+    const side=dot(s.forward,tangent)*sign;
+    if(Math.abs(side)<.06) {s.speed=0;return;}
+    if(side<0) for(let i=0;i<3;i++) tangent[i]*=-1;
+    // A first impact sheds the inward component. Continued wheel torque
+    // follows the tangent until the front clears the edge.
+    if(fresh) s.speed*=Math.abs(side);
+    slide(s,tangent,(Math.abs(arc)-travelled)*Math.abs(side),radius);
+  }
+  function move(drive,turn,brake,boost) {
+    const rate=cfg.turnRate*(1-.4*Math.abs(s.speed)/cfg.boost);
+    let target=drive*(boost?cfg.boost:cfg.speed)*(drive<0?cfg.reverse:1);
+    if(s.phase==='return') {
+      const error=returnHeading();
+      turn=clamp(error/(rate*dt));
+      const stopping=Math.sqrt(2*cfg.brake*Math.max(0,s.range-cfg.clearance));
+      target=Math.abs(error)<.08 ? Math.min(s.avoiding?.38:cfg.boost,stopping) : 0;
+      brake=target<Math.abs(s.speed);
+    }
+    s.turn=turn;
+    if(turn) steer(s,turn*rate*dt);
+    const acceleration=s.water?cfg.waterAccel:cfg.iceAccel;
+    const drag=s.water?cfg.waterDrag:cfg.iceDrag;
+    if(brake && s.phase==='drive') target=0;
+    const impulse=(brake ? cfg.brake : target ? acceleration : drag)*dt;
+    s.speed+=Math.max(-impulse,Math.min(impulse,target-s.speed));
+    travel(s.speed*dt);
+  }
+  function collect(held) {
+    if(!held) {s.progress=scanTicks=0;return;}
+    if(s.sampled) {scanTicks=0;s.progress=1;return;}
+    s.progress=++scanTicks/(hz*cfg.scanSeconds);
+    if(s.progress<1) return;
+    const {record,fresh}=specimens.add(s.id,s.normal,s.departureTick+s.tick);
+    s.sampled=true;
+    s.sampleKey=record.key;
+    if(fresh) s.sampleSeq=++sequence;
+    scanTicks=0;
+  }
+  function step(command={}) {
+    if(!s) return null;
+    s.tick++;
+    s.bump=Math.max(0,s.bump-4*dt);
+    s.avoiding=false;
+    const drive=input(command.drive), turn=input(command.turn);
+    if(s.phase==='return' && (drive || turn || command.brake || command.scan)) s.phase='drive';
+    if(s.phase==='deploy') rollout();
+    else move(drive,turn,!!command.brake,!!command.boost);
+    homeVector(s,radius);
+    if(s.phase==='return' && s.range<=cfg.dockRange) {reset();return null;}
+    readSite();
+    collect(command.scan && s.phase==='drive');
+    return s;
+  }
+  return {deploy,step,recall,reset,
+    get state(){return s;},get samples(){return specimens.samples;},get persistent(){return specimens.persistent;}};
+}
