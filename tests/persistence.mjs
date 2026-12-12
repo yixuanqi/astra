@@ -196,6 +196,7 @@ async function offline() {
   const up=()=>cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await down('scan');await step(10);await up();
   assert.equal((await read()).discoveries,'belt');
+  await page.locator('#pause').tap();
   await page.locator('#plan').tap();
   await page.locator('#destinations [data-id="blue"]').tap();
   await page.locator('#landStart').tap();await step(2);
@@ -210,6 +211,7 @@ async function offline() {
   await step(14);await up();await step();
   assert.equal(await page.locator('#panel').isVisible(),false);
   assert.equal(await page.locator('.pressed').count(),0);
+  await page.locator('#pause').tap();
   await page.locator('#log').tap();
   assert.match(await page.locator('#observations').innerText(),/穿过云层/);
   await capture('offline-cloud-log');
@@ -219,6 +221,7 @@ async function offline() {
   assert.equal(rising.landed,'');
   assert.ok(Math.hypot(rising.vx,rising.vy,rising.vz)>.5);
   await capture('offline-rising');
+  await page.locator('#pause').tap();
   await page.locator('#map').tap();
   await page.locator('#objects [data-body="blue"]').tap();
   await page.locator('#align').tap();

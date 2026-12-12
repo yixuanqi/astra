@@ -78,12 +78,8 @@ async function capture(name) {
   return png;
 }
 
-async function layout(name, width, height) {
-  const before = await state();
-  await page.setViewportSize({width,height});
-  await until('tick',before.tick+4);
-  const boxes = await page.evaluate(() => {
-    const ids = ['plan','view','photo','map','log','pause','stick','boost','cruise','brake','reverse','scan'];
+function controlBoxes(ids) {
+  return page.evaluate(ids => {
     return Object.fromEntries(ids.map(id => {
       const el = document.getElementById(id);
       const {left,top,right,bottom,width,height} = el.getBoundingClientRect();
@@ -92,7 +88,14 @@ async function layout(name, width, height) {
       const inside = left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
       return [id,{x,y,width,height,inside,hit}];
     }));
-  });
+  },ids);
+}
+
+async function layout(name, width, height) {
+  const before = await state();
+  await page.setViewportSize({width,height});
+  await until('tick',before.tick+4);
+  const boxes = await controlBoxes(['pause','stick','boost','cruise','brake','reverse','scan']);
   report.controls[name] = boxes;
   const png=await capture(name);
   // Inspect the composited frame next to the rocket. A lost WebGL frame
@@ -118,10 +121,20 @@ async function layout(name, width, height) {
   report.captures.at(-1).rocket=pixels;
   assert.ok(pixels.uncovered && pixels.dark>10 && pixels.lit>10,
     'empty or covered rocket viewport '+name+' '+JSON.stringify(pixels));
+  // The flight tools and immersive view must be reachable in settings,
+  // without covering the sky before the pilot explicitly opens them.
+  assert.equal(await page.locator('#hud :is(#identity,#hint,#roverKeys,#flightTools)').count(),0);
+  assert.ok(await page.locator('#flightTools').isHidden());
+  await page.locator('#pause').tap();
+  await until('paused',true);
+  assert.ok(await page.locator('#guide #flightTools').isVisible());
+  Object.assign(boxes,await controlBoxes(['plan','view','photo','map','log','hide']));
   for (const [id,box] of Object.entries(boxes)) {
     assert.ok(box.inside && box.hit && box.width >= 32 && box.height >= 32,
       name+' #'+id+' unreachable or clipped '+JSON.stringify(box));
   }
+  await page.locator('#close').tap();
+  await until('paused',false);
   return boxes;
 }
 
@@ -208,6 +221,16 @@ async function touchFlight() {
   await page.keyboard.press('r');
   await layout('tablet-portrait',820,1180);
   await layout('tablet-landscape',1180,820);
+  await page.locator('#pause').tap();
+  await page.locator('#view').tap();
+  await until('paused',false);
+  await until('view','cockpit');
+  await page.locator('#pause').tap();
+  await page.locator('#photo').tap();
+  assert.ok(await page.locator('#panel').isHidden());
+  assert.ok(await page.locator('#studio').isVisible());
+  await page.locator('#leave').tap();
+  await until('paused',false);
   await page.context().close();
 }
 
@@ -233,6 +256,18 @@ async function settings(assist, motion, sound) {
 async function switches() {
   await open(false);
   assert.equal(report.audio.contexts.length,0);
+  assert.equal(await page.locator('#hud :is(#identity,#hint,#roverKeys,#flightTools)').count(),0);
+  await page.locator('#pause').click();
+  const summary=page.locator('#instructions > summary');
+  assert.ok(await page.locator('#flightHelp').isHidden());
+  await summary.click();
+  assert.ok(await page.locator('#flightHelp').isVisible());
+  assert.ok(await page.locator('#roverHelp').isHidden());
+  assert.match(await page.locator('#flightHelp').innerText(),/Shift/i);
+  await capture('flight-guide');
+  await summary.click();
+  await page.locator('#resume').click();
+  await until('paused',false);
   await settings(false,false,true);
   assert.equal(report.audio.contexts.length,1);
   assert.ok(report.audio.nodes.some(node => /oscillator/i.test(node)));

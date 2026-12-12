@@ -13,37 +13,7 @@
   <canvas id="space" aria-label="三维太空飞行，拖动环视"></canvas>
   <div id="boot" role="status">正在点亮星空…</div>
   <main id="hud" hidden>
-    <header>
-      <div id="identity">
-        <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
-          <ellipse cx="24" cy="24" rx="23" ry="9" transform="rotate(-34 24 24)"/>
-          <path d="M24 3Q25 21 40 24Q25 26 24 45Q22 27 8 24Q22 22 24 3Z" fill="currentColor" stroke="none"/>
-          <circle cx="40" cy="10" r="2.6" fill="currentColor"/>
-        </svg>
-        <div><b>ASTRA</b><small>星 海 漫 游</small></div>
-      </div>
-      <div id="bearing"><span id="heading">000°</span><div class="scale"></div></div>
-      <nav aria-label="飞行工具">
-        <button id="view" title="切换视角 (V)" aria-label="切换视角" aria-pressed="false">
-          <svg viewBox="0 0 24 24"><path d="M2 13Q12-3 22 13Q12 27 2 13Z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
-        </button>
-        <button id="photo" title="摄影模式 (P)" aria-label="摄影模式">
-          <svg viewBox="0 0 24 24"><path d="M3 7H7L9 4H15L17 7H21V20H3Z"/><circle cx="12" cy="13" r="4"/></svg>
-        </button>
-        <button id="plan" title="轨道与着陆 (O)" aria-label="轨道与着陆" aria-pressed="false">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><ellipse cx="12" cy="12" rx="12" ry="5" transform="rotate(-38 12 12)"/><path d="M18 3h3v3"/></svg><span>机动</span>
-        </button>
-        <button id="map" title="星图 (M)" aria-label="星图">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16 7L14 14L7 17L10 10Z"/></svg><span>星图</span>
-        </button>
-        <button id="log" aria-label="观测日志" title="观测日志 (L)">
-          <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg><span>日志</span>
-        </button>
-        <button id="pause" aria-label="暂停与驾驶设置" title="暂停与驾驶设置 (Esc)">
-          <svg viewBox="0 0 24 24"><path stroke-width="3" d="M8 5V19 M16 5V19"/></svg>
-        </button>
-      </nav>
-    </header>
+    <div id="bearing"><span id="heading">000°</span><div class="scale"></div></div>
     <div id="aim" class="reticle" aria-hidden="true"><i></i></div>
     <div id="drift" hidden></div>
     <div id="sight" hidden></div>
@@ -73,7 +43,14 @@
     <div id="caution" role="status"></div>
     <div id="message" role="status"></div>
     <section id="telemetry" aria-label="飞行状态">
-      <button id="pilotLabel" title="切换驾驶方式 (Esc)"></button><small id="motion">惯性滑行</small>
+      <button id="pause" title="设置与操作指南 (Esc)" aria-label="暂停与设置" aria-describedby="pilotLabel" aria-keyshortcuts="Escape" aria-controls="panel" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 2h4l.6 2.6 2.3 1.3 2.5-.8 2 3.5-2 1.8v3.2l2 1.8-2 3.5-2.5-.8-2.3 1.3L14 22h-4l-.6-2.6-2.3-1.3-2.5.8-2-3.5 2-1.8v-3.2l-2-1.8 2-3.5 2.5.8 2.3-1.3Z"/>
+          <circle cx="12" cy="12" r="3.4"/>
+        </svg>
+        <span id="pilotLabel"></span>
+      </button>
+      <small id="motion">惯性滑行</small>
       <div><strong id="speed">0.00</strong> <span>u/s</span></div>
       <div id="bar"><i></i></div>
       <div id="environment" hidden><span id="medium"></span><output id="level"></output></div>
@@ -84,8 +61,6 @@
       <span><span id="target">倾斜碎星带</span><small id="distance"></small></span>
       <span id="action">按住扫描</span><kbd>F</kbd><i></i>
     </button>
-    <aside id="hint"><div>点击转向　右键环视　<kbd>W</kbd> 推进　<kbd>S</kbd> 减速</div>
-    <div><kbd>Shift</kbd> 巡航　<kbd>X</kbd> 急停　<kbd>O</kbd> 入轨与着陆</div></aside>
     <button id="center" aria-label="回正视角">回正视角 <kbd>C</kbd></button>
     <div id="surfaceActions" hidden>
       <button id="deployRover" title="下放探测车 (E)">
@@ -135,10 +110,6 @@
         <span><span id="roverAction"></span><small id="roverSample"></small></span>
         <kbd>F</kbd><i></i>
       </button>
-      <aside id="roverKeys">
-        <div><kbd>W</kbd> <kbd>S</kbd> 前进 / 倒车　<kbd>A</kbd> <kbd>D</kbd> 转向</div>
-        <div><kbd>Shift</kbd> 加速　<kbd>X</kbd> 制动　拖动环视</div>
-      </aside>
     </section>
     <section id="touch" aria-label="触控驾驶">
       <div id="stick" aria-label="拖动转向和俯仰"><i></i></div>
@@ -155,7 +126,7 @@
       <button id="zoomOut" aria-label="缩小">−</button><button id="zoomIn" aria-label="放大">＋</button>
       <button id="shutter">保存 PNG</button><button id="leave">返回</button></div>
   </section>
-  <dialog id="panel">
+  <dialog id="panel" aria-label="ASTRA">
     <button id="close" aria-label="继续飞行">×</button>
     <section id="book">
       <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
@@ -203,19 +174,62 @@
       </div>
     </section>
     <section id="guide">
-      <small>ASTRA　/　FLIGHT</small><h1>飞行已暂停</h1>
-      <div id="roverHelp" hidden>
-        <p>沿水面或冰原自由探索。按住采集两秒，在完成时的位置取样。移动到离旧采样点 0.20 u 以外，可以采到新样本。</p>
-        <dl>
-          <dt>W / S</dt><dd>前进 / 倒车</dd><dt>A / D</dt><dd>转向</dd>
-          <dt>Shift</dt><dd>加速</dd><dt>X</dt><dd>制动</dd>
-          <dt>按住 F</dt><dd>采集样本</dd><dt>L</dt><dd>观测日志</dd>
-          <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>
-          <dt>P</dt><dd>摄影</dd><dt>C</dt><dd>回正视角</dd>
-        </dl>
-        <p>方向键和摇杆也能驾驶。拖动环视，滚轮或双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
-        <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。</p>
-      </div>
+      <small>ASTRA　/　飞行设置</small><h1>飞行已暂停</h1>
+      <nav id="flightTools" aria-label="探索工具">
+        <button id="view" title="切换视角 (V)" aria-label="切换视角" aria-keyshortcuts="V" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M2 13Q12-3 22 13Q12 27 2 13Z"/><circle cx="12" cy="12.5" r="3.5"/></svg><span>视角</span>
+        </button>
+        <button id="photo" title="摄影模式 (P)" aria-label="摄影模式" aria-keyshortcuts="P">
+          <svg viewBox="0 0 24 24"><path d="M3 7H7L9 4H15L17 7H21V20H3Z"/><circle cx="12" cy="13" r="4"/></svg><span>摄影</span>
+        </button>
+        <button id="plan" title="轨道与着陆 (O)" aria-label="轨道与着陆" aria-keyshortcuts="O" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><ellipse cx="12" cy="12" rx="12" ry="5" transform="rotate(-38 12 12)"/><path d="M18 3h3v3"/></svg><span>机动</span>
+        </button>
+        <button id="map" title="星图 (M)" aria-label="星图" aria-keyshortcuts="M">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16 7L14 14L7 17L10 10Z"/></svg><span>星图</span>
+        </button>
+        <button id="log" aria-label="观测日志" aria-keyshortcuts="L" title="观测日志 (L)">
+          <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg><span>日志</span>
+        </button>
+        <button id="hide" title="隐藏仪表，双击画面恢复 (H)" aria-keyshortcuts="H">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H3v5m13-5h5v5M3 15v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="1.5"/></svg><span>隐藏仪表</span>
+        </button>
+      </nav>
+      <details id="instructions">
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.2-1.5 2.4M12 16.7v.1"/></svg>
+          操作指南 <span>键鼠 · 触控</span>
+        </summary>
+        <div id="flightHelp">
+          <p>点击星空转向，按住鼠标右键拖动环视。白色准星指向船头，青色圆环标记飞行方向。松开推进后，火箭会靠惯性滑行。</p>
+          <dl>
+            <dt>W / S</dt><dd>推进 / 减速</dd><dt>A / D</dt><dd>左右平移</dd>
+            <dt>方向键</dt><dd>转向与俯仰</dd><dt>Q / E</dt><dd>左右滚转</dd>
+            <dt>空格 / Ctrl</dt><dd>上升 / 下降</dd><dt>X / Z</dt><dd>急停 / 手动逆推</dd>
+            <dt>右键 / C</dt><dd>环视 / 回正</dd><dt>Shift</dt><dd>按住巡航</dd>
+            <dt>B</dt><dd>对准标记</dd><dt>滚轮</dt><dd>调整远近</dd>
+            <dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
+            <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>M / T</dt><dd>星图 / 预测</dd>
+            <dt>按住 F</dt><dd>扫描船首附近</dd><dt>L</dt><dd>观测日志</dd>
+            <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
+            <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
+          </dl>
+          <p class="touchHelp">触屏可用左摇杆转向，右手按住推进或巡航。轻点星空转向，拖动环视，双指缩放。入轨或降落时，先打开设置中的「机动」，再选择目标。</p>
+        </div>
+        <div id="roverHelp" hidden>
+          <p>沿水面或冰原自由探索。按住采集两秒，在完成时的位置取样。移动到离旧采样点 0.20 u 以外，可以采到新样本。</p>
+          <dl>
+            <dt>W / S</dt><dd>前进 / 倒车</dd><dt>A / D</dt><dd>转向</dd>
+            <dt>Shift</dt><dd>加速</dd><dt>X</dt><dd>制动</dd>
+            <dt>按住 F</dt><dd>采集样本</dd><dt>L</dt><dd>观测日志</dd>
+            <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>
+            <dt>P</dt><dd>摄影</dd><dt>C</dt><dd>回正视角</dd>
+          </dl>
+          <p class="touchHelp">方向键和摇杆也能驾驶。拖动环视，滚轮或双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
+          <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。</p>
+        </div>
+        <p>按 Esc 或点齿轮打开设置。按 H 隐藏或显示仪表，双击画面也能恢复。摄影时可拖动环视，按 P 返回。</p>
+      </details>
       <div id="guideModes">
         <div class="segments" id="modes" role="group" aria-label="驾驶方式">
           <button id="modeExplore" data-mode="explore">智能</button>
@@ -224,31 +238,18 @@
         </div>
       </div>
       <p id="modeHelp"></p>
-      <p>点击星空转向，白色准星指向船头，青色圆环标记实际飞行方向。松开推进保留惯性。手机可用左摇杆，轻点转向，拖动环视，双指变焦。</p>
-      <dl>
-        <dt>W / S</dt><dd>推进 / 减速</dd><dt>A / D</dt><dd>左右平移</dd>
-        <dt>方向键</dt><dd>转向与俯仰</dd><dt>Q / E</dt><dd>左右滚转</dd>
-        <dt>空格 / Ctrl</dt><dd>上升 / 下降</dd><dt>X / Z</dt><dd>急停 / 手动逆推</dd>
-        <dt>右键 / C</dt><dd>环视 / 回正</dd><dt>Shift</dt><dd>按住巡航</dd>
-        <dt>B</dt><dd>对准标记</dd><dt>星图</dt><dd>选天体或放大</dd>
-        <dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
-        <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>M / T</dt><dd>星图 / 预测</dd>
-        <dt>按住 F</dt><dd>扫描船首附近</dd><dt>L</dt><dd>观测日志</dd>
-        <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
-        <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
-      </dl>
       <div class="options">
         <button id="nav" aria-pressed="false">星标</button>
         <button id="detail">画质</button>
-        <button id="planFromMenu">轨道与着陆</button>
         <button id="motionToggle" aria-pressed="true">镜头动态</button>
         <button id="sound" aria-pressed="false">座舱音效</button>
         <button id="predict" aria-pressed="false">滑行预测 · 8 秒</button>
         <button id="auto" aria-pressed="true">自适应分辨率</button>
-        <button id="hide">隐藏仪表</button>
       </div>
-      <button id="safeReturn" disabled>返回最近安全航迹<small id="safeInfo">尚无可用的安全点</small></button>
-      <button id="return">返回初始航迹　R</button>
+      <div class="returnOptions">
+        <button id="safeReturn" disabled>返回最近安全航迹<small id="safeInfo">尚无可用的安全点</small></button>
+        <button id="return">返回初始航迹 <kbd>R</kbd></button>
+      </div>
     </section>
     <button id="resume">继续飞行</button>
   </dialog>

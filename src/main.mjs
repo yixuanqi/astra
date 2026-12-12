@@ -148,6 +148,11 @@ function start() {
     if (paused || photo || lost) saveProgress();
     sync();
   }
+  function closePanel() {
+    panel.close();
+    $('instructions').open = false;
+    document.activeElement?.blur();
+  }
   function menu(section) {
     if (section==='planner' && rover.state) return;
     paused = !!section;
@@ -155,8 +160,7 @@ function start() {
     if (paused) clean = false;
     freeze();
     if (!paused) {
-      panel.close();
-      document.activeElement?.blur();
+      closePanel();
       return;
     }
     panel.dataset.section = section;
@@ -165,11 +169,17 @@ function start() {
     if (section==='guide') ui.safe(sim.recentSafe());
     if (section === 'book') { chart.book(state); roverUI.book(); survey.show(); }
     if (section === 'atlas') chart.map(state,ui.pin,prefs.predict);
+    panel.setAttribute('aria-label',$(section).querySelector('h1').textContent);
     if (!panel.open) panel.showModal();
+    else $('close').focus({preventScroll:true});
     panel.scrollTop = 0;
   }
   function studio() {
-    if (paused) return;
+    // Go from the paused menu to photography without resuming flight or sound.
+    if (paused) {
+      closePanel();
+      paused = false;
+    }
     photo = !photo;
     if (!photo) rig.center();
     freeze();
@@ -181,7 +191,12 @@ function start() {
     sync();
   }
   function center() { input.clearAim(); navigation.follow(); rig.center(); dirty = true; }
-  function view() { if (rover.state) return; rig.changeView(); sync(); }
+  function view() {
+    if (rover.state) return;
+    rig.changeView();
+    if (paused) menu();
+    else sync();
+  }
   function recover() {
     if (paused || photo) menu();
     sim.recover();
@@ -213,21 +228,22 @@ function start() {
   function prediction() { prefs.predict = !prefs.predict; sync(); }
   function handleKey(code) {
     if (lost) return false;
+    const tools = !paused || panel.dataset.section==='guide';
     if (code === 'Escape') { if (photo) studio(); else menu(paused?null:'guide'); }
     else if (code === 'KeyR') recover();
-    else if (code === 'KeyP' && !paused) studio();
+    else if (code === 'KeyP' && tools) studio();
     else if (code === 'KeyC' && !paused) center();
     else if (photo) return false;
     else if (!paused && roverUI.key(code)) return true;
     else if (rover.state && ['KeyO','KeyB','KeyJ','KeyV','KeyN','KeyT'].includes(code)) return true;
-    else if (code === 'KeyO') menu(paused?null:'planner');
+    else if (code === 'KeyO') menu(tools?'planner':null);
     else if (code === 'KeyJ' && !paused) navigation.stop();
-    else if (code === 'KeyL') menu(paused?null:'book');
-    else if (code === 'KeyM') menu(paused?null:'atlas');
+    else if (code === 'KeyL') menu(tools?'book':null);
+    else if (code === 'KeyM') menu(tools?'atlas':null);
+    else if (code === 'KeyH' && tools) hide();
+    else if (code === 'KeyV' && tools) view();
     else if (paused) return false;
     else if (code === 'KeyB') ui.point();
-    else if (code === 'KeyH') hide();
-    else if (code === 'KeyV') view();
     else if (code === 'KeyN') markers();
     else if (code === 'KeyT') prediction();
     else return false;
@@ -242,7 +258,7 @@ function start() {
   canvas.ondblclick = ()=>{if (clean && !photo) hide();};
   $('log').onclick = ()=>menu('book');
   $('map').onclick = ()=>menu('atlas');
-  $('pilotLabel').onclick = $('pause').onclick = ()=>menu('guide');
+  $('pause').onclick = ()=>menu('guide');
   $('resume').onclick = $('close').onclick = ()=>menu();
   panel.oncancel = e=>{e.preventDefault();menu();};
   $('view').onclick = view;

@@ -130,6 +130,14 @@ const routes={
     const rolling=await shot('launch');
     assert.equal(rolling.roverPhase,'deploy');
     assert.ok(+rolling.roverSpeed>0);
+    await tap('pause');
+    assert.ok(await page.locator('#guide').isVisible());
+    await tap('instructions');
+    assert.ok(await page.locator('#roverHelp').isVisible());
+    assert.ok(await page.locator('#flightHelp').isHidden());
+    assert.match(await page.locator('#roverHelp').innerText(),/返航/);
+    assert.equal((await state()).roverTick,rolling.roverTick);
+    await tap('close');
     await step(7);await shot('splash');
     await until(s=>s.roverPhase==='drive',20);
     await shot('pontoons');

@@ -220,6 +220,7 @@ async function stored() {
 }
 async function touch() {
   await open(true);
+  await page.locator('#pause').tap();
   await page.locator('#map').tap();
   await frames();
   await capture('portrait');
@@ -252,6 +253,7 @@ async function touch() {
   const [rx,,rz] = bodies.find(b=>b.id==='rings').position;
   assert.ok(Math.abs(Number(turned.yaw)-Math.atan2(rx,-rz)*180/Math.PI)<2,'touch did not align');
   await capture('touch-bearing');
+  await page.locator('#pause').tap();
   await page.locator('#map').tap();
   await page.locator('[data-body="rings"]').tap();
   await frames();
@@ -261,6 +263,7 @@ async function touch() {
 }
 
 async function touchRecovery() {
+  await page.locator('#pause').tap();
   await page.locator('#map').tap();
   await page.locator('[data-body="blue"]').tap();
   await page.locator('#align').tap();

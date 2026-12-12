@@ -35,6 +35,10 @@ async function click(id) {
   const {x,y}=await button(id);
   await page.mouse.click(x,y);
 }
+async function openPlanner() {
+  await click('pause');
+  await click('plan');
+}
 async function capture(name) {
   if(legacy) name='A-'+name;
   const s=report.scenes[name]=await state();
@@ -142,7 +146,7 @@ async function stabilize(limit) {
 // the orbit target. Releasing G should leave the ongoing F scan intact.
 async function scanWhileBurning() {
   await open();
-  await click('plan');await click('orbitStart');await frames(2);
+  await openPlanner();await click('orbitStart');await frames(2);
   await key('m');await page.locator('#objects [data-body="belt"]').click();
   await key('b');await frames(18);
   const start=await state();
@@ -183,7 +187,7 @@ async function scanWhileBurning() {
   await page.close();
 }
 async function orbit() {
-  await click('plan');await frames();
+  await openPlanner();await frames();
   await capture('planner');
   await click('orbitStart');await frames(3);
   let s=await capture('armed');
@@ -247,7 +251,8 @@ async function localOrbit() {
   await capture('prediction');
   await key('t');await key('j');
   await key('r');await frames(2);
-  await click('pilotLabel');await click('modeExplore');await click('resume');await frames();
+  assert.ok(await page.locator('#pause #pilotLabel').isVisible());
+  await click('pause');await click('modeExplore');await click('resume');await frames();
   await key('o');
   await page.locator('[data-id="drift"]').click();
   await click('landStart');
@@ -261,7 +266,7 @@ async function localOrbit() {
 // lateral momentum, then lift clear. Entire replay uses visible controls.
 async function skimming() {
   await open();
-  await click('plan');await click('landStart');await frames();
+  await openPlanner();await click('landStart');await frames();
   await page.keyboard.down('g');
   let cloud=false;
   for(let i=0;i<145 && !(await state()).landed;i++) {
@@ -295,7 +300,7 @@ async function skimming() {
 }
 
 async function touch() {
-  await open(true);await click('plan');await capture('phone-planner');
+  await open(true);await openPlanner();await capture('phone-planner');
   await click('orbitStart');await frames(2);
   const cdp=await page.context().newCDPSession(page);
   // The CDP command can return before Chromium delivers pointercancel.
@@ -348,7 +353,7 @@ async function touch() {
   await frames(1);
   const lifted = await state();
   assert.equal(lifted.landed,''); assert.equal(lifted.plan,''); assert.ok(lifted.speed>.4);
-  await click('plan');await click('orbitStart');await frames();
+  await openPlanner();await click('orbitStart');await frames();
   await click('fold');await capture('phone-compact');
   await page.setViewportSize({width:844,height:390});
   await page.waitForFunction(()=>innerWidth===844 && innerHeight===390);

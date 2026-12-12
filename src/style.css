@@ -13,16 +13,10 @@ button,#stick{color:inherit;font:inherit;cursor:pointer;touch-action:none;pointe
 button:hover,button:focus-visible,button[aria-pressed=true]{border-color:var(--ice);color:var(--ice)}
 button:active,button.pressed{background:#25485aaf}
 svg{display:block;width:20px;height:20px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
-header{display:flex;justify-content:space-between;position:absolute;top:max(4vh,env(safe-area-inset-top),18px);left:var(--gap);right:var(--gap);align-items:center}
-#identity,nav{display:flex;gap:10px;align-items:center}
-.logo{width:46px;height:46px;stroke-width:1.3;color:var(--gold)}
-b{font-size:20px;letter-spacing:.28em;line-height:1.3;font-weight:600}
 small{display:block;font-size:11px;letter-spacing:.22em;color:#b6cadd}
-#identity small{letter-spacing:.4em;font-size:10px}
-#bearing{position:absolute;top:0;left:50%;transform:translateX(-50%);text-align:center;font:14px/1.3 ui-monospace,Consolas,monospace;color:#eff8ff;letter-spacing:.12em}
+#bearing{position:absolute;top:max(4vh,env(safe-area-inset-top),18px);left:50%;transform:translateX(-50%);text-align:center;font:14px/1.3 ui-monospace,Consolas,monospace;color:#eff8ff;letter-spacing:.12em}
 .scale{height:14px;width:min(19vw,245px);margin-top:7px;mask-image:linear-gradient(90deg,transparent,black 25% 75%,transparent);background:repeating-linear-gradient(90deg,#ffffff76 0 1px,transparent 1px 9px) center top/45px 4px repeat-x,repeating-linear-gradient(90deg,#ffffff90 0 1px,transparent 1px 45px) center top/45px 8px repeat-x}
 .scale:after{content:"";display:block;margin:auto;width:2px;height:13px;background:var(--gold)}
-#pause{padding:0;width:42px}
 .reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:36px;height:6px;display:flex;align-items:center;justify-content:space-between;opacity:.8;filter:drop-shadow(0 0 2px #000)}
 .reticle i{width:4px;height:4px;background:#fff;border-radius:50%}
 .reticle:before,.reticle:after{content:"";border-top:1px solid white;width:9px}
@@ -32,14 +26,13 @@ small{display:block;font-size:11px;letter-spacing:.22em;color:#b6cadd}
 #message{top:18%;color:var(--ice)}
 #caution{top:24%;color:var(--gold)}
 #center{top:55%;min-height:34px}
-#telemetry,#scan,#hint{position:absolute;bottom:var(--bottom)}
+#telemetry,#scan{position:absolute;bottom:var(--bottom)}
 #telemetry{left:var(--gap);min-width:142px}
 #motion{color:var(--ice);font-size:12px}
 strong{font:300 34px/1.4 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 #telemetry span{font-size:13px;color:#b2cada}
 #bar{height:6px;background:#daebff44;mask-image:repeating-linear-gradient(90deg,black 0 5px,transparent 5px 8px)}
 #bar i,#scan i{display:block;height:100%;background:var(--ice);width:0}
-#hint{right:var(--gap);text-align:right;font-size:12px;color:#cee1f3;line-height:2.4}
 kbd{font:12px/1.6 ui-monospace,Consolas,monospace;display:inline-block;text-align:center;min-width:21px;border:1px solid #d8edff63;border-radius:5px;margin:0 2px;color:#f5faff;background:#0916287a}
 #scan{left:50%;transform:translateX(-50%);min-height:58px;border-radius:16px;padding:8px 17px;gap:13px;overflow:hidden;text-align:left;letter-spacing:.08em}
 #scan svg{width:24px;height:24px;color:var(--ice)}
@@ -55,7 +48,7 @@ dialog small{color:var(--gold)}#close{position:absolute;right:14px;top:14px;widt
 dl{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:10px;font-size:13px;margin:22px 0}
 dt{color:var(--ice)}dd{margin:0}
 .options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#resume,#return{width:100%;margin-top:12px}
+#resume{width:100%;margin-top:12px}
 #resume{color:var(--ink);background:var(--ice);font-weight:600}
 article{border-top:1px solid var(--line);padding:14px 0}
 article h2{font-size:17px;font-weight:500;margin:0;color:var(--ice)}
@@ -63,26 +56,22 @@ article p{margin:5px 0}
 article small{letter-spacing:.04em}
 @media (pointer:coarse),(max-width:760px){
   #touch{display:block}
-  #hint,#scan kbd,#center kbd,#log span{display:none}
+  #scan kbd,#center kbd{display:none}
   #stick,#boost,#reverse{position:absolute;border-radius:50%;touch-action:none}
   #stick{width:108px;height:108px;left:var(--gap);bottom:var(--bottom);background:radial-gradient(#bce7ff19,transparent);backdrop-filter:none}
   #stick i{width:44px;height:44px;border-radius:50%;background:#bce7ff2b;border:1px solid #c3efff8c}
   #boost{bottom:calc(var(--bottom) + 60px);right:var(--gap);width:70px;height:70px;color:var(--ice);border-color:#a8f0f19c}
   #reverse{bottom:var(--bottom);right:calc(var(--gap) + 9px);width:52px;height:52px;padding:0;font-size:12px}
-  #telemetry{top:calc(4vh + 62px);bottom:auto;min-width:86px}
+  #telemetry{top:max(4vh,env(safe-area-inset-top),16px);bottom:auto;min-width:86px}
   #telemetry strong{font-size:22px}
   #telemetry small{font-size:10px}
   #scan{padding:8px 12px;gap:7px;min-height:50px}
   #scan svg{width:19px;height:19px}
-  #log{width:42px;padding:0}
-  #bearing{top:6px;font-size:12px}
+  #bearing{font-size:12px}
   #message{top:25%}#caution{top:32%}
 }
 @media(max-width:600px){
   :root{--gap:15px}
-  #identity{gap:5px}
-  .logo{width:32px;height:32px}
-  b{font-size:14px}#identity small{font-size:8px;letter-spacing:.27em}
   #scan{flex-direction:column;gap:3px;font-size:12px;white-space:nowrap;text-align:center;min-width:94px;border-radius:14px}
   #action{border:0;padding:0}
   #scan svg{display:none}
@@ -92,18 +81,26 @@ article small{letter-spacing:.04em}
 }
 @media(max-height:500px){
   :root{--bottom:12px}
-  header{top:10px}#scan{left:auto;transform:none;right:calc(100px + var(--gap))}
-  #telemetry{top:62px}
+  #scan{left:auto;transform:none;right:calc(100px + var(--gap))}
   #stick{width:88px;height:88px}
   #message{top:20%}#caution{top:28%}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+/* The mode indicator is also the entry to settings on keyboard-free devices. */
+#pause {color:var(--gold);gap:7px;padding:0 10px;min-height:34px;margin-bottom:5px;
+  background:#08142b99;border-color:#ffd38850;border-radius:18px}
+#pause svg {width:15px;height:15px}
+#telemetry #pilotLabel {font-size:11px;color:inherit;letter-spacing:.1em;white-space:nowrap}
+#pause:hover,#pause:focus-visible {border-color:var(--gold)}
+@media(pointer:coarse),(max-width:760px) {
+  #pause {min-height:40px;gap:5px;padding:0 8px;border-radius:20px}
+  #telemetry #pilotLabel {font-size:10px;letter-spacing:.04em}
+}
+@media(max-height:500px) {
+  #bearing {top:max(10px,env(safe-area-inset-top))}
+}
 /* Flight instruments */
 :root{--gap:max(20px,3vw,env(safe-area-inset-left),env(safe-area-inset-right))}
-nav{gap:6px}
-nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a}
-#view,#photo,#pause{padding:0}
-#pause{margin-left:5px}
 #bearing{font-variant-numeric:tabular-nums}
 #motion,#telemetry strong,#target{letter-spacing:.05em}
 #telemetry{font-variant-numeric:tabular-nums}
@@ -122,10 +119,7 @@ nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a
 #action{white-space:nowrap;margin-left:auto}
 #hud[data-danger=true] #bar i{background:var(--gold)}
 #caution:not(:empty),#message:not(:empty){background:#091320b0;backdrop-filter:blur(12px);padding:6px 16px;border-radius:30px;font-size:13px}
-#hint{transition:opacity .65s}
-#hud[data-taught=true] #hint{opacity:0}
 #hud[data-cabin=true] #scan{bottom:19%}
-#hud[data-cabin=true] #hint{display:none}
 #drift{position:absolute;width:14px;height:14px;border:1px solid var(--ice);border-radius:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 3px #000)}
 #drift:after{content:"";position:absolute;top:-6px;left:6px;height:6px;width:1px;background:var(--ice)}
 #markers div{padding:2px 6px;background:#06101e75;border-radius:6px;line-height:19px}
@@ -151,7 +145,7 @@ nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a
 #chartHeading,#chartTools{display:flex;align-items:center;gap:14px}
 #chartHeading h1{margin:0}
 #chart{touch-action:none}
-#safeReturn{width:100%;flex-direction:column;gap:1px;min-height:54px;margin-top:12px;color:var(--ice)}
+#safeReturn{width:100%;flex-direction:column;gap:1px;min-height:50px;color:var(--ice)}
 #safeReturn:disabled{opacity:.6;cursor:default}
 #safeInfo{letter-spacing:.06em}
 #history{margin:14px 0;color:var(--ice)}
@@ -210,7 +204,6 @@ nav button{min-width:42px;padding:0 11px;border-radius:22px;background:#0612238a
 dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
 dialog button{touch-action:manipulation}
 @media(pointer:coarse),(max-width:760px){
-  #map span{display:none}#map{padding:0}
   #brake,#cruise{position:absolute;min-width:50px;padding:0 9px;font-size:12px;right:calc(var(--gap) + 78px);border-radius:25px}
   #brake{bottom:calc(var(--bottom) + 5px);color:var(--gold)}
   #cruise{bottom:calc(var(--bottom) + 68px)}
@@ -218,8 +211,7 @@ dialog button{touch-action:manipulation}
 }
 @media(max-width:720px){
   :root{--gap:max(13px,env(safe-area-inset-left),env(safe-area-inset-right))}
-  #bearing{display:none}nav{gap:4px}
-  nav button,#pause,#log{width:39px;min-width:39px;min-height:40px;margin:0}
+  #bearing{display:none}
   #studio button{padding:0 10px;min-width:38px}
   #markers div{font-size:11px}
 }
@@ -232,13 +224,11 @@ dialog button{touch-action:manipulation}
   #scan,#hud[data-cabin=true] #scan{bottom:calc(var(--bottom) + 66px);left:50%;transform:translateX(-50%);right:auto}
   #scan{width:98px;padding:7px 3px}
   #stick{width:92px;height:92px}
-  #identity small{display:none}
   .options button{font-size:12px;padding:0 5px}
   #objects small{font-size:10px}
   #objects button{font-size:12px}
 }
 @media(max-width:365px){
-  #identity b{display:none}
   #scan,#hud[data-cabin=true] #scan{left:48%;width:90px}
   #stick{width:80px;height:80px}
 }
@@ -246,9 +236,8 @@ dialog button{touch-action:manipulation}
   #scan,#hud[data-cabin=true] #scan{bottom:var(--bottom);left:50%;transform:translateX(-50%);right:auto;max-width:32vw;padding:6px 8px;letter-spacing:0}
   #scan svg{display:none}
   #caution{top:32%}#message{top:21%}
-  #telemetry{left:var(--gap);top:60px}
+  #telemetry{left:var(--gap);top:max(10px,env(safe-area-inset-top))}
 }
-@media(max-height:500px){header{top:max(env(safe-area-inset-top),9px)}}
 @media (min-width:761px){
   #hud[data-cabin=true] #telemetry{bottom:calc(var(--bottom) + 28px)}
 }
@@ -270,16 +259,8 @@ dialog button{touch-action:manipulation}
 @media(max-width:510px){
   #hud #liftOff {right:var(--gap);bottom:calc(var(--bottom) + 138px);min-width:68px}
 }
-#hud[data-plan]:not([data-plan=""]) #hint { opacity:0 }
-@media(max-width:970px) and (min-width:721px) {
-  #bearing {left:44%}
-  .scale {width:13vw}
-}
-#pilotLabel { color:#ffdb9f; font-size:11px; letter-spacing:.15em; min-height:32px; padding:0 9px; margin-bottom:5px; border-radius:18px; background:#08142bb0; border-color:#ffd38855 }
-#pilotLabel:after {content:""; border-right:1px solid; border-bottom:1px solid; width:4px; height:4px; transform:rotate(45deg) translateY(-2px) }
-#pilotLabel:hover {border-color:var(--gold)}
 #plan { color:#ffe0ac; border-color:#ffd38880 }
-#plan[aria-pressed=true]{ background:#65491e69; border-color:#ffe1ac }
+#plan[aria-pressed=true]{border-color:#ffe1ac}
 #aim.edge,#drift.edge { transform:translate(-50%,-50%) rotate(var(--angle)) }
 #aim.edge:after,#drift.edge:after { position:absolute; width:6px; height:6px; content:""; left:calc(100% + 3px); top:50%; border-top:1.6px solid; border-right:1.6px solid; transform:translateY(-50%) rotate(45deg); background:none }
 #sight { position:absolute; transform:translate(-50%,-50%) rotate(45deg); width:11px; height:11px; border:1.5px solid var(--gold); filter:drop-shadow(0 0 4px #100d01) }
@@ -328,18 +309,61 @@ dialog button{touch-action:manipulation}
 #direction { min-height:34px; padding:0 10px }
 #modeHelp,#planHelp { color:#a8ece8; background:#38787524; padding:9px 13px; border-radius:10px; font-size:13px; line-height:1.7; min-height:55px; margin:10px 0 }
 .commitRow button { flex:1 }
-#guide dl { margin:14px 0; row-gap:6px }
-#guide dd { font-size:12px }
-#guide p { font-size:13px }
-@media(max-width:1000px) {
-  nav button span {display:none}
-  #plan,#map,#log {padding:0}
+/* The paused menu hosts the tools. Flight and ground controls share one guide. */
+#panel[data-section=guide] {width:min(534px,94vw);padding:22px 25px;overscroll-behavior:contain}
+#guide h1 {font-size:21px;margin:3px 0 14px}
+#flightTools {display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+#flightTools button {min-width:0;padding:9px 0;gap:5px;flex-direction:column;font-size:12px;
+  background:#0b1c307d;border-radius:13px;letter-spacing:.04em}
+#flightTools button:hover,#flightTools button:focus-visible {background:#17344b}
+#flightTools button[aria-pressed=true] {background:#18495568}
+#flightTools #plan[aria-pressed=true] {background:#65491e69}
+#panel.roving #flightTools {grid-template-columns:repeat(4,1fr)}
+#instructions {margin:12px 0 14px;padding:0 12px;border-block:1px solid #b3d9ff29}
+#instructions summary {display:flex;align-items:center;gap:8px;min-height:44px;
+  font-size:14px;cursor:pointer;touch-action:manipulation;color:#e5f5ff}
+#instructions summary::-webkit-details-marker {display:none}
+#instructions summary svg {color:var(--ice);width:18px}
+#instructions summary span {margin-left:auto;color:#a6bed3;letter-spacing:.08em;font-size:12px}
+#instructions summary::after {content:"";width:6px;height:6px;border-right:1px solid;border-bottom:1px solid;
+  transform:rotate(45deg);margin:-3px 3px 0 6px}
+#instructions[open] summary::after {transform:rotate(225deg);margin-top:3px}
+#instructions summary:hover,#instructions summary:focus-visible {color:var(--ice)}
+#instructions p {line-height:1.7;margin:3px 0 11px}
+@media(pointer:coarse),(max-width:760px) {
+  #flightHelp,#roverHelp {display:flex;flex-direction:column}
+  #instructions .touchHelp {order:-1;color:var(--ice)}
 }
+#guide dl {margin:12px 0;row-gap:6px;font-size:12px}
+#guide .options {grid-template-columns:repeat(3,1fr);gap:7px}
+#guide .options button {font-size:13px;padding:0 4px;gap:6px}
+#panel.roving .options {grid-template-columns:1fr 1fr}
+.returnOptions {display:grid;grid-template-columns:1.3fr 1fr;gap:7px;
+  border-top:1px solid #b3d9ff29;padding-top:12px;margin-top:12px}
+.returnOptions button {padding:5px;font-size:13px}
+@media(max-width:510px) {
+  #panel[data-section=guide] {padding:16px 14px}
+  #flightTools {grid-template-columns:repeat(3,1fr)}
+  #flightTools button {min-height:44px;flex-direction:row}
+  #panel.roving #flightTools button {flex-direction:column}
+  #guide .options {grid-template-columns:1fr 1fr}
+  #guide dl {grid-template-columns:auto 1fr;font-size:12px;row-gap:5px}
+  #guide .options button,.returnOptions button {font-size:12px}
+  #return kbd {display:none}
+  #instructions {padding:0 6px}
+  #safeInfo {font-size:10px;letter-spacing:0}
+}
+@media(max-height:500px) {
+  #panel[data-section=guide] {padding-block:12px}
+  #guide h1 {font-size:18px;margin:1px 0 8px}
+  #flightTools button {padding-block:6px;gap:3px}
+  #instructions {margin:8px 0}
+}
+#guide p { font-size:13px }
 @media(pointer:coarse),(max-width:760px) {
   #burn kbd {display:none}
   #burn { min-width:78px; flex:1.5 }
-  #flightPlan { top:calc(4vh + 62px); left:auto; right:var(--gap); width:238px; padding:8px 11px 11px }
-  #pilotLabel { font-size:10px }
+  #flightPlan { top:max(4vh,env(safe-area-inset-top),16px); left:auto; right:var(--gap); width:238px; padding:8px 11px 11px }
   #hud #telemetry { bottom:auto }
   #approach { top:calc(100% + 9px); bottom:auto }
   #dial { width:92px; height:92px }
@@ -352,15 +376,11 @@ dialog button{touch-action:manipulation}
   .burnRow { margin-top:6px }
 }
 @media(max-width:560px) {
-  #identity b { font-size:12px }
-  .logo { width:27px }
   #flightPlan { width:min(228px,calc(100vw - 121px)) }
   #panel[data-section=planner] { padding:18px 15px }
   #routeSummary { gap:9px; font-size:11px }
   .readings div { font-size:11px }
   #routeName { font-size:13px }
-  #guide dl { grid-template-columns:auto 1fr auto 1fr; font-size:11px }
-  #guide dd { font-size:11px }
   #phase,#advice,#prediction { font-size:10px }
   .segments button { font-size:12px }
 }
@@ -379,7 +399,7 @@ dialog button{touch-action:manipulation}
   #hud[data-cabin=false] #scan small{margin-top:0}
 }
 @media(max-height:590px) and (min-width:511px) {
-  #flightPlan { left:auto; right:var(--gap); top:58px; width:218px; padding:5px 9px 9px }
+  #flightPlan { left:auto; right:var(--gap); top:max(10px,env(safe-area-inset-top)); width:218px; padding:5px 9px 9px }
   #orbitData,#prediction { display:none }
   #advice { font-size:10px }
   .burnRow { margin-top:4px }
@@ -394,11 +414,10 @@ dialog button{touch-action:manipulation}
 }
 @media(max-width:600px) {
   #hud :is(#caution,#message):not(:empty) { font-size:11px; padding:6px 10px; width:max-content; max-width:94vw; white-space:normal }
-  #hud[data-plan=""] #message { top:max(28%,calc(4vh + 200px)) }
+  #hud[data-plan=""] #message { top:max(28%,calc(4vh + 152px)) }
 }
 @media(min-width:761px) and (max-height:680px) {
   #flightPlan { top:84px }
-  #guide dl { row-gap:4px }
 }
 
 /* Parked and surface driving. Keep the landing controls where they were
@@ -411,11 +430,15 @@ dialog button{touch-action:manipulation}
 #deployRover:active {background:#ffeba7}
 #surfaceLaunch {background:#071729ca;color:var(--ice)}
 #surfaceLaunch.pressed {background:#286880}
-#hud[data-landed]:not([data-landed=""]) :is(#hint,#approach,#aim,#sight,#drift,#align,#markers,#beacon) {display:none}
-#hud.roving :is(#view,#plan,#aim,#bearing,#drift,#sight,#flightPlan,#markers,#beacon,#align,
-  #caution,#telemetry,#scan,#hint,#liftOff),
-#panel.roving :is(#guideModes,#modeHelp,#planFromMenu,#nav,#predict),
-#panel.roving #guide>:is(p,dl) {display:none}
+#hud[data-landed]:not([data-landed=""]) :is(#approach,#aim,#sight,#drift,#align,#markers,#beacon) {display:none}
+#hud.roving :is(#aim,#bearing,#drift,#sight,#flightPlan,#markers,#beacon,#align,
+  #caution,#scan,#liftOff),
+#hud.roving #telemetry > :not(#pause), #hud.roving #pilotLabel,
+#panel.roving :is(#guideModes,#modeHelp,#plan,#view,#nav,#predict,#flightHelp) {display:none}
+#hud.roving #telemetry {top:max(4vh,env(safe-area-inset-top),18px);bottom:auto;min-width:0}
+#hud.roving #pause {width:42px;height:42px;padding:0;border-radius:50%}
+#hud.roving #pause svg {width:19px;height:19px}
+@media(max-height:500px){#hud.roving #telemetry {top:max(env(safe-area-inset-top),9px)}}
 #roverPanel {font-variant-numeric:tabular-nums}
 #roverReadings,#roverHome {position:absolute;top:calc(max(4vh,env(safe-area-inset-top),18px) + 60px);
   background:linear-gradient(138deg,#091a2eed,#041122b8);border:1px solid var(--line);border-radius:18px;
@@ -446,7 +469,6 @@ dialog button{touch-action:manipulation}
 #roverScan i {position:absolute;inset:auto 0 0;height:4px;background:var(--gold);transform-origin:left}
 #roverScan.pressed {background:#27586c}
 #roverScan.collected {background:#08182bc9;border-color:var(--line)}
-#roverKeys {position:absolute;right:var(--gap);bottom:var(--bottom);text-align:right;font-size:12px;line-height:2.4}
 #hud.roving #message {top:calc(max(4vh,env(safe-area-inset-top),18px) + 60px)}
 #hud.roving #center {top:calc(max(4vh,env(safe-area-inset-top),18px) + 3px)}
 #roverSamples {margin:12px 0 18px}
@@ -468,7 +490,7 @@ dialog button{touch-action:manipulation}
 }
 @media(pointer:coarse),(max-width:760px) {
   #surfaceActions {right:auto;left:var(--gap);bottom:calc(var(--bottom) + 117px)}
-  #surfaceActions #surfaceLaunch,#surfaceActions kbd,#roverKeys,#roverPanel kbd {display:none}
+  #surfaceActions #surfaceLaunch,#surfaceActions kbd,#roverPanel kbd {display:none}
   #surfaceActions button {min-height:42px;font-size:12px;padding:0 10px;gap:5px}
   #roverScan {min-width:150px;min-height:54px;padding:0 8px}
   #roverReadings,#roverHome {padding:10px 11px;font-size:12px;min-width:0}
@@ -492,9 +514,6 @@ dialog button{touch-action:manipulation}
   #hud:not(.roving)[data-landed]:not([data-landed=""]) #center {
     top:calc(4vh + 249px);left:var(--gap);transform:none
   }
-}
-@media(max-width:470px) {
-  #hud.roving #center {left:calc(100% - var(--gap) - 215px)}
 }
 @media(max-width:560px) {
   #surfaceActions {bottom:calc(var(--bottom) + 110px)}
@@ -566,7 +585,7 @@ dialog button{touch-action:manipulation}
 
 /* One compact bay readout below the tools. Panel and track follow the
    vehicle's simulated phase, including reversals and paused photography. */
-#hud.transferring :is(#touch,#roverKeys,#roverReadings,#roverCompass,#roverRecall,#roverScan,#message) {display:none}
+#hud.transferring :is(#touch,#roverReadings,#roverCompass,#roverRecall,#roverScan,#message) {display:none}
 #hud.transferring #roverHome {
   --accent:var(--ice);
   display:flex;align-items:center;gap:16px;min-width:0;width:min(322px,calc(100vw - 2 * var(--gap)));

@@ -191,7 +191,7 @@ export function createNavigation(bodies,state,ui,menu) {
   $('direction').onclick=()=>{draft.direction*=-1;preview();};
   $('orbitStart').onclick=()=>start(state.landed?'launch':'orbit');
   $('landStart').onclick=()=>start('land');
-  $('plan').onclick=$('replan').onclick=$('planFromMenu').onclick=()=>menu('planner');
+  $('plan').onclick=$('replan').onclick=()=>menu('planner');
   $('abort').onclick=()=>stop();
   $('fold').onclick=()=>{
     folded = !folded;

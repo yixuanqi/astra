@@ -140,7 +140,7 @@ export function instruments(bodies,rig) {
     if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':'冰面滑行　·　可制动或升空');
     if (e.kind==='land') {
       const status=water?'平稳溅落':'冰面着陆';
-      tell(touch.matches ? status : body.name+'　·　'+status+'　　E 下放探测车　空格升空');
+      tell(touch.matches ? status : body.name+'　·　'+status);
     }
   }
   function environment(field,peaks) {

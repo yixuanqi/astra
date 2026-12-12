@@ -78,7 +78,7 @@ export function createRoverUI(rover,actions) {
     $('stick').setAttribute('aria-label',driving?'拖动前进、倒车和转向':'拖动转向和俯仰');
     for (const [id,pair] of Object.entries(buttons)) text($(id),pair[Number(driving)]);
     text($('guide').querySelector('h1'),driving?'地表探索已暂停':'飞行已暂停');
-    text($('guide').querySelector('small'),driving?'ASTRA　/　ROVER':'ASTRA　/　FLIGHT');
+    text($('guide').querySelector('small'),driving?'ASTRA　/　地表设置':'ASTRA　/　飞行设置');
     text($('shipToggle'),driving?'载具':'火箭');
   }
 
