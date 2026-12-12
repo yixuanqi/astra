@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 ships Chromium and system dependency lists for 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -24,8 +25,9 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run check
+        id: web
       - name: Save browser evidence
-        if: always()
+        if: always() && steps.web.outcome != 'skipped'
         uses: actions/upload-artifact@v6
         with:
           name: astra-browser
