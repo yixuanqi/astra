@@ -7,3 +7,4 @@
 /.astra-probe-*/
 npm-debug.log*
 .DS_Store
+/debug.log

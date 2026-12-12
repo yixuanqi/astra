@@ -92,6 +92,8 @@ async function routes() {
     {keys:[['d',5],['ArrowUp',2],[null,5],['Shift',56],['Space',26],['f',10]],ids:'rings'},
   ]) {
     await open(hardware?1280:640,hardware?720:360);
+    // A scripted 100 ms frame isn't a slow GPU. Lock the requested pixel density.
+    await press('Escape'); await click('auto'); await click('resume'); await fly(null,1);
     for(const [key,n] of route.keys) {
       if(key==='Shift') {
         await fly(key,29); await capture('cruise'); await fly(key,n-29);
@@ -134,6 +136,20 @@ async function recovery() {
   await fly('w',6);
   assert.ok((await state()).speed > before.speed);
   await capture('context-restored');
+  await press('r');
+  await fly('a',5); await fly(null,5);
+  await page.keyboard.down('w');
+  await fly(null,32);
+  assert.equal((await state()).danger,'true');
+  await capture('approach-warning');
+  await fly(null,6);
+  const returned = await state();
+  assert.equal(returned.recoveries,'2');
+  assert.equal(returned.throttle,'0');
+  assert.ok(Math.abs(Number(returned.z))<.4);
+  assert.equal(returned.discoveries,'blue,belt');
+  await page.keyboard.up('w');
+  await capture('safe-return');
   await page.close();
   await open(640,360,()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('denied');}}));
   await fly('f',10); await press('r'); await fly(null,1); await press('l');

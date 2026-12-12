@@ -41,9 +41,11 @@ export function instruments(bodies,rig) {
       arrow.textContent = outside ? '➜' : '◇';
       arrow.style.transform = 'rotate('+(outside?angle:0)+'rad)';
       name.textContent = body.name+' · '+Math.round(distance)+' u';
-      const left = T.MathUtils.clamp((1+v.x)*innerWidth/2,82,innerWidth-82);
+      let left = T.MathUtils.clamp((1+v.x)*innerWidth/2,82,innerWidth-82);
       const top = (1-v.y)*innerHeight/2-(outside?0:32);
       // Resolve crowded off-screen clusters without covering flight controls.
+      if (!rig.cockpit && Math.abs(left-innerWidth/2)<125 && top>innerHeight*.55 && top<innerHeight*.82)
+        left = T.MathUtils.clamp(innerWidth/2+(left<=innerWidth/2?-1:1)*154,82,innerWidth-82);
       let y = top;
       for (let step=0;step<18;step++) {
         y = top+Math.ceil(step/2)*(step%2?26:-26);
@@ -75,7 +77,7 @@ export function instruments(bodies,rig) {
     write('heading',String((degrees+360)%360).padStart(3,'0')+'°');
     write('speed',speed.toFixed(2));
     $('bar').firstElementChild.style.width = Math.min(100,speed/flightConfig.cruiseSpeed*100)+'%';
-    write('motion',s.braking?'全向制动':s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':speed>13?'高速滑行':'惯性滑行');
+    write('motion',s.braking?'全向制动':s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
     $('center').hidden = !rig.looking;
     write('target',focus?.name ?? '搜索信号');
     write('distance',focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u' : '朝向附近天体');
@@ -89,7 +91,8 @@ export function instruments(bodies,rig) {
       v.fromArray(b.position).sub(camera.position);
       const gap = v.length()-b.radius, closing = v.normalize().dot(velocity);
       const stop = closing*closing/(2*flightConfig.brakeAccel);
-      if (gap<3 || (closing>0 && gap<stop+closing*.9+2))
+      const miss = (gap+b.radius)*Math.sqrt(Math.max(0,1-(closing/Math.max(.001,speed))**2));
+      if (gap<3 || (closing>0 && miss<b.radius+3 && gap<stop+closing*.9+2))
         warning = b.name+'　距边界 '+gap.toFixed(1)+' u　注意避让';
     }
     write('caution',warning);

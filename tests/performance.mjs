@@ -9,11 +9,12 @@ import {flightConfig} from '../src/tuning.mjs';
 import {startServer} from '../tools/serve.mjs';
 import {launchBrowser} from './launch.mjs';
 
+const tier = process.argv.includes('--high') ? 'high' : 'low';
 const mobile = process.argv.includes('--mobile');
 const hardware = process.argv.includes('--hardware');
 const viewport = mobile ? {width:390, height:844} : {width:1366, height:768};
 const output = fileURLToPath(new URL('../reports/browser/', import.meta.url));
-const name = 'performance-' + (hardware ? 'hardware' : 'software') + (mobile ? '-mobile' : '');
+const name = 'performance-' + (hardware ? 'hardware' : 'software') + (mobile ? '-mobile' : '') + (tier==='high'?'-high':'');
 const file = join(output, name + '.json');
 const duration = 60_000;
 const heapBudget = 8 * 1024 * 1024;
@@ -127,7 +128,7 @@ async function measure(browser, url, scene) {
     if (res.status() >= 400) report.errors.push(res.status() + ' ' + res.url());
   });
   try {
-    await page.goto(url + '?quality=low&metrics=1');
+    await page.goto(url + '?quality='+tier+'&metrics=1');
     await page.waitForFunction(() => Number(document.querySelector('#hud').dataset.tick) > 0);
     trace.graphics = await page.evaluate(() => {
       const gl = document.querySelector('#space').getContext('webgl2');
@@ -158,7 +159,7 @@ async function measure(browser, url, scene) {
     assert.ok(trace.summary.postGcGrowthBytes <= heapBudget, 'unexpected retained heap growth');
     assert.ok(trace.samples[0].z < (scene === 'far' ? -165 : 0));
     for (const [i, current] of trace.samples.entries()) {
-      assert.equal(current.quality, 'low');
+      assert.equal(current.quality, tier);
       assert.equal(current.recoveries, 0);
       assert.equal(current.throttle, 0);
       assert.ok([current.x,current.y,current.z].every(Number.isFinite));

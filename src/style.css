@@ -177,6 +177,9 @@ dialog{scrollbar-width:thin;scrollbar-color:#7393a4 transparent}
   #telemetry{left:var(--gap);top:60px}
 }
 @media(max-height:500px){header{top:max(env(safe-area-inset-top),9px)}}
+@media (min-width:761px){
+  #hud[data-cabin=true] #telemetry{bottom:calc(var(--bottom) + 28px)}
+}
 #hud[data-cabin=true]{background:linear-gradient(#01051263,transparent 17%,transparent 81%,#0106102e)}
 #hud[data-cabin=true] #scan{bottom:21%;min-height:44px;padding-block:4px}
 #hud[data-cabin=true][data-taught=true] #scan:not(.pressed){opacity:.74}

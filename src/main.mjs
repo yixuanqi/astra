@@ -34,7 +34,8 @@ function fallback(message) {
 }
 
 function start() {
-  const context = canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+  const antialias = params.get('quality') !== 'low' && !matchMedia('(pointer:coarse)').matches;
+  const context = canvas.getContext('webgl2',{alpha:false,antialias,powerPreference:'high-performance'});
   if (!context) return fallback('请在支持 WebGL 2 的浏览器中启用硬件加速。');
   const metrics = params.has('metrics');
   const renderer = new THREE.WebGLRenderer({canvas,context});
@@ -81,6 +82,7 @@ function start() {
   }
   function freeze() {
     input.release();
+    command = input.read(prefs.assist);
     last = 0;
     sound.pause(paused || photo || lost);
     sim.setPaused(paused || photo || lost);

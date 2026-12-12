@@ -5,13 +5,16 @@ export function createRig() {
   const camera = new T.PerspectiveCamera(56,1,.006,5000);
   const chase = new T.PerspectiveCamera(39,1,.1,60);
   const ship = new T.Quaternion(), follow = new T.Quaternion(), swivel = new T.Quaternion();
+  const relative = new T.Quaternion();
   const local = new T.Vector3(), angles = new T.Euler(0,0,0,'YXZ');
   const base = new T.Vector3(1.55,13.85,7.15);
   let pitch = 0, yaw = 0, zoom = 1, speed = 0, reset = true, cockpit = false, fov = 56;
   function resize(width,height) {
     camera.aspect = chase.aspect = width / height;
     fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(.49/camera.aspect)),56,105);
-    chase.setViewOffset(width,height,0,-.165*height,width,height);
+    // Leave space under the exhaust for the portrait scan control.
+    const offset = width <= 510 && height>width ? .124 : .165;
+    chase.setViewOffset(width,height,0,-offset*height,width,height);
   }
   function center() {
     yaw = pitch = speed = 0;
@@ -37,10 +40,11 @@ export function createRig() {
     }
     // Foreground model has its own artistic scale. Rotate the eye around the
     // local rocket, preserving the world-camera attitude error during turns.
-    chase.position.copy(base).applyQuaternion(swivel).multiplyScalar(1+speed*.15);
-    chase.up.set(0,1,0).applyQuaternion(swivel);
+    relative.copy(ship).invert().multiply(camera.quaternion);
+    chase.position.copy(base).applyQuaternion(relative).multiplyScalar(1+speed*.15);
+    chase.up.set(0,1,0).applyQuaternion(relative);
     chase.lookAt(0,0,0);
-    local.fromArray(s.forward).applyQuaternion(ship.copy(camera.quaternion).invert());
+    local.set(0,0,-1).applyQuaternion(relative.invert());
     return local;
   }
   return {camera,chase,resize,center,update,
@@ -55,7 +59,7 @@ export function createRig() {
 }
 
 // Model the inside of the rocket's brass porthole, with a recessed attitude
-// instrument. The frame turns out of view when the pilot looks to the side.
+// instrument. Limit parallax so the lip stays around the viewport while looking.
 export function createCabin() {
   const scene = new T.Scene(), view = new T.PerspectiveCamera(60,1,.05,20);
   const frame = new T.Group(), consoleGroup = new T.Group();
