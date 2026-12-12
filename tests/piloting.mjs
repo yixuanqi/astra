@@ -355,6 +355,9 @@ async function touch() {
   assert.equal(lifted.landed,''); assert.equal(lifted.plan,''); assert.ok(lifted.speed>.4);
   await openPlanner();await click('orbitStart');await frames();
   await click('fold');await capture('phone-compact');
+  const arrow=await page.locator('#drift.edge').boundingBox();
+  const folded=await page.locator('#flightPlan.folded').boundingBox();
+  assert.ok(arrow && folded && arrow.y>=folded.y+folded.height,'folded planner covered the velocity marker');
   await page.setViewportSize({width:844,height:390});
   await page.waitForFunction(()=>innerWidth===844 && innerHeight===390);
   await frames();

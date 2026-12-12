@@ -173,7 +173,8 @@ export function instruments(bodies,rig) {
       node.style.setProperty('--angle',Math.atan2(-local.y*innerHeight,local.x*innerWidth)+'rad');
     }
     node.style.left = (1+local.x)*50+'%';
-    node.style.top = (1-local.y)*50+'%';
+    const top = (1-local.y)*50+'%';
+    node.style.top = outside && edge ? 'max(var(--edge-clearance,0px),'+top+')' : top;
   }
   function update(s,command,nose) {
     reportContact(s);

@@ -128,7 +128,7 @@ async function layout(name, width, height) {
   await page.locator('#pause').tap();
   await until('paused',true);
   assert.ok(await page.locator('#guide #flightTools').isVisible());
-  Object.assign(boxes,await controlBoxes(['plan','view','photo','map','log','hide']));
+  Object.assign(boxes,await controlBoxes(['plan','view','photo','map','log','hide','resume']));
   for (const [id,box] of Object.entries(boxes)) {
     assert.ok(box.inside && box.hit && box.width >= 32 && box.height >= 32,
       name+' #'+id+' unreachable or clipped '+JSON.stringify(box));
@@ -258,6 +258,13 @@ async function switches() {
   assert.equal(report.audio.contexts.length,0);
   assert.equal(await page.locator('#hud :is(#identity,#hint,#roverKeys,#flightTools)').count(),0);
   await page.locator('#pause').click();
+  const original=page.viewportSize();
+  await page.setViewportSize({width:1242,height:608});
+  const {resume}=await controlBoxes(['resume']);
+  assert.ok(resume.inside && resume.hit,'resume outside the short desktop viewport');
+  assert.ok(await page.locator('#panel').evaluate(p=>p.scrollHeight<=p.clientHeight+1),
+    'collapsed flight settings should fit the desktop');
+  await page.setViewportSize(original);
   const summary=page.locator('#instructions > summary');
   assert.ok(await page.locator('#flightHelp').isHidden());
   await summary.click();

@@ -353,13 +353,45 @@ dialog button{touch-action:manipulation}
   #instructions {padding:0 6px}
   #safeInfo {font-size:10px;letter-spacing:0}
 }
-@media(max-height:500px) {
-  #panel[data-section=guide] {padding-block:12px}
+@media(max-height:720px) {
+  #panel[data-section=guide] {padding-block:12px;max-height:96dvh}
+  #guide .options button {min-height:38px}
+  #guide #modeHelp {min-height:0;padding:7px 10px;font-size:12px;line-height:1.6;margin:7px 0}
+  .returnOptions {padding-top:8px;margin-top:8px}
+  #panel[data-section=guide] #resume {margin-top:8px}
   #guide h1 {font-size:18px;margin:1px 0 8px}
   #flightTools button {padding-block:6px;gap:3px}
-  #instructions {margin:8px 0}
+  #instructions {margin:7px 0}
+  #instructions summary {min-height:40px}
+}
+@media(max-width:510px) and (max-height:720px) {
+  #panel[data-section=guide] {padding:10px 11px}
+  #guide .options {gap:5px}
+  #guide .options button {min-height:36px}
+  #flightTools {gap:5px}
+  #flightTools button {min-height:39px}
 }
 #guide p { font-size:13px }
+@media(min-width:720px) and (max-height:510px) {
+  #panel[data-section=guide] {width:min(94vw,812px);padding:10px 18px}
+  #panel[data-section=guide] #close {top:9px}
+  #guide {display:grid;grid-template-columns:1fr 1fr;column-gap:18px;
+    grid-template-areas:"label label" "title title" "tools modes" "tools help" "manual options" "return options";
+    align-items:start}
+  #guide > small {grid-area:label}
+  #guide h1 {grid-area:title}
+  #flightTools {grid-area:tools;grid-template-columns:repeat(3,1fr);gap:6px}
+  #flightTools button {flex-direction:row;gap:6px}
+  #panel.roving #flightTools button {flex-direction:column}
+  #instructions {grid-area:manual;margin:6px 0;padding:0 7px}
+  #guide .returnOptions {grid-area:return;margin:0;padding:0;border:0}
+  #guide .returnOptions button {font-size:12px}
+  #guideModes {grid-area:modes}
+  #modeHelp {grid-area:help}
+  #guide .options {grid-area:options;grid-template-columns:1fr 1fr;gap:5px}
+  #guide dl {grid-template-columns:auto 1fr}
+  #panel.roving #guide {grid-template-areas:"label label" "title title" "tools options" "manual options" "return options"}
+}
 @media(pointer:coarse),(max-width:760px) {
   #burn kbd {display:none}
   #burn { min-width:78px; flex:1.5 }
@@ -377,6 +409,11 @@ dialog button{touch-action:manipulation}
 }
 @media(max-width:560px) {
   #flightPlan { width:min(228px,calc(100vw - 121px)) }
+  #flightPlan.folded {top:max(10px,env(safe-area-inset-top));padding-block:5px 8px}
+  /* Keep off-screen arrows below the folded burn controls on short phones. */
+  #hud:has(#flightPlan.folded:not([hidden])) :is(#drift,#aim).edge {
+    --edge-clearance:calc(max(10px,env(safe-area-inset-top)) + 115px)
+  }
   #panel[data-section=planner] { padding:18px 15px }
   #routeSummary { gap:9px; font-size:11px }
   .readings div { font-size:11px }
