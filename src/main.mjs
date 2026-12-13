@@ -526,13 +526,13 @@ function start() {
     rim.intensity=2.5*shade+2.4*medium.aurora+4*medium.beam;
     rim.color.setRGB(.216+1.8*medium.heat+medium.pressure,
       .59+.4*medium.aurora-.28*medium.heat,1-.8*medium.heat-.55*medium.pressure);
-    world.update(state.time,state,quality.tier,prefs.motion,rig.camera);
+    world.update(state.time,state,quality.tier,prefs.motion && !photo,rig.camera);
     navigation.draw(!photo && !clean,prefs.predict);
     chart.forecast(state,prefs.predict && !photo && !clean && !state.landed);
     if (metrics) renderer.info.reset();
     renderer.clear();
     if(!ground.submerged){
-      sky.render(renderer,rig.camera,state.time,hole,quality.tier,state);
+      sky.render(renderer,rig.camera,state.time,hole,quality.tier,state,prefs.motion);
       renderer.render(world.scene,rig.camera);
     }
     if (ground.active) renderer.render(ground.scene,rig.camera);

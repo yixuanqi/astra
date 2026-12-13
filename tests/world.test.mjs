@@ -242,3 +242,39 @@ test('quality and motion updates reuse scenery resources and release each exactl
   assert.equal(released.size,before.size);
   assert.equal(scene.children.length,0);
 });
+
+test('travel scenery keeps its world coordinates through reversal, quality changes and landing',()=>{
+  const camera=new PerspectiveCamera(56,16/9,.2,8000), world=createWorld(bodies);
+  const at=name=>world.scene.getObjectByName(name);
+  const clouds=at('filaments'), ice=at('ice-grains');
+  const matrices=clouds.instanceMatrix.array.slice();
+  const clusters=ice.geometry.attributes.position.array.slice();
+  const near=at('parallax').material.uniforms, middle=at('midfield').material.uniforms;
+  const state=Object.freeze({throttle:0,velocity:Object.freeze([0,0,19.5])});
+  const view=(x,tier='high',motion=true)=>{
+    camera.position.set(x,-271,826);
+    world.update(10,state,tier,motion,camera);
+    return [near,middle].map(u=>u.uCell.value.toArray());
+  };
+  const start=view(-1700);
+  assert.equal(near.uGain.value,1);
+  assert.deepEqual(middle.uVelocity.value.toArray(),state.velocity);
+  assert.notDeepEqual(view(9000,'low'),start);
+  assert.equal(at('midfield').geometry.instanceCount,sceneryQuality.low.midfield);
+  assert.equal(clouds.material.uniforms.uSteps.value,sceneryQuality.low.wispSamples);
+  assert.deepEqual(view(-1700,'high',false),start);
+  assert.equal(near.uGain.value,0);
+  assert.ok(middle.uGain.value>0 && middle.uGain.value<1);
+  assert.equal(middle.uVelocity.value.length(),0);
+  assert.deepEqual(view(-1700),start);
+  assert.deepEqual(clouds.instanceMatrix.array,matrices);
+  assert.deepEqual(ice.geometry.attributes.position.array,clusters);
+  for(const body of bodies.filter(b=>['ocean','rock','rogue'].includes(b.kind))) {
+    camera.position.fromArray(body.position);
+    camera.position.y+=body.radius+.1;
+    world.update(11,state,'low',true,camera);
+    assert.equal(near.uGain.value,0);
+    assert.equal(middle.uGain.value,0);
+  }
+  world.dispose();
+});

@@ -47,7 +47,7 @@ uniform mat4 uClipFromLocal;
 uniform float uTime;
 uniform highp sampler3D uTurbulence;
 uniform vec3 uDiskRight, uDiskNormal, uDiskForward;
-uniform bool uLow, uLensing;
+uniform bool uLow, uLensing, uVariableStars;
 uniform int uRaySteps;
 uniform float uRayStride;
 const float uDiskInner = 2.2;
@@ -96,7 +96,7 @@ vec3 starColorTemp(float t) {
   return mix(warmGold, deepAmber, (t - 0.72) / 0.28);
 }
 
-vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float radius, float angle) {
+vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float radius, float angle, bool variable) {
   vec3 p = dir * scale;
   vec3 cell = floor(p);
   vec3 f = fract(p);
@@ -116,6 +116,11 @@ vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float 
   float halo = exp(-d2 / (r2 * 8.5)) * 0.12 * smoothstep(0.68, 1.0, prob);
   mag *= 1. - smoothstep(.28, 1.25, pixel);
 
+  // A few resolved stars vary slowly. The source cell fixes each period
+  // and phase, including across multiple images of the same lensed star.
+  if (variable && prob > .88 && fract(rnd.y * 11.) < .22) {
+    mag *= 1. + .20 * sin(uTime * (.62 + .63 * rnd.z) + 6.283185 * rnd.x);
+  }
   return starColorTemp(hash31(cell + 91.7)) * (core + halo) * mag * brightness;
 }
 
@@ -135,10 +140,10 @@ vec3 sampleDeepSpaceSky(vec3 dir, float angle) {
   col += vec3(0.19, 0.24, 0.38) * max(0.0, detail - 0.48) * band * broad * shadow;
   float spread = 0.75 + 0.82 * band * shadow;
   col += vec3(.22, .098, .048) * band * shadow * smoothstep(.56, .91, detail) * broad;
-  col += starLayer(dir, 52.0, 12.5, 3.4 * spread, 0.061, angle);
-  col += starLayer(dir, 112.0, 8.7, 1.6 * spread, 0.076, angle);
-  col += starLayer(dir, 217.0, 8.0, 0.86 * spread, 0.085, angle);
-  if (!uLow) col += starLayer(dir, 353.0, 5.2, 0.50 * band * shadow, 0.115, angle);
+  col += starLayer(dir, 52.0, 12.5, 3.58 * spread, 0.061, angle, uVariableStars);
+  col += starLayer(dir, 112.0, 8.7, 1.46 * spread, 0.076, angle, false);
+  col += starLayer(dir, 217.0, 8.0, 0.69 * spread, 0.085, angle, false);
+  if (!uLow) col += starLayer(dir, 353.0, 5.2, 0.38 * band * shadow, 0.115, angle, false);
   col *= 1. - .49 * smoothstep(.03, .27, angle);
   return col;
 }
@@ -432,6 +437,7 @@ export function createSky() {
     uRaySteps: { value: 0 },
     uRayStride: { value: 0 },
     uLensing: { value: true },
+    uVariableStars: { value: true },
   };
   const material = new THREE.RawShaderMaterial({
     uniforms, vertexShader, fragmentShader, glslVersion: THREE.GLSL3,
@@ -449,7 +455,7 @@ export function createSky() {
   const alignment = new THREE.Quaternion();
   const model = new THREE.Matrix4();
 
-  function render(renderer, camera, elapsedSeconds, body, quality, state) {
+  function render(renderer, camera, elapsedSeconds, body, quality, state, motion=true) {
     camera.updateWorldMatrix(true, false);
     const rs = body.opticalRadius ?? body.radius * .5;
     center.fromArray(body.position);
@@ -478,6 +484,7 @@ export function createSky() {
     uniforms.uRaySteps.value = raySteps;
     uniforms.uRayStride.value = rayStride;
     uniforms.uLensing.value = body.lensing !== false;
+    uniforms.uVariableStars.value = motion;
     uniforms.uTime.value = elapsedSeconds;
     renderer.render(scene, camera);
   }

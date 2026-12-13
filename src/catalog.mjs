@@ -100,6 +100,6 @@ export function expandLayout() {
 export const bodies=expandLayout();
 
 export const sceneryQuality = {
-  high:{raySteps:120, rayStride:.118, nebulaSamples:24, streaks:840, cloudLayers:6},
-  low:{raySteps:78, rayStride:.188, nebulaSamples:12, streaks:480, cloudLayers:4},
+  high:{raySteps:120, rayStride:.118, nebulaSamples:24, streaks:1050, midfield:6100, wispSamples:7, cloudLayers:6},
+  low:{raySteps:78, rayStride:.188, nebulaSamples:12, streaks:660, midfield:3650, wispSamples:4, cloudLayers:4},
 };

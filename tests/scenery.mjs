@@ -24,7 +24,7 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path === '/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
-    if (['/world.mjs','/surface.mjs','/echo-bay.mjs','/rock.mjs','/catalog.mjs','/sky.mjs','/phenomena.mjs','/three.js',
+    if (['/world.mjs', '/starlanes.mjs','/surface.mjs','/echo-bay.mjs','/rock.mjs','/catalog.mjs','/sky.mjs','/phenomena.mjs','/three.js',
       '/tuning.mjs','/environment.mjs','/encounters.mjs','/layout.mjs','/camera.mjs'].includes(path)) {
       return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
         'node_modules/three/build/three.module.min.js':'src'+path)});
@@ -51,8 +51,8 @@ try {
     const camera = new THREE.PerspectiveCamera(56,w/h,.02,8000);
     const at = id => bodies.find(b => b.id===id);
     let pixels = new Uint8Array(w*h*4);
-    let last;
-    window.draw = ({id,eye,time,quality,velocity,motion,focus,withoutBelt,withoutSpray}) => {
+    let last, reference;
+    window.draw = ({id,eye,time,quality,velocity,motion,focus,withoutBelt,withoutSpray,withoutLanes=false,remember=false,compare=false}) => {
       if (innerWidth!==w || innerHeight!==h) {
         w=innerWidth; h=innerHeight;
         renderer.setSize(w,h);
@@ -75,8 +75,9 @@ try {
       const position = camera.position.toArray();
       const state = {position,velocity,environment:field.sample(position,time)};
       world.update(time,state,quality,motion,camera);
+      for(const key of ['filaments','ice-grains']) world.scene.getObjectByName(key).visible=!withoutLanes;
       renderer.clear();
-      sky.render(renderer,camera,time,at('hole'),quality,state);
+      sky.render(renderer,camera,time,at('hole'),quality,state,motion);
       renderer.render(world.scene,camera);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       const stats = {warm:0,cool:0,mint:0,rose:0,bright:0,clipped:0,changed:0,peak:0,core:0};
@@ -95,10 +96,48 @@ try {
         if (Math.min(r,g,b)>253) ++stats.clipped;
         if (last && Math.abs(r-last[i])+Math.abs(g-last[i+1])+Math.abs(b-last[i+2])>40) ++stats.changed;
       }
+      if(remember) reference=pixels.slice();
+      if(compare) stats.identical=reference.every((v,i)=>pixels[i]===v);
       last = pixels.slice();
       return {stats,position,environment:state.environment,target:target.toArray(),error:gl.getError(),
         tick:Math.round(time*120),fov:camera.fov,buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],dpr:devicePixelRatio,
         programs:renderer.info.programs.length,...renderer.info.memory};
+    };
+    // Read back a single real grain in each batch. Slide the eye laterally
+    // without yaw, keeping projection and simulation time locked.
+    window.flow = (name,quality) => {
+      const mesh = world.scene.getObjectByName(name);
+      const seed = new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.grain,0);
+      const {uLattice,uSpan} = mesh.material.uniforms;
+      const reference = seed.multiplyScalar(uSpan.value).applyMatrix3(uLattice.value);
+      const range = name==='parallax' ? 8 : 80;
+      camera.quaternion.identity();
+      camera.layers.set(1);
+      mesh.layers.set(1);
+      const sample = (dx,vx,motion=true) => {
+        camera.position.copy(reference).add(new THREE.Vector3(-.52*range+dx,0,range));
+        const state = {position:camera.position.toArray(),velocity:[vx,0,0]};
+        world.update(1,state,quality,motion,camera);
+        mesh.geometry.instanceCount = 1;
+        renderer.clear();
+        renderer.render(world.scene,camera);
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        let weight=0,weighted=0,width=0;
+        for(let x=0;x<w;x++) {
+          let column=0;
+          for(let y=0;y<h;y++) column+=pixels[4*(y*w+x)+1];
+          if(column>2) width++;
+          weight+=column;
+          weighted+=column*x;
+        }
+        return {center:weight ? weighted/weight : null,weight,width};
+      };
+      const rest=sample(0,0), side=sample(.24,0), back=sample(0,0);
+      const slow=sample(0,5), normal=sample(0,13), approach=sample(0,19.5);
+      const fast=sample(0,32), reverse=sample(0,-32), reduced=sample(0,32,false);
+      mesh.layers.set(0);
+      camera.layers.set(0);
+      return {name,quality,rest,side,back,slow,normal,approach,fast,reverse,reduced,error:gl.getError()};
     };
     window.release = () => {
       world.dispose();
@@ -205,6 +244,36 @@ try {
   await passage('occultation','dusk',chord(span.multiplyScalar(.55),across,30),'eclipse',{focus:'dawn'});
   await capture('deep-ice','drift',[0,0,8100]);
   await capture('deep-ice-return','drift',[0,0,7900]);
+  // Same bearing, position, time and speed as the 565 u approach, then
+  // isolate each motion cue and check the return path is deterministic.
+  const heading = xyz('ochre').normalize();
+  const eye = heading.clone().multiplyScalar(-573).toArray();
+  const velocity = heading.clone().multiplyScalar(19.5).toArray();
+  await capture('wind-control','ochre',eye,{velocity,withoutLanes:true});
+  const wind = await capture('wind','ochre',eye,{velocity,remember:true});
+  assert.ok(wind.changed>3500 && wind.peak>100,'visible filament with a resolved destination');
+  const still = await capture('wind-fixed','ochre',eye,{velocity});
+  assert.equal(still.changed,0,'paused frame');
+  await capture('ice-tail','ochre',heading.clone().multiplyScalar(700-xyz('ochre').length()).toArray(),{velocity});
+  const again = await capture('wind-return','ochre',eye,{velocity,compare:true});
+  assert.ok(again.identical,'retracing a previous position restores the entire field');
+  report.flow=[];
+  for(const quality of ['low','high']) {
+    const measure = name=>page.evaluate(args=>window.flow(...args),[name,quality]);
+    const near=await measure('parallax'), middle=await measure('midfield');
+    report.flow.push(near,middle);
+    for(const m of [near,middle]) {
+      assert.equal(m.error,0);
+      assert.deepEqual(m.rest,m.back);
+      assert.ok(m.rest.weight>0 && m.side.weight>0 && m.side.center<m.rest.center,'sideways parallax');
+      assert.ok(m.reverse.center<m.rest.center && m.fast.center>m.rest.center,'inertial direction');
+      assert.ok(m.reduced.width<=m.rest.width,'no trails with motion off');
+    }
+    assert.ok(near.rest.center-near.side.center>6*(middle.rest.center-middle.side.center),'depth ordering');
+    assert.ok(near.reduced.weight===0 && middle.reduced.weight>0);
+    assert.ok(near.slow.width<near.normal.width && near.normal.width<near.approach.width &&
+      near.approach.width<near.fast.width,'progressive trail exposure');
+  }
   report.released = await page.evaluate(() => window.release());
   assert.deepEqual(report.released,{geometries:0,textures:0,programs:0});
   for (const {stats,name,buffer} of report.shots) {

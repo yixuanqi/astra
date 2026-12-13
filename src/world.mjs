@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {sceneryQuality} from './catalog.mjs';
+import {createStarLanes} from './starlanes.mjs';
 import {addPhenomenon} from './phenomena.mjs';
 import {addSurface} from './surface.mjs';
 import {createSpray,createDistantLights} from './encounters.mjs';
@@ -60,59 +61,6 @@ function grains(points) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   return new THREE.Points(geometry, material);
-}
-
-// Draw one camera-facing quad per world-anchored mote. Project its previous
-// position during a short exposure, retaining the direction of any sideslip.
-function parallax() {
-  const random = generator(773);
-  const geometry = new THREE.InstancedBufferGeometry();
-  const seeds = Float32Array.from({length:sceneryQuality.high.streaks*3}, () => random()*30.);
-  geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds,3));
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute([
-    0,-1,0, 1,-1,0, 1,1,0, 0,1,0,
-  ],3));
-  geometry.setIndex([0,1,2,0,2,3]);
-  geometry.instanceCount = sceneryQuality.high.streaks;
-  const material = new THREE.ShaderMaterial({
-    uniforms:{uVelocity:{value:new V()},uCell:{value:new V()}},
-    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-    vertexShader: /* glsl */ `
-      attribute vec3 seed;
-      uniform vec3 uVelocity, uCell;
-      varying float alpha;
-      varying vec2 shape;
-      void main() {
-        vec3 worldOffset = mod(seed - uCell + 15.,30.) - 15.;
-        vec3 eye = mat3(viewMatrix)*worldOffset;
-        vec3 vel = mat3(viewMatrix)*uVelocity;
-        float d = length(eye);
-        float speed = smoothstep(3.,30.,length(vel));
-        float b = fract(seed.x*31.76);
-        alpha = (.16 + .31*b + .22*speed) * (1.-smoothstep(9.,14.8,d)) * smoothstep(.45,2.,-eye.z);
-        vec2 motion = vel.xy - eye.xy*vel.z/min(-.5,eye.z);
-        vec2 axis = length(motion) > .0001 ? normalize(motion) : vec2(1.,0.);
-        vec2 perp = vec2(-axis.y,axis.x);
-        float width = .004+.0023*d;
-        vec2 proj = axis * (width*(2.*position.x-1.) + position.x*.033*length(motion)*speed);
-        eye.xy += proj + position.y * perp * width;
-        shape = position.xy;
-        gl_Position = projectionMatrix*vec4(eye,1.);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying float alpha;
-      varying vec2 shape;
-      void main() {
-        float glow = (1.-abs(shape.y)) * smoothstep(0.,.19,shape.x) * (1.-smoothstep(.26,1.,shape.x));
-        gl_FragColor = vec4(.64,.84,1.,glow*alpha);
-      }
-    `,
-  });
-  const motes = new THREE.Mesh(geometry,material);
-  motes.frustumCulled = false;
-  motes.name = 'parallax';
-  return motes;
 }
 
 function rockShape(seed) {
@@ -219,11 +167,11 @@ export function createWorld(bodies) {
       if (step) animate.push(step);
     }
   }
-  const motes = parallax();
+  const lanes = createStarLanes(scene,bodies,field,generator(773));
   const sun = new THREE.DirectionalLight(0xffe3c1, 3.5);
   sun.position.copy(SUN);
   const sky = new THREE.HemisphereLight(0xb7d6ff, 0x485da8, 1.04);
-  scene.add(motes,spray.points,distant.lights,sun,sky);
+  scene.add(spray.points,distant.lights,sun,sky);
 
   // Both meshes are persistent. Switch near 14 CSS px diameter, where the
   // projected sagitta of the coarse globe is less than 0.03 CSS px.
@@ -238,6 +186,7 @@ export function createWorld(bodies) {
     const ratio = renderer.getPixelRatio?.() ?? 1;
     const focal = .5*camera.projectionMatrix.elements[5]*renderer.getDrawingBufferSize(size).y/ratio;
     distant.update(camera,focal,ratio);
+    lanes.resize(size.y);
     for (const {object,level} of roots) object.visible = level.resolved;
     for (const mesh of spheres) {
       const uniforms = mesh.material.uniforms;
@@ -258,14 +207,9 @@ export function createWorld(bodies) {
     if (camera) {
       // Subtract in CPU double precision before uploading the offset.
       for (const {center,offset} of eyes) offset.subVectors(camera.position,center);
-      const {x,y,z} = camera.position;
-      motes.material.uniforms.uCell.value.set(x%30,y%30,z%30);
     }
     for (const step of animate) step(seconds);
-    motes.geometry.instanceCount = settings.streaks;
-    const velocity = motes.material.uniforms.uVelocity.value;
-    if (motion && state?.velocity) velocity.fromArray(state.velocity);
-    else velocity.set(0,0,0);
+    lanes.update(state,settings,motion,camera);
   }
 
   function dispose() {

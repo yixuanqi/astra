@@ -10,7 +10,8 @@ export function createRig(bodies=[]) {
   const local = new T.Vector3(), angles = new T.Euler(0,0,0,'YXZ');
   // Align the projected rocket axis with the nose reticle at rest.
   const base = new T.Vector3(0,13.85,7.15);
-  let pitch = 0, yaw = 0, zoom = 1, speed = 0, reset = true, cockpit = false, fov = 56;
+  let pitch = 0, yaw = 0, zoom = 1, reset = true, cockpit = false, fov = 56;
+  let speed, slowSpeed, recoveries;
   let returning = false;
   function resize(width,height) {
     camera.aspect = chase.aspect = width / height;
@@ -20,7 +21,7 @@ export function createRig(bodies=[]) {
     chase.setViewOffset(width,height,0,-offset*height,width,height);
   }
   function center() {
-    yaw = pitch = speed = 0;
+    yaw = pitch = 0;
     zoom = 1;
     returning = false;
     reset = true;
@@ -44,8 +45,19 @@ export function createRig(bodies=[]) {
     ship.fromArray(s.quaternion);
     if (reset || cockpit || !dynamic || photo) follow.copy(ship);
     else follow.slerp(ship,damping);
-    const fraction = dynamic && !photo ? Math.min(1,Math.hypot(...s.velocity)/flightConfig.cruiseSpeed) : 0;
-    speed = reset || !dynamic || photo ? fraction : speed+(fraction-speed)*(1-Math.exp(-dt*4));
+    // Two response times isolate changes in actual speed. This gives a brief
+    // pull on acceleration and compression on braking, with no drift at cruise.
+    // Keep both histories through look resets, but never across a rescue.
+    let travel = 0;
+    if (dynamic && !photo) {
+      const fraction = Math.min(1,Math.hypot(...s.velocity)/flightConfig.cruiseSpeed);
+      if (speed === undefined || recoveries !== s.recoveries) speed = slowSpeed = fraction;
+      speed += (fraction-speed)*(1-Math.exp(-dt*4));
+      slowSpeed += (fraction-slowSpeed)*(1-Math.exp(-dt*1.5));
+      const pulse = .12*Math.tanh(7*(speed-slowSpeed));
+      travel = speed + pulse*T.MathUtils.smoothstep(speed,0,.22);
+    } else speed = slowSpeed = undefined;
+    recoveries = s.recoveries;
     reset = false;
     if (returning && !photo) {
       const decay = dynamic ? Math.exp(-12 * dt) : 0;
@@ -59,7 +71,7 @@ export function createRig(bodies=[]) {
     swivel.setFromEuler(angles.set(pitch,yaw,0,'YXZ'));
     camera.position.fromArray(s.position);
     camera.quaternion.copy(follow).multiply(swivel);
-    const targetFov = Math.min(115,(fov+speed*10)*zoom);
+    const targetFov = Math.min(115,(fov+travel*10)*zoom);
     // Tighten the frustum in interplanetary space without clipping spray,
     // ground or the inside of the giant's cloud deck on descent.
     let clearance=Infinity;
@@ -78,7 +90,7 @@ export function createRig(bodies=[]) {
     // Foreground model has its own artistic scale. Rotate the eye around the
     // local rocket, preserving the world-camera attitude error during turns.
     relative.copy(ship).invert().multiply(camera.quaternion);
-    chase.position.copy(base).applyQuaternion(relative).multiplyScalar(1+speed*.15);
+    chase.position.copy(base).applyQuaternion(relative).multiplyScalar(1+travel*.15);
     chase.up.set(0,1,0).applyQuaternion(relative);
     chase.lookAt(0,0,0);
     local.set(0,0,-1).applyQuaternion(relative.invert());

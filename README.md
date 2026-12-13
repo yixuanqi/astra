@@ -1,10 +1,14 @@
-# ASTRA · 星海漫游　v0.8.0「引力航线」
+# ASTRA · 星海漫游　v0.9.0「星海律动」
 
 **[在线游玩 ASTRA](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。七组、十个观测对象共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## 星海律动
+
+试着按 **H** 隐藏仪表，巡航后松开 **Shift**，转过船头看星尘从哪边掠过。前往 ASTR-010 时，途中会经过蓝色云带、冰晶尾迹、紫色暗尘和暖色星风。按 **X** 制动，留意光迹怎样收短。设置中可关闭「镜头动态」。[试飞与画面分层](docs/27-starlanes.md)
 
 ## 引力航线
 
