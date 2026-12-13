@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {eachFormation,eachSite} from './landforms.mjs';
 import {surfaceRegion} from './rover.mjs';
+import {ridgeHeight,canyonNormal,canyonHome,rockRadius} from './rock.mjs';
 
 const TAU=2*Math.PI;
 // Local meshes use x,z in [-1,1], y=0 at the surface. Flat faces retain
@@ -28,6 +29,16 @@ function shape(type) {
       const r=[1,.95,.73,.36,0][row]*(.91+.12*Math.cos(17*i+row));
       const h=[-.14,.18,.56,.87,.95][row]+(row===4?0:.077*Math.cos(i*4+row));
       return [Math.cos(a)*r+.24*h,h,Math.sin(a)*r-.08*h];
+    });
+  } else if(type==='mesa') {
+    // A wind-cut pedestal and a broad, harder cap rock. Flat strata meet
+    // again at the same polygon, so the silhouette survives the low tier.
+    const ledges=[[-.44,1],[.13,.98],[.25,.81],[.48,.77],[.55,.67],[.73,.65],
+      [.755,.82],[.85,.79],[.91,.64],[.986,.61],[1,0]];
+    loft(11,ledges.length,(j,i,a)=>{
+      const [h,span]=ledges[j];
+      const r=span*(.9+.065*Math.cos(3*a)+.05*Math.sin(17*i+2*h));
+      return [r*Math.cos(a)-.095*h,h+span*.032*Math.sin(3*a+h),r*Math.sin(a)+.03*h];
     });
   } else if(type==='karst') {
     // Tide-cut notch, harder rock reaching over it and a weathered cap.
@@ -88,6 +99,7 @@ const vertexShader=/*glsl*/`
   uniform float uRadius,uDescent,uReef;
   uniform vec3 uFocus,uHome;
   attribute vec4 iSite,iAxis,iScale;
+  attribute float iRise;
   varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
   void main() {
@@ -113,7 +125,7 @@ const vertexShader=/*glsl*/`
       float miss=length(pilot+t*dir);
       float margin=iAxis.w*(iScale.w>1.5?1.32:1.04);
       float block=1.-smoothstep(margin+.004,margin+.026,miss);
-      if(iScale.w>4.5) {
+      if(iScale.w>4.5 && iScale.w<5.5) {
         // Keep the arch overhead when driving through the opening.
         block*=smoothstep(.38,.67,abs(dot(pilot,tx))/iAxis.w);
       }
@@ -124,7 +136,8 @@ const vertexShader=/*glsl*/`
       p.xz+=extent.xz*position.y*(.26*sin(iSite.w*67.));
       p.y*=1.+.16*position.x*sin(69.*iSite.w)+.22*position.z*cos(51.*iSite.w);
     }
-    vec3 pos=uRadius*up+tx*p.x+tz*p.z+up*(p.y*amount-(1.-amount)*.006);
+    if(iScale.w>5.5) p.y*=1.+.085*position.x*sin(17.*iSite.w)-.073*position.z*cos(31.*iSite.w);
+    vec3 pos=(uRadius+iRise*uReef)*up+tx*p.x+tz*p.z+up*(p.y*amount-(1.-amount)*.006);
     vec4 eye=modelViewMatrix*vec4(pos,1.);
     vLocal=position;
     vec3 n=normal/extent;
@@ -136,7 +149,7 @@ const vertexShader=/*glsl*/`
   }
 `;
 const fragmentShader=/*glsl*/`
-  uniform bool uSea;
+  uniform bool uSea,uRock;
   varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
   const vec3 sun=vec3(.815,.483,-.322);
@@ -170,7 +183,25 @@ const fragmentShader=/*glsl*/`
     float peak=smoothstep(.46,.88,.45*top+.52*h+.14*band);
     float lift=smoothstep(-.05,.27,h);
     vec3 c;
-    if(uSea) {
+    if(uRock) {
+      float grit=mineral(vLocal*vec3(9.,27.,9.)+seed*29.);
+      float seams=sin(strata*.83+2.5*grit)+.4*sin(strata*2.7);
+      vec3 hematite=mix(vec3(.125,.028,.021),vec3(.62,.192,.067),seed*.58+.42*grit);
+      c=mix(hematite,vec3(.79,.383,.133),.52*smoothstep(-.6,.9,seams));
+      c*=.58+.42*lift;
+      if(kind>5.5){
+        // Eroded pale seam and alternating basalt and oxide layers.
+        float line=h+.035*vLocal.x-.028*vLocal.z+.01*grit;
+        c=mix(c,vec3(.76,.57,.335),.78*(1.-smoothstep(.012,.032,abs(line-.586))));
+        c*=.52+.48*smoothstep(.01,.14,abs(line-.714));
+        c=mix(c,vec3(.83,.396,.126),.36*top);
+      }else if(kind>.9 && kind<1.1){
+        c=mix(vec3(.25,.111,.052),vec3(.99,.873,.618),.42*top+.56*h+.21*edge);
+        c+=vec3(.94,.754,.475)*facets;
+      }
+      c*=.36+.36*day+.9*light+.21*top;
+      c+=vec3(.29,.089,.028)*edge;
+    } else if(uSea) {
       // Weathered, ochre basalt with bright tide marks and glowing fans.
       c=mix(vec3(.019,.034,.05),vec3(.126,.077,.061),seed);
       c=mix(c,vec3(.18,.49,.28),(.08*band+.49*peak)*region);
@@ -210,7 +241,7 @@ const fragmentShader=/*glsl*/`
     c*=.56+.44*lift;
     c+=vec3(.64,.92,1.)*(.09*edge+facets*.57*day);
     float mist=smoothstep(.23,1.98,vInfo.w);
-    c=mix(c,(uSea?vec3(.086,.38,.49):vec3(.12,.27,.46))*(.23+.77*day),.72*mist);
+    c=mix(c,(uRock?vec3(.68,.255,.106):uSea?vec3(.086,.38,.49):vec3(.12,.27,.46))*(.23+.77*day),.72*mist);
     gl_FragColor=vec4(min(c,vec3(.965)),1.);
     #include <colorspace_fragment>
   }
@@ -229,8 +260,9 @@ function footprint() {
   return g;
 }
 const wakeVertex=/*glsl*/`
-  uniform float uRadius,uDescent;
+  uniform float uRadius,uDescent,uReef;
   uniform vec3 uFocus;
+  attribute float iRise;
   attribute vec4 iSite,iAxis;
   varying vec2 vP;
   varying float vFade;
@@ -239,7 +271,7 @@ const wakeVertex=/*glsl*/`
     float d=length(uFocus-up)*uRadius;
     vFade=(1.-smoothstep(1.58,1.98,d))*uDescent;
     vec3 p=up*uRadius+(iAxis.xyz*position.x+cross(iAxis.xyz,up)*position.y)*iAxis.w*2.22;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(normalize(p)*(uRadius+.000125),1.);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(normalize(p)*(uRadius+.000125+iRise*uReef),1.);
     vP=position.xy;
   }
 `;
@@ -274,46 +306,102 @@ function batch(root,g,material,capacity,patch=false) {
     return a;
   }
   const site=attribute('iSite'),axis=attribute('iAxis'),scale=patch?null:attribute('iScale');
+  const rise=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
+  rise.setUsage(T.DynamicDrawUsage);
+  g.setAttribute('iRise',rise);
   const mesh=new T.Mesh(g,material);
   mesh.frustumCulled=false;
   root.add(mesh);
   g.instanceCount=0;
   return {
     geometry:g,
-    put(x,y,z,tx,ty,tz,w,h,depth,seed,zone,kind) {
+    put(x,y,z,tx,ty,tz,w,h,depth,seed,zone,kind,height=0) {
       const i=g.instanceCount++;
+      rise.setX(i,height);
       site.setXYZW(i,x,y,z,seed);
       axis.setXYZW(i,tx,ty,tz,w);
       if(scale)scale.setXYZW(i,h,depth,zone,kind);
     },
     finish() {
-      site.needsUpdate=axis.needsUpdate=true;
+      rise.needsUpdate=site.needsUpdate=axis.needsUpdate=true;
       if(scale)scale.needsUpdate=true;
     },
   };
 }
 
+// The upper route has its own real depth. Sample the same surface as the
+// suspension and align the patch boundary to the analytic base sphere.
+function ridgePath(root) {
+  const cols=64, rows=98, count=(cols+1)*(rows+1);
+  const positions=new T.BufferAttribute(new Float32Array(count*3),3);
+  const geometry=new T.BufferGeometry(),colors=[],indices=[];
+  const normals=[];
+  for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+    const x=.115+.91*j/cols,y=.075+1.35*i/rows;
+    const n=canyonNormal(x,y),k=normals.length;
+    normals.push(n);
+    const grain=.5+.25*Math.sin(19.4*i+29.7*j)+.25*Math.cos(13.7*i-2.4*j);
+    const strata=Math.sin(21*x+3*Math.sin(y*8)+.18*grain);
+    const tint=new T.Color(0xa54f2e).lerp(new T.Color(0xe69961),.38+.21*grain+.19*strata);
+    if(surfaceRegion('ochre',n).zone===4)tint.lerp(new T.Color(0xffdf95),.7);
+    colors.push(tint.r,tint.g,tint.b,0);
+    if(i<rows && j<cols)indices.push(k,k+1,k+cols+1,k+cols+1,k+1,k+cols+2);
+  }
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',positions);
+  const pigment=new T.Float32BufferAttribute(colors,4);
+  geometry.setAttribute('color',pigment);
+  // Feather into the analytic regolith before the transparent contact shadows.
+  // Keep the plateau lit even above the activation range of the rover lights.
+  const material=new T.MeshBasicMaterial({vertexColors:true,transparent:true});
+  const mesh=new T.Mesh(geometry,material);
+  mesh.renderOrder=-1;
+  mesh.visible=false;
+  root.add(mesh);
+  let previous=null;
+  return {
+    update(rock,normal,home){
+      mesh.visible=rock && normal[0]*canyonHome[0]+normal[1]*canyonHome[1]+normal[2]*canyonHome[2]>.889;
+      if(!mesh.visible)return;
+      if(previous && previous.every((v,j)=>Math.abs(v-home[j])<1e-7))return;
+      previous=home.slice();
+      for(let i=0;i<normals.length;i++){
+        const n=normals[i],lift=ridgeHeight(n,home),r=rockRadius+lift-.00002;
+        positions.setXYZ(i,n[0]*r,n[1]*r,n[2]*r);
+        pigment.setW(i,T.MathUtils.smoothstep(lift,.0003,.032));
+      }
+      positions.needsUpdate=pigment.needsUpdate=true;
+      geometry.computeBoundingSphere();
+    },
+    dispose(){geometry.dispose();material.dispose();}
+  };
+}
+
 export function createTerrain() {
   const root=new T.Group();
-  const uniforms={uSea:{value:false},uTime:{value:0},uRadius:{value:1},uDescent:{value:1},uReef:{value:1},
+  const uniforms={uRock:{value:false},uSea:{value:false},uTime:{value:0},uRadius:{value:1},uDescent:{value:1},uReef:{value:1},
     uFocus:{value:new T.Vector3()},uHome:{value:new T.Vector3()}};
   const stone=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader});
   const foam=new T.ShaderMaterial({uniforms,vertexShader:wakeVertex,fragmentShader:wakeFragment,
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
   const ridge=batch(root,shape('ridge'),stone,512);
+  const mesa=batch(root,shape('mesa'),stone,224);
+  let highRoad;
   const karst=batch(root,shape('karst'),stone,32);
   const crystal=batch(root,shape('crystal'),stone,1280);
   const fan=batch(root,shape('fan'),stone,512);
   const pebble=batch(root,shape('pebble'),stone,1280);
   const arch=batch(root,shape('arch'),stone,256);
   const patch=batch(root,footprint(),foam,512,true);
-  const batches=[ridge,karst,crystal,fan,pebble,arch,patch];
+  const batches=[ridge,mesa,karst,crystal,fan,pebble,arch,patch];
   const center=new T.Vector3(),parked=new T.Vector3();
   const region={},sample=[0,0,0];
   let last,quality,distant;
   function update(body,normal,home,time,tier,clearance=.04) {
     const R=body.radius, sea=body.id==='blue';
     root.position.fromArray(body.position);
+    const rock=body.id==='ochre';
+    uniforms.uRock.value=rock;
     uniforms.uSea.value=sea;
     uniforms.uTime.value=time;
     uniforms.uRadius.value=R;
@@ -322,13 +410,15 @@ export function createTerrain() {
     const focus=uniforms.uFocus.value.fromArray(normal);
     const port=uniforms.uHome.value.fromArray(home??normal);
     const far=clearance>=.7;
+    if(rock)highRoad??=ridgePath(root);
+    highRoad?.update(rock,normal,home??normal);
     if(last===body.id && quality===tier && distant===far && center.distanceTo(focus)*R<.042 &&
        parked.distanceTo(port)*R<.042) return;
     last=body.id;quality=tier;distant=far;
     center.copy(focus);parked.copy(port);
     for(const b of batches)b.geometry.instanceCount=0;
     function place(x,y,z,r,id,kind,angle,span,tx,ty,tz) {
-      if(far && !(kind===4 || span>.13))return;
+      if(far && !(kind===4 || kind===6 || span>.13))return;
       sample[0]=x;sample[1]=y;sample[2]=z;
       const zone=surfaceRegion(body.id,sample,region).value;
       const seed=(Math.imul(id,0x9e3779b9)>>>0)/4294967296;
@@ -343,7 +433,12 @@ export function createTerrain() {
         const h=Math.hypot(x,z),u=Math.cos(angle),v=Math.sin(angle);
         tx=(-z*u-x*y*v)/h;ty=h*v;tz=(x*u-z*y*v)/h;
       }
-      if(kind>=0)patch.put(x,y,z,tx,ty,tz,r);
+      const heightBase=rock?ridgeHeight(sample,home):0;
+      if(kind>=0)patch.put(x,y,z,tx,ty,tz,r,0,0,0,0,kind,heightBase);
+      if(kind===6) {
+        mesa.put(x,y,z,tx,ty,tz,r,r*(.79+1.05*seed),r,seed,zone,kind,heightBase);
+        return;
+      }
       if(kind===4 || (span>.13 && sea)){
         const height=r*(.75+1.61*seed);
         karst.put(x,y,z,tx,ty,tz,r,height,r,seed,zone,4);
@@ -356,7 +451,7 @@ export function createTerrain() {
         span ? r*1.68 : shard ? r*(2.12+1.82*seed) : r*(.68+1.07*seed);
       if(!span)height*=(sea?.51:1.04)*(.69+.71*zone);
       const detail=shard?(sea?fan:crystal):kind<0?pebble:ridge;
-      detail.put(x,y,z,tx,ty,tz,r,height,r*(.68+.32*seed),seed,zone,kind);
+      detail.put(x,y,z,tx,ty,tz,r,height,r*(.68+.32*seed),seed,zone,kind,heightBase);
       if(sea && kind===0 && seed>.28) {
         fan.put(x,y,z,tx,ty,tz,r*.75,height+r*(.31+zone),r*.49,seed,zone,1);
       }
@@ -371,6 +466,7 @@ export function createTerrain() {
   }
   function dispose() {
     for(const b of batches)b.geometry.dispose();
+    highRoad?.dispose();
     stone.dispose();foam.dispose();root.clear();
   }
   return {root,update,dispose};

@@ -12,7 +12,7 @@ export const itineraries=[
 
 // Stable public designations are usable before a scan and after one. Keep
 // these independent of catalog ordering so a renumbering is caught.
-const chartIds=['blue','belt','hole','rings','pulse','veil','dawn','dusk','drift'];
+const chartIds=['blue','belt','hole','rings','pulse','veil','dawn','dusk','drift','ochre'];
 export function chartCode(id) {
   const index=chartIds.indexOf(id);
   assert.notEqual(index,-1,'unknown chart target '+id);

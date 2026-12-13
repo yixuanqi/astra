@@ -205,10 +205,10 @@ export function instruments(bodies,rig,discovery) {
     const body = byId.get(e.id);
     if (!body) return;
     const water = capability(body).surface==='water';
-    if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':'冰面滑行　·　可制动或升空');
+    if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':(capability(body).surface==='rock'?'岩地滑行':'冰面滑行')+'　·　可制动或升空');
   }
   function landed(id,gain) {
-    const status=capability(byId.get(id)).surface==='water'?'平稳溅落':'冰面着陆';
+    const status=capability(byId.get(id)).surface==='water'?'平稳溅落':capability(byId.get(id)).surface==='rock'?'岩地着陆':'冰面着陆';
     tell((touch.matches?'':discovery.name(id)+'　·　')+status+(gain?'　+'+gain+' TP':''));
   }
   function environment(field,peaks) {
@@ -254,7 +254,7 @@ export function instruments(bodies,rig,discovery) {
     write('speed',speed.toFixed(2));
     $('bar').firstElementChild.style.width = Math.min(100,speed/flightConfig.cruiseSpeed*100)+'%';
     write('motion',s.landed?'已着陆':s.braking?'全向制动':s.slowing?'精细减速':
-      s.sliding?(capability(byId.get(s.sliding)).surface==='water'?'擦水滑行':'冰面滑行'):
+      s.sliding?(capability(byId.get(s.sliding)).surface==='water'?'擦水滑行':capability(byId.get(s.sliding)).surface==='rock'?'岩地滑行':'冰面滑行'):
       s.piloting?(command.mode==='explore'?'自动机动':'引导点火'):s.approachId?'接近辅助':
       s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':
       command.lift?'垂直推进':command.strafe?'侧向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
@@ -266,7 +266,7 @@ export function instruments(bodies,rig,discovery) {
     [data.vx,data.vy,data.vz] = s.velocity;
     [data.fx,data.fy,data.fz] = s.forward;
     const strength = signal<.995 ? '信号 '+Math.round(100*signal)+'%' : '';
-    write('distance',focus && focus.id===s.landed ? (capability(focus).surface==='water'?'海面停泊':'冰面驻停') :
+    write('distance',focus && focus.id===s.landed ? (capability(focus).surface==='water'?'海面停泊':capability(focus).surface==='rock'?'岩地驻停':'冰面驻停') :
       focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u '+strength :
       strength || '朝向附近天体');
     receiver.update(s,command,focus);

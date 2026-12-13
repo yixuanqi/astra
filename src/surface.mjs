@@ -1,3 +1,4 @@
+import {canyonHome,canyonRight,canyonForward} from './rock.mjs';
 import * as THREE from 'three';
 import {bayRight,bayForward,echoBayNormal,bayReefs} from './echo-bay.mjs';
 
@@ -29,7 +30,7 @@ const common = /* glsl */ `
   uniform vec4 uContact;
   uniform float uTime, uRadius;
   uniform int uLayers;
-  uniform bool uWater;
+  uniform bool uWater,uRock;
   varying vec3 vRay;
 
   float field(vec3 p) {
@@ -297,7 +298,37 @@ const ground = common + /* glsl */ `
     return color;
   }
 
+  // The same body-fixed seam and channel are visible at both orbital and wheel scales.
+  vec3 regolith(vec3 p,vec3 n,float pixel,float limb) {
+    float x=dot(p,${vector(canyonRight)}), y=dot(p,${vector(canyonForward)});
+    float face=smoothstep(.92,.965,dot(n,${vector(canyonHome)}));
+    float region=face*(1.-smoothstep(.91,1.4,abs(x)))*smoothstep(-.52,-.18,y)*(1.-smoothstep(1.62,2.,y));
+    float seam=y+.075*sin(10.*x)-.14*smoothstep(.18,.33,x)-1.295;
+    float vein=region*(1.-smoothstep(.052,.095+pixel,abs(seam)));
+    float wash=region*(1.-smoothstep(.09,.15+pixel,abs(x+.024*sin(13.*y))))*smoothstep(.08,.28,y);
+    float rough=filaments(7.*n+.88*field(4.6*n));
+    float shelf=filaments(3.*p.yzx+rough*2.);
+    float beds=dot(n,uAxis)*16.+rough*8.+.8*shelf;
+    float ribs=sin(beds*4.)*.5+.5;
+    float dust=filterAt(pixel,19.);
+    float grain=mix(.5,filaments(p*33.),dust);
+    float grit=mix(.5,field(p*215.),filterAt(pixel,180.));
+    float highland=smoothstep(.36,.67,shelf*.58+rough*.42+.13*(ribs-.5));
+    vec3 base=mix(vec3(.19,.048,.035),vec3(.85,.325,.105),highland);
+    base=mix(base,vec3(.82,.49,.25),wash*.85);
+    float quartz=1.-smoothstep(.018,.078+pixel,abs(sin(2.24*beds+.12*grain)));
+    base=mix(base,vec3(.98,.77,.5),.42*quartz+.53*smoothstep(.88,.97,abs(dot(uAxis,n))));
+    base=mix(base,vec3(1.,.88,.62),vein*(.64+.32*grain));
+    base*=.59+.54*grain+.26*grit+.09*ribs;
+    vec3 normal=relief(p,n,.066*rough+.028*shelf+.007*grain+.0016*grit+.0028*vein);
+    float light=max(0.,dot(normal,uSun));
+    float day=smoothstep(-.25,.31,dot(n,uSun));
+    vec3 shade=mix(vec3(.16,.115,.16),vec3(.55,.48,.47),day);
+    return base*(shade+.85*light)+vec3(.58,.173,.052)*pow(limb,4.)*(.18+.55*day);
+  }
+
   vec3 orbit(vec3 n, float incidence, float limb) {
+    if(uRock)return regolith(n*uRadius,n,max(length(dFdx(n)),length(dFdy(n)))*uRadius,limb);
     if (!uWater) {
       float cracks = smoothstep(.32,.51,filaments(n*14.));
       vec3 glacier = mix(vec3(.018,.032,.08),vec3(.13,.24,.35),cracks);
@@ -349,14 +380,14 @@ const ground = common + /* glsl */ `
     vec3 color = vec3(0.);
     if (nearMix<1.) {
       // Match the mean albedo while the weather is still sub-pixel.
-      if (uDetail.y<1.) color = (uWater ? vec3(.09,.35,.69) : vec3(.056,.19,.27))
+      if (uDetail.y<1.) color = (uRock ? vec3(.65,.24,.09) : uWater ? vec3(.09,.35,.69) : vec3(.056,.19,.27))
         * (.42+.58*max(0.,solar)+.32*limb);
       if (uDetail.y>0.) color = mix(color,orbit(n,solar,limb),uDetail.y);
       color *= uDetail.x;
     }
     if (nearMix>0.) {
       float pixel = max(length(dFdx(p)),length(dFdy(p)));
-      vec3 surface = uWater ? waves(p,n,ray,pixel,solar) : frost(p,n,ray,pixel);
+      vec3 surface = uRock ? regolith(p,n,pixel,limb) : uWater ? waves(p,n,ray,pixel,solar) : frost(p,n,ray,pixel);
       vec3 haze = uWater ? skylight(0.,solar,dot(ray,uSun)) : vec3(.078,.24,.32);
       float amount = mix(.18,.94,pow(limb,3.)) * (1.-exp(-distance*2.6));
       if (uWater) {
@@ -377,6 +408,9 @@ const ground = common + /* glsl */ `
           float foam = ridge*(1.-smoothstep(.28,.75,age))*uContact.y;
           surface += foam*vec3(.56,.95,.96);
         }
+      } else if (uRock) {
+        haze=mix(vec3(.19,.069,.064),vec3(.93,.46,.21),smoothstep(-.3,.5,solar));
+        amount*=.68;
       } else {
         haze += .26*aurora(n)*smoothstep(.09,.55,distance);
         amount *= .42;
@@ -408,7 +442,10 @@ const atmosphere = common + /* glsl */ `
                 * (1.-smoothstep(.09,.16,height))*(.09+.91*day);
     vec3 sky = mix(vec3(.016,.18,1.),vec3(.27,.94,1.),exp(-66.*height));
     sky = mix(sky,vec3(.94,.32,.094),exp(-90.*solar*solar));
-    if (!uWater) alpha *= .17;
+    if (uRock) {
+      sky=mix(vec3(.5,.095,.025),vec3(1.,.55,.23),exp(-70.*height));
+      alpha*=.72;
+    } else if (!uWater) alpha *= .17;
     vec3 color = sky;
     float opacity = 0.;
     if (local>0.) {
@@ -419,6 +456,12 @@ const atmosphere = common + /* glsl */ `
         color = mix(sky,compress(atmosphere*(1.-deck.a)+deck.rgb),local);
         float haze = (.22+.76*day)*(.95+.05*exp(-5.*max(h,0.)));
         opacity = max(deck.a,max(haze,.95*(1.-smoothstep(-.16,.06,h))))*local;
+      } else if(uRock) {
+        float dusk=exp(-5.*max(0.,h));
+        float sand=filaments(5.*ray+.004*uTime);
+        vec3 dust=mix(vec3(.082,.039,.074),vec3(.9,.35,.105),dusk);
+        color=mix(sky,dust*(.12+.84*day)+vec3(1.,.48,.24)*pow(max(0.,dot(ray,uSun)),26.),local);
+        opacity=local*(.3+.58*dusk+.1*sand);
       } else {
         float layer = uRadius+.57;
         float t = sqrt(max(0.,b*b-dot(eye,eye)+layer*layer))-b;
@@ -443,6 +486,7 @@ export function addSurface(scene,body,shared) {
     ...shared.uniforms,
     uDetail:shared.detail.get(body),
     uWater:{value:body.kind==='ocean'},
+    uRock:{value:body.kind==='rock'},
     uRadius:{value:body.radius},
     uEye:shared.eye(center),
     uAxis:{value:new THREE.Vector3().fromArray(body.axis ?? [.19,1.,-.21]).normalize()},

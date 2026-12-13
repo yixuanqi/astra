@@ -50,7 +50,7 @@ test('survey identifiers stay opaque and stable across ordering, profiles match 
   for(const b of bodies) {
     const {type,access,fact}=profile(b);
     assert.ok(type && access && fact);
-    assert.match(access,b.id==='drift'?/可着陆/:b.id==='blue'?/可溅落/:/不可降落/);
+    assert.match(access,['drift','ochre'].includes(b.id)?/可着陆/:b.id==='blue'?/可溅落/:/不可降落/);
     assert.equal(d.info(b.id).level,0);
     assert.equal(d.see(b.id),0);
     assert.equal(d.info(b.id).level,1);
@@ -61,8 +61,9 @@ test('survey identifiers stay opaque and stable across ordering, profiles match 
     assert.equal(d.name(b.id),b.name);
     assert.equal(d.code(b.id),other.code(b.id));
   }
-  assert.equal(d.points,36);
-  assert.equal(d.evidence.length,9);
+  assert.equal(d.code('ochre'),'ASTR-010');
+  assert.equal(d.points,40);
+  assert.equal(d.evidence.length,10);
 });
 
 test('direct landing and a sample yield 13 TP, leaving active scanning worth 4 TP after reload',()=>{
@@ -99,7 +100,7 @@ function approach(id) {
 }
 
 test('flight: a blind touchdown focuses the local surface and a full 0.8 s scan still pays once',()=>{
-  for(const id of ['blue','drift']) for(const hz of [10,30,60,120]) {
+  for(const id of ['blue','drift','ochre']) for(const hz of [10,30,60,120]) {
     const {storage}=memory(), d=createDiscovery(bodies,storage);
     const sim=approach(id), journal=createJournal(bodies,storage,d.observe);
     let s=sim.snapshot(), awarded=0;
@@ -204,10 +205,10 @@ test('regional evidence outlives the rotating sample log and stores only terrain
   assert.equal(fresh.info('blue').stage,'已深入探索');
 });
 
-test('the live catalogue supports exactly 29 first rewards worth 160 TP',()=>{
+test('the live catalogue supports exactly 37 first rewards worth 202 TP',()=>{
   const {storage}=memory(), d=createDiscovery(bodies,storage);
   for(const b of bodies)d.scan(record(b.id));
-  for(const id of ['blue','drift']){
+  for(const id of ['blue','drift','ochre']){
     d.land(id);
     const regions=new Set();
     for(let lat=-90;lat<=90;lat+=6)for(let lon=-180;lon<180;lon+=6){
@@ -223,16 +224,16 @@ test('the live catalogue supports exactly 29 first rewards worth 160 TP',()=>{
     assert.equal(d.observe(record(id,kind)),8);
     assert.equal(d.observe(record(id,kind)),0);
   }
-  assert.equal(d.evidence.length,29);
-  assert.equal(d.points,160);
+  assert.equal(d.evidence.length,37);
+  assert.equal(d.points,202);
   assert.equal(d.observe(record('rings','pressure')),0);
   assert.equal(d.observe(record('blue','skim')),0);
   assert.equal(d.info('rings').stage,'已深入探索');
   assert.equal(d.land('rings'),0);
   const r=createDiscovery(bodies,storage);
-  assert.equal(r.points,160);
-  assert.equal(r.evidence.filter(e=>e.points>0).length,29);
-  assert.equal(bodies.reduce((sum,b)=>sum+r.info(b.id).points,0),160);
+  assert.equal(r.points,202);
+  assert.equal(r.evidence.filter(e=>e.points>0).length,37);
+  assert.equal(bodies.reduce((sum,b)=>sum+r.info(b.id).points,0),202);
 });
 
 test('tabs merge independently, including duplicate discoveries before notification and disposal',()=>{

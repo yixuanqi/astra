@@ -174,14 +174,14 @@ export function createAudio(bodies) {
       .1*state.peaks.pressure+.07*e.belt+.11*e.stream+.12*friction;
     // Let the shore breathe through the rests in the score. Reuse the
     // existing air path. No engine or wheel loops run on a parked vehicle.
-    const sea=state.landed==='blue',ice=state.landed==='drift';
+    const sea=state.landed==='blue',ice=state.landed==='drift',desert=state.landed==='ochre';
     const swell=.5+.5*Math.sin(1.12*t+.79*Math.sin(.41*t));
     const dive=rover?.dive;
     const wash=dive ? .075+.025*swell+.009*Math.abs(dive.vertical) :
-      sea ? .019+.071*swell**2 : ice ? .009+.019*(.5+.5*Math.sin(.61*t)) : 0;
+      sea ? .019+.071*swell**2 : ice ? .009+.019*(.5+.5*Math.sin(.61*t)) : desert ? .013+.016*swell : 0;
     if (wash || onGround) {
       filter.frequency.setTargetAtTime(dive ? 155+150*Math.exp(-dive.depth/9)+9*Math.abs(dive.vertical) :
-        sea ? 480+1130*swell : ice ? 1050-420*swell : 650,t,.32);
+        sea ? 480+1130*swell : ice ? 1050-420*swell : desert ? 440+450*swell : 650,t,.32);
       drift.pan.setTargetAtTime(wash ? .39*Math.sin(.67*t) : 0,t,.43);
     }
     onGround=!!wash;

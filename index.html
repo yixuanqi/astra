@@ -279,6 +279,14 @@
     <section id="planner">
       <small>ASTRA　/　MANEUVER</small><h1>轨道与着陆</h1>
       <div id="destinations" class="segments" role="group" aria-label="机动目标"></div>
+      <button id="flybyToggle" hidden aria-expanded="false" aria-controls="flybyPanel">比较掠行路线</button>
+      <div id="flybyPanel" hidden>
+        <div id="flybyGoal"></div>
+        <canvas id="flybyChart" width="800" height="326" aria-label="近场实线与虚线为两条掠行路线，圆点为各自近点"></canvas>
+        <div id="flybyChoices" role="group" aria-label="入射方案"></div>
+        <p id="flybyTip" role="status" aria-live="polite"></p>
+        <button id="flybyStart">准备掠行</button>
+      </div>
       <div id="routeSummary">
         <canvas id="preview" width="400" height="400" aria-label="预览机动轨道"></canvas>
         <div><h2 id="routeType"></h2><div id="distanceInfo"></div><div id="apsides"></div><div id="speedInfo"></div>

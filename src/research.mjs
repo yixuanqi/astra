@@ -1,5 +1,6 @@
 import {validPassage} from './dive.mjs';
 import {timingMeasurement} from './timing.mjs';
+import {flybyMeasurement} from './flyby.mjs';
 import {bodies} from './catalog.mjs';
 
 // Evidence is reusable. Only a confirmed installation consumes TP.
@@ -11,6 +12,7 @@ export const instruments=Object.freeze({
   V1:{name:'漂流信标',field:'地表载具',result:'局部流向图'},
   B1:{name:'样本显微',field:'生命科学',result:'微观形态'},
   P1:{name:'周期监听',field:'基础物理',result:'稳定周期'},
+  N2:{name:'引力助航',field:'推进与航行',result:'偏转曲线',parent:'N1'},
   V2:{name:'浅水潜航',field:'地表载具',result:'浅海通道图',parent:'S1'},
   P2:{name:'脉冲授时',field:'基础物理',result:'时差基线',parent:'P1'},
 });
@@ -19,7 +21,8 @@ export const cost=k=>instruments[k].parent?24:12;
 export const reward=k=>instruments[k].parent?24:16;
 export const researchPrefix='astra:research:1:';
 const purchaseKey=researchPrefix+'installed';
-const surfaces=['blue','drift'];
+const flybyKey='N2:rings',latestKey=researchPrefix+flybyKey+':latest';
+const surfaces=['blue','drift','ochre'];
 const validVector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const direction=v=>validVector(v)&&Math.abs(Math.hypot(...v)-1)<.00001;
 const instant=t=>Number.isSafeInteger(t)&&t>=0;
@@ -42,6 +45,7 @@ function measurement(tech,r,discovery) {
   const {id,tick,position,distance,start,normal,from,to,low,high,lowHeight,highHeight,period,sample,particle}=r;
   const base={tech,id,tick};
   switch(tech){
+    case 'N2':return flybyMeasurement(r);
     case 'P2':return timingMeasurement(r);
     case 'V2':
       if(id==='blue'&&direction(start)&&direction(normal)&&direction(r.through)&&validPassage(r))
@@ -77,7 +81,7 @@ function measurement(tech,r,discovery) {
 }
 
 function slot(r){return r.tech+':'+(r.sample??r.id)}
-const slots=['N1:space','P1:pulse','M1:blue','M1:rings','V2:blue','P2:pulse'];
+const slots=['N1:space',flybyKey,'P1:pulse','M1:blue','M1:rings','V2:blue','P2:pulse'];
 for(const id of surfaces){
   slots.push('S1:'+id,'V1:'+id);
   for(let i=0;i<6;i++)slots.push('B1:sample:'+id+':'+i);
@@ -85,7 +89,7 @@ for(const id of surfaces){
 
 export function createResearch(discovery,storage=()=>localStorage,events=globalThis,locks=globalThis.navigator?.locks) {
   const installed=new Set(),records=new Map(),awarded=new Set();
-  let persistent=true,revision=0;
+  let persistent=true,revision=0,latest=null;
   const has=tech=>installed.has(tech);
   const earned=()=>discovery.points+[...awarded].reduce((sum,k)=>sum+reward(k),0);
   const spent=()=>[...installed].reduce((sum,k)=>sum+cost(k),0);
@@ -94,6 +98,10 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     const parent=instruments[k].parent;
     if(!parent)return [];
     const needs=[{label:instruments[parent].name,met:has(parent),tech:parent}];
+    // Old ring observations establish a measurement of the medium. A scan
+    // of the planet alone does not establish this (nor a full crossing).
+    if(k==='N2')needs.push({label:'复航基线或冰环观测',
+      met:records.has('N1:space')||discovery.evidence.some(e=>e.key==='observe:rings:ring')});
     if(k==='V2')needs.push(
       {label:'海水样本',met:discovery.evidence.some(e=>e.type==='sample'&&e.id==='blue')},
       {label:'海床回波剖面',met:records.has('S1:blue')});
@@ -131,11 +139,12 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     const pending=[];
     for(const key of slots){
       if(records.has(key))continue;
+      let result;
       const data=read(researchPrefix+key,value=>{
-        const r=measurement(key.slice(0,2),value,discovery);
-        return r&&slot(r)===key&&instant(value.at);
+        result=measurement(key.slice(0,2),value,discovery);
+        return result&&slot(result)===key&&instant(value.at);
       });
-      if(data)pending.push({...measurement(key.slice(0,2),data,discovery),at:data.at});
+      if(data)pending.push({...result,at:data.at});
     }
     pending.sort((a,b)=>a.at-b.at);
     for(const r of pending)if(has(r.tech))accept(r);
@@ -144,6 +153,21 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       if(!available(tech))continue;
       installed.add(tech);revision++;
       for(const r of pending)if(r.tech===tech)accept(r);
+    }
+  }
+  // Keep the first funded measurement in the normal ledger forever. The
+  // latest comparison is a separate, optional slot that cannot award TP.
+  function restoreComparison(){
+    const first=records.get(flybyKey);
+    if(!first)return;
+    let result;
+    const data=read(latestKey,value=>{
+      result=measurement('N2',value,discovery);
+      return result&&instant(value.at);
+    });
+    if(data&&data.at>=first.at){
+      latest=Object.freeze({...result,at:data.at,points:0});
+      revision++;
     }
   }
   function purchase(tech,stillHere){
@@ -165,20 +189,34 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   function complete(tech,data){
     if(!has(tech))return 0;
     const r=measurement(tech,data,discovery);
-    if(!r||records.has(slot(r)))return 0;
-    reload();
-    if(records.has(slot(r)))return 0;
-    r.at=Date.now();
-    const gain=accept(r);
-    write(researchPrefix+slot(r),r);
+    if(!r)return 0;
+    const key=slot(r);
+    if(!records.has(key))reload();
+    if(records.has(key)){
+      if(key===flybyKey){
+        latest=Object.freeze({...r,at:Date.now(),points:0});
+        write(latestKey,latest);
+        revision++;
+      }
+      return 0;
+    }
+    const archived={...r,at:Date.now()};
+    const gain=accept(archived);
+    write(researchPrefix+key,archived);
     return gain;
   }
   function onStorage(e){
-    if(e.key?.startsWith(researchPrefix)||e.key?.startsWith('astra:discovery:1:'))reload();
+    if(!e.key||e.key.endsWith(':damaged'))return;
+    if(e.key.startsWith(researchPrefix)||e.key.startsWith('astra:discovery:1:')){
+      const hadFirst=records.has(flybyKey);
+      reload();
+      if(e.key===latestKey||!hadFirst&&records.has(flybyKey))restoreComparison();
+    }
   }
-  reload();
+  reload();restoreComparison();
   events.addEventListener?.('storage',onStorage);
   return {install,has,complete,requirements,visible,available,
+    get latestFlyby(){return latest??records.get(flybyKey)??null},
     get installed(){return [...installed]},
     get evidence(){return [...records.values()]},
     get balance(){return balance()},

@@ -1,3 +1,4 @@
+import {rockAxis,rockRadius,rockSamples,rockField,canyonHome,outcrop} from './rock.mjs';
 import {flightConfig} from './tuning.mjs';
 import {eachFormation} from './landforms.mjs';
 import {bayReading,echoBayNormal} from './echo-bay.mjs';
@@ -59,12 +60,20 @@ export function surfaceHeading(normal,forward,out=[]) {
   return normalize(out);
 }
 
+// At the narrow canyon mouth align the landing rail with the wash. Flight
+// attitude varies with the approach even at exactly the same touchdown site.
+export function bayHeading(id,home,heading,out) {
+  const aligned=id==='ochre' && dot(home,canyonHome)>1-.5*(.04/rockRadius)**2;
+  return surfaceHeading(home,aligned?outcrop:heading,out);
+}
+
 function geography(radius,axis) {
   const north=normalize(axis), meridian=surfaceHeading(north,[0,0,1]);
   return {radius,north,meridian,east:normalize(cross(north,meridian))};
 }
 // Same polar axes and light source as the planetary surface shaders.
-const geo={blue:geography(10,[.19,1,-.21]),drift:geography(6.5,[.32,1,.24])};
+const geo={blue:geography(10,[.19,1,-.21]),drift:geography(6.5,[.32,1,.24]),
+  ochre:geography(rockRadius,[...rockAxis])};
 const localWater={};
 const sun=normalize([.86,.51,-.34]);
 const sea=[
@@ -104,7 +113,7 @@ export function surfaceField(id,normal,out={}) {
   out.local=local;
   out.value=v;
   out.zone=zone;
-  return out;
+  return id==='ochre'?rockField(n,out):out;
 }
 export function surfaceRegion(id,normal,out={}) {
   const n=xyz(normal), g=geo[id], water=id==='blue';
@@ -114,11 +123,14 @@ export function surfaceRegion(id,normal,out={}) {
   out.water=water;
   out.lat=Math.asin(lat)*degrees;
   out.lon=Math.abs(east)+Math.abs(meridian)<1e-12?0:Math.atan2(east,meridian)*degrees;
-  const region=(water?sea:ice)[zone];
+  const region=(water?sea:id==='ochre'?rockSamples:ice)[zone];
   out.site=region[0];
   out.material=region[1];
   out.detail=region[2];
-  if(water) {
+  if(id==='ochre'){
+    const temp=-18+65*solar-18*polar+6*(local-.5);
+    out.reading='岩温 '+temp.toFixed(1)+' °C · '+(zone===4?'富石英':'粒径 '+(.1+local**2*6).toFixed(1)+' mm');
+  } else if(water) {
     const plume=dot(n,echoBayNormal)>.994 ? bayReading(n,localWater).current : 0;
     const temp=Math.max(-1.8,21-22*polar*polar+6*solar+5*(v-.5)-5.3*plume);
     const salt=27+11*v+3*local;
@@ -254,7 +266,7 @@ function slide(s,direction,arc,radius) {
 }
 
 export function createRover(bodies,storage=()=>localStorage,research) {
-  const index=new Map(bodies.filter(b=>(b.id==='blue'||b.id==='drift') && b.radius>0).map(b=>[b.id,b]));
+  const index=new Map(bodies.filter(b=>Object.hasOwn(geo,b.id) && b.radius>0).map(b=>[b.id,b]));
   const specimens=createCollection(index,storage);
   let s=null, radius=0, scanTicks=0, sequence=0;
   let backing=false, obstacle=null, avoidanceSide=0, lastImpact=-Infinity;
@@ -284,7 +296,7 @@ export function createRover(bodies,storage=()=>localStorage,research) {
     obstacle=null;
     lastImpact=-Infinity;
     normalize(home);
-    const forward=surfaceHeading(home,ship.forward);
+    const forward=bayHeading(body.id,home,ship.forward);
     transferTick=fadeTick=held=0;
     skipDock=false;
     s={id:body.id,phase:'deploy',home,bay:forward.slice(),normal:home.slice(),forward,right:normalize(cross(forward,home)),
@@ -445,7 +457,9 @@ export function createRover(bodies,storage=()=>localStorage,research) {
       const drift=dot(s.right,current.flow)*current.current*Math.min(1,Math.abs(s.speed)/cfg.speed);
       turn=clamp(turn+(s.dive?.025:.135)*drift);
     }
-    const top=s.dive?(boost?diveConfig.boost:diveConfig.cruise):(boost?cfg.boost:cfg.speed);
+    // Loose scree and a dry channel require a slower traverse than the ridge.
+    const traction=s.id!=='ochre'?1:s.zone===2?.48:s.zone===3?.76:1;
+    const top=s.dive?(boost?diveConfig.boost:diveConfig.cruise):traction*(boost?cfg.boost:cfg.speed);
     let target=drive*top*(drive<0?cfg.reverse:1);
     if(s.phase==='return') {
       const side=dot(s.right,stage),ahead=dot(s.forward,stage);
@@ -483,8 +497,8 @@ export function createRover(bodies,storage=()=>localStorage,research) {
     }
     s.turn=turn;
     if(turn) steer(s,turn*rate*dt);
-    const acceleration=s.water?cfg.waterAccel:cfg.iceAccel;
-    const drag=s.water?cfg.waterDrag:cfg.iceDrag;
+    const acceleration=s.water?cfg.waterAccel:s.id==='ochre'?.53:cfg.iceAccel;
+    const drag=s.water?cfg.waterDrag:s.id==='ochre'?.55:cfg.iceDrag;
     if(brake && s.phase==='drive') target=0;
     const impulse=(brake ? cfg.brake : target ? acceleration : drag)*dt;
     s.speed+=Math.max(-impulse,Math.min(impulse,target-s.speed));

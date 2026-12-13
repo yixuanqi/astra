@@ -8,7 +8,7 @@ const smooth=x=>x*x*(3-2*x);
 
 export const textures=Object.freeze({
   exhaust:2.37, jets:1.49, sleeve:1.12, carriage:.89, wheel:1.31,
-  ice:2.08, water:2.29, receiver:.86, pump:1.23, drill:1.13,
+  ice:2.08, gravel:1.63, water:2.29, receiver:.86, pump:1.23, drill:1.13,
 });
 
 export function renderFoley(name) {
@@ -117,6 +117,7 @@ export function renderFoley(name) {
       carriage:[[163,2.5,.5],[427,4,.24],[804,3,.33],[2710,2,.14]],
       wheel:[[114,2,.72],[268,3.1,.32],[646,2.4,.26],[1530,2.7,.092]],
       water:[[184,1.3,.72],[545,1.8,.57],[1260,1.2,.38],[3750,1,.094]],
+      gravel:[[161,2,.63],[421,1.6,.48],[1080,1.3,.28],[2260,2,.13]],
       ice:[[292,1.8,.65],[905,1.6,.28],[1780,2.2,.3],[3860,1.8,.18]],
       receiver:[[327,5,.19],[658,7,.13],[1330,5,.077],[3110,1.6,.03]],
       pump:[[117,2,.43],[317,4,.36],[849,2.1,.29],[2600,1.8,.12]],
@@ -139,6 +140,7 @@ export function renderFoley(name) {
         });
       }
     }
+    if(name==='gravel') grains(0,duration-.12,120,.019,false);
     if(name==='ice' || name==='drill') grains(0,duration-.12,330,.012,false);
     if(name==='water' || name==='pump') grains(0,duration-.12,480,.01,true);
     if(name==='wheel') {
@@ -207,6 +209,13 @@ export function renderFoley(name) {
       break;
     case 'waterLand': meetSurface(true,1);break;
     case 'iceLand': meetSurface(false,1);break;
+    case 'rockLand':
+      // Brief footpad knock followed by loose debris settling around it.
+      mode(0,78,.48,.094,0,45,.009);
+      catchPin(.013,.79,.038,-.21);
+      puff(.015,310,1.6,.34,.037,.12,.012);
+      grains(.032,.56,76,.027,false);
+      break;
     case 'settle':
       mode(0,103,.46,.047,0,35,.014);
       snap(.054,.76,.028,.21);
@@ -285,6 +294,13 @@ export function renderFoley(name) {
       puff(.02,1394,2.1,.28,.012,.36,.023);
       mode(.012,243,.25,.022,.21,-163,.03);
       break;
+    case 'rockSample':
+      snap(0,.63,.026,-.19);
+      grains(.012,.24,32,.021,false);
+      catchPin(.062,1.16,.032,.22,.017);
+      glass(.137,739.99,.65,.017,.19);
+      glass(.22,493.88,.86,.024,-.22);
+      break;
     case 'waterSample':
     case 'iceSample': {
       const wet=name==='waterSample';
@@ -316,9 +332,9 @@ export function renderFoley(name) {
 export const foleyURL=import.meta.url;
 export const cues=Object.freeze([
   'ignite','launch','jet','cutoff','gearOpen','gearLock','gearUp','gearStow',
-  'waterLand','iceLand','settle','hatchOpen','hatchLock','railOut','railIn',
+  'waterLand','iceLand','rockLand','settle','hatchOpen','hatchLock','railOut','railIn',
   'board','axle','iceTouch','waterTouch','roverStop','bump','scan','discovery',
-  'probe','waterSample','iceSample','retract',
+  'probe','waterSample','iceSample','rockSample','retract',
 ]);
 
 if(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {

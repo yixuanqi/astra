@@ -60,10 +60,10 @@ async function views() {
   assert.ok(await page.locator('#hud').isHidden());
   await capture('clean');
   await press('h'); await press('t'); await press('m'); await fly(null,1);
-  assert.equal(await page.locator('#starNodes button[data-body]').count(),6);
+  assert.equal(await page.locator('#starNodes button[data-body]').count(),new Set(bodies.map(b=>b.group)).size);
   await capture('chart');
   await page.locator('#starSearch').click();
-  assert.equal(await page.locator('#starResults [data-body]').count(),9);
+  assert.equal(await page.locator('#starResults [data-body]').count(),bodies.length);
   await markStar(page,'rings');
   await fly(null,1);
   assert.ok(await page.locator('#markers .pinned').isVisible());
@@ -81,7 +81,7 @@ async function views() {
   assert.equal((await state()).plan,'');
   await press('o');await fly(null,1);
   await press('n'); await fly(null,1); await capture('markers');
-  assert.equal(await page.locator('#markers div:visible').count(),9);
+  assert.equal(await page.locator('#markers div:visible').count(),bodies.length);
   await press('n'); await press('p'); await click('shipToggle'); await click('zoomIn'); await fly(null,2);
   const frozen = await state();
   const download = page.waitForEvent('download');

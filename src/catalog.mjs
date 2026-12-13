@@ -2,7 +2,7 @@
 // radius is the solid capture sphere. Diffuse structures have no such boundary.
 const features = (orbit, surface, hazard) => Object.freeze({orbit, surface, hazard});
 const types = Object.freeze({
-  ocean:features(true,'water',null), rogue:features(true,'ice',null),
+  ocean:features(true,'water',null), rogue:features(true,'ice',null), rock:features(true,'rock',null),
   giant:features(true,null,'pressure'), lens:features(false,null,'capture'),
   pulsar:features(false,null,'thermal'), star:features(false,null,'thermal'),
   nebula:features(false,null,null), belt:features(false,null,null),
@@ -20,6 +20,7 @@ export const layoutId='b1-01';
 const anchors={
   blue:[-32,5,-82], hole:[94,21,-312], rings:[-645,177,-326],
   drift:[235,-471,284], pulse:[-644,179,885], dawn:[1150,331,520],
+  ochre:[-1214,456,-1725],
 };
 const offsets={belt:[20,-6.5,10],veil:[-45,12,70],dusk:[24,4,-16]};
 const descriptions = [
@@ -80,6 +81,12 @@ const descriptions = [
     mu:4, radius:6.5, scanRange:41, axis:[.32,1,.24],
     phenomenon:'暗冰与极光',
     note:'在微弱的星光下，冰面几乎隐入夜空。绕向两极，幽绿色的极光正沿磁极周围的弧带流动。',
+  },
+  {
+    id:'ochre', group:'ochre', kind:'rock', name:'赭岩星', color:'#ec9767',
+    mu:5, radius:8, scanRange:45, axis:[.32,1,.24],
+    phenomenon:'断层与浅色矿脉',
+    note:'晨光照亮台地上的白色条纹。顺着峡谷看，裂口两侧的亮岩层似乎错开了一段。',
   },
 ];
 

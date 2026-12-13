@@ -12,10 +12,10 @@ const arc=(a,b,r)=>Math.acos(Math.max(-1,Math.min(1,dot(a,b))))*r;
 // body coordinates so that turning the camera never changes a measurement.
 export function fieldReading(s,out={}) {
   if(s.id==='blue')return bayReading(s.normal,out);
-  const {local,wide}=surfaceField('drift',s.normal,out);
+  const {local,wide}=surfaceField(s.id,s.normal,out);
   const yaw=3.4*local+1.7*wide;
-  out.depth=s.thickness;
-  out.speed=1.8+7*local+2*wide;
+  out.depth=s.id==='ochre'?out.thickness:s.thickness;
+  out.speed=1.8+7*local+2*wide+(s.id==='ochre'&&out.zone===1?3.6:0);
   out.flow=surfaceHeading(s.normal,[Math.cos(yaw),.32,Math.sin(yaw)],out.flow);
   return out;
 }
@@ -42,7 +42,7 @@ export function createSurfaceLab(research,tell=()=>{}) {
     const water=s.id==='blue';
     const points=research.complete(tech,{id:s.id,tick:s.departureTick+s.tick,
       start:a.normal.slice(),normal:s.normal.slice(),from:a.value,to:value,distance,trace});
-    const name=tech==='S1'?(water?'海床剖面':'冰层剖面'):(water?'洋流图':'风向图');
+    const name=tech==='S1'?(water?'海床剖面':s.id==='ochre'?'岩层剖面':'冰层剖面'):(water?'洋流图':'风向图');
     news+=(news?'、':'')+name;
     earned+=points;
   }
@@ -62,7 +62,7 @@ export function createSurfaceLab(research,tell=()=>{}) {
       }else{
         s.sonar={trace:[{normal:s.normal.slice(),value:depth}],distance:s.distance,done:false};
         sound(s,depth);
-        tell(water?'横穿陡坎，测出 9 m 落差':'驶过冰层，测出 3 m 厚差');
+        tell(water?'横穿陡坎，测出 9 m 落差':s.id==='ochre'?'沿断层测出 3 m 岩层厚差':'驶过冰层，测出 3 m 厚差');
       }
     }else if(tech==='V1'){
       if(s.beacon){
@@ -73,7 +73,7 @@ export function createSurfaceLab(research,tell=()=>{}) {
         const normal=s.normal.map((n,i)=>n*Math.cos(arc)+s.right[i]*Math.sin(arc));
         s.beacon={origin:s.normal.slice(),normal,speed,flow:flow.slice(),
           initial:speed,next:[],distance:reading.distance,at:s.distance,done:false};
-        tell(water?'已投浮标，穿过流带对比流速':'已立风标，穿过雪脊对比风速');
+        tell(water?'已投浮标，穿过流带对比流速':s.id==='ochre'?'已立风标，沿岩脊对比风速':'已立风标，穿过雪脊对比风速');
       }
     }else return false;
     return true;

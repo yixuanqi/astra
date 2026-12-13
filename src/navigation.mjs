@@ -1,3 +1,5 @@
+import {flybyFailureText} from './flyby.mjs';
+import {createFlybyPlanner} from './flyby-planner.mjs';
 import * as T from 'three';
 import {capability} from './catalog.mjs';
 import {createOrbitComputer, createTracking, orbitLimits} from './orbit.mjs';
@@ -80,7 +82,7 @@ function plot(canvas,body,s,o) {
   ctx.restore();
 }
 
-export function createNavigation(bodies,state,ui,menu,discovery) {
+export function createNavigation(bodies,state,ui,menu,discovery,sim,research,flightLab) {
   const planets = bodies.filter(b=>capability(b).orbit);
   const find = id=>planets.find(b=>b.id===id);
   const computer = createOrbitComputer(bodies);
@@ -101,20 +103,32 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
     const value = localStorage.getItem('astra:pilot:1');
     if (Object.hasOwn(modes,value)) mode = value;
   } catch { /* Settings are optional. */ }
+  let liveArc=null;
+  const comparison=createFlybyPlanner(sim,find('rings'),arc=>start('flyby',arc.maneuver));
   const hud = $('hud').dataset;
   $('planHelp').setAttribute('aria-live','polite');
   const warning = o=>o.blocked ? discovery.name(o.blocked)+' 遮挡航路，请绕行' : o.warning;
   hud.plan = hud.destination = hud.landed = '';
   hud.stable = hud.piloting = 'false';
-  function stop(announce = true) {
+  function stop(announce = true, reason = 'abort') {
     if (!plan) return;
+    let notice='';
+    if(plan.kind==='flyby'){
+      if(state.flybyPhase!=='done'){
+        const failure=state.flybyFailure||reason;
+        notice=flybyFailureText(failure);
+        flightLab.noteInterruption(notice);
+        sim.cancelFlyby(failure);
+      }
+    }
+    liveArc=null;
     plan = null; track = false; ring.visible = false;
     $('flightPlan').hidden = true;
     $('plan').setAttribute('aria-pressed','false');
     hud.plan = hud.destination = '';
     hud.stable = hud.piloting = 'false';
     hud.orbit = hud.altitude = hud.radial = hud.engine = '';
-    if (announce) ui.tell('机动已结束　·　自由驾驶');
+    if (announce) ui.tell(notice||'机动已结束　·　自由驾驶');
   }
   function setMode(value) {
     if (mode!==value) {
@@ -131,6 +145,13 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
   function preview() {
     const b = find(draft.id);
     const info = discovery.info(b.id);
+    const pin=bodies.find(p=>p.id===ui.pin && p.id!==b.id);
+    const point=flightLab.waypoints.current;
+    const goal=pin?{name:discovery.name(pin.id),position:pin.position}:
+      point?{name:'航点 '+point.number,position:point.position}:null;
+    const knownPass=info.scanned || info.observations || research.latestFlyby ||
+      Math.hypot(...b.position.map((v,i)=>v-state.position[i]))-b.radius<=75;
+    comparison.reset(b.id==='rings' && !!knownPass && !state.landed && !state.sliding && research.has('N2'),goal,mode);
     const confirmed = info.scanned || info.landed || state.landed===b.id;
     const o = computer.read(state,draft,draftReading);
     plot($('preview'),b,state,o);
@@ -158,11 +179,12 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
   }
   function show(section) {
     if (section==='guide') $('guideModes').append($('modes'));
+    comparison.close();
     if (section!=='planner') return;
     $('missionModes').append($('modes'));
     draft.id = state.landed || plan?.id || find(ui.pin)?.id || find(state.focusId)?.id || nearest().id;
     draft.kind = state.landed ? 'launch' : 'orbit';
-    if (plan) { draft.height = plan.height; draft.direction = plan.direction; }
+    if (plan && plan.kind!=='flyby') { draft.height = plan.height; draft.direction = plan.direction; }
     preview();
   }
   function nearest() {
@@ -174,22 +196,26 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
     }
     return b;
   }
-  function start(kind) {
+  function start(kind,selected) {
     if (kind==='land' && !capability(find(draft.id)).surface) {
       write('planHelp','未找到可锁定的着陆航路。可先入轨，对准目标后按住扫描。');
       return;
     }
-    plan = {...draft,kind,epoch:state.inputEpoch};
+    if(plan?.kind==='flyby')stop(false);
+    liveArc=null;
+    plan = selected??{...draft,kind,epoch:state.inputEpoch};
+    comparison.close();
     body = find(plan.id);
     lastTick = -Infinity;
     track = mode!=='manual';
     hud.plan = kind; hud.destination = body.id;
     $('plan').setAttribute('aria-pressed','true');
     $('flightPlan').hidden = false;
-    $('burn').hidden = mode!=='guided';
+    $('burn').hidden = mode!=='guided' && kind!=='flyby';
     write('routeName',discovery.name(body.id));
     write('message','');
-    if (ui.pin || ui.all) ui.select(null);
+    if (kind==='flyby') flightLab.prepareFlyby();
+    else if (ui.pin || ui.all) ui.select(null);
     menu();
   }
   for (const b of planets) {
@@ -255,12 +281,23 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
     return clamp((1.6-clearance)/1.35,0,1);
   }
   function draw(visible,showPath) {
-    ring.visible = !!plan && visible && showPath && plan.kind!=='land';
+    // A released burn invalidates the prior estimate. Copy the refreshed
+    // curve only once, never rewrite the flight computer's command object.
+    if(plan?.kind==='flyby'){
+      if(!state.flybyExpected||state.flybyPhase==='cancelled')liveArc=null;
+      else if(liveArc?.tick!==state.flybyExpected.tick){
+        liveArc={...plan,tick:state.flybyExpected.tick,trace:sim.flybyTrace()};
+        lastTick=-Infinity;
+      }
+    }
+    ring.visible = !!plan && visible && showPath && plan.kind!=='land' &&
+      (plan.kind!=='flyby'||!!liveArc);
     hud.landed = state.landed || '';
     hud.piloting = String(!!state.piloting && !!plan);
     // Keep captured touch targets in place through liftoff and touchdown.
     // Hiding one under a finger can send the release click to a neighbor.
     $('liftOff').hidden = !state.landed && !state.sliding && !$('liftOff').classList.contains('pressed');
+    if(plan?.kind==='flyby'&&state.flybyFailure)flightLab.noteInterruption(flybyFailureText(state.flybyFailure));
     if (!visible) return;
     if (!plan) { notice();return; }
     $('approach').hidden = true;
@@ -274,7 +311,7 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
     if (state.tick-lastTick>=6) {
       lastTick = state.tick;
       if (ring.visible) {
-        const count = computer.preview(state,plan,positions);
+        const count = computer.preview(state,liveArc??plan,positions);
         ring.position.fromArray(body.position);
         for (let i=0;i<count*3;i++) coords[i] = positions[i]-body.position[i%3];
         path.setDrawRange(0,count);
@@ -284,7 +321,7 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
     }
     write('routeName',discovery.name(body.id));
     write('phase',grounded?'已着陆':o.phase);
-    $('burn').hidden = mode!=='guided' || (!!grounded && !$('burn').classList.contains('pressed'));
+    $('burn').hidden = (mode!=='guided' && plan.kind!=='flyby') || (!!grounded && !$('burn').classList.contains('pressed'));
     $('burn').classList.toggle('lit',state.piloting);
     $('flightPlan').classList.toggle('stable',o.stable || !!grounded);
     write('altitude',fixed(o.altitude));
@@ -300,14 +337,32 @@ export function createNavigation(bodies,state,ui,menu,discovery) {
       mode==='manual'?o.advice :
       mode==='guided' && !state.piloting ? '按住点火，松开滑行' :
       o.advice;
+    if(body.kind==='rock' && !o.blocked && o.altitude>=50 && o.altitude<=1450){
+      const diameter=360/Math.PI*Math.asin(body.radius/(body.radius+o.altitude));
+      write('prediction','视直径 '+diameter.toFixed(2)+'°　·　星图详情可对比');
+    }
     write('advice',warning(o) || instruction);
+    if(plan.kind==='flyby'){
+      const coasting=state.flybyPhase==='coast',ended=['done','cancelled'].includes(state.flybyPhase);
+      const estimate=liveArc&&state.flybyExpected;
+      const decelerating=state.piloting && dot(state.velocity,state.engine)<-1;
+      write('phase',ended?(state.flybyPhase==='done'?'已离场':'已中止'):
+        coasting?'滑行实测':decelerating?'入射减速':state.piloting?'修正入射':'准备掠行');
+      write('extraLabel','偏转');
+      write('extra',estimate?estimate.turn.toFixed(1)+'°':'—');
+      write('prediction',estimate?'预计近点 '+estimate.height.toFixed(2)+' u　滑行 '+estimate.time.toFixed(1)+' s':
+        ended?'本次修正已停止':'点火时按当前船况重算');
+      write('advice',ended?(state.flybyPhase==='done'?'已记录 · 按 I 回看或 J 结束':flybyFailureText(state.flybyFailure)||'请重选航线'):
+        coasting?'已停推，保持滑行 · X 制动接管':'按住点火至入射，松开可滑行');
+      $('burn').hidden=(coasting||ended)&&!$('burn').classList.contains('pressed');
+    }
     write('replan',grounded?'起飞':'调整');
   }
   return {prepare,control,ring,draw,show,stop,gear,
     detach(){track = false;},
     follow(){if (plan && mode!=='manual') track = true;},
-    takeover(){if (mode!=='manual') stop();},
+    takeover(key){if (mode!=='manual') stop(true,key==='KeyX'||key==='KeyS'?'brake':'thrust');},
     get mode(){return mode;}, get safeBody(){return safeBody;}, get active(){return !!plan;},
-    dispose(){ring.removeFromParent(); path.dispose();ring.material.dispose();},
+    dispose(){comparison.close();ring.removeFromParent(); path.dispose();ring.material.dispose();},
   };
 }

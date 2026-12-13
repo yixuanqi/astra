@@ -724,3 +724,27 @@ dialog button{touch-action:manipulation}
 }
 @media(max-height:360px){#openingSlate{bottom:6vh}#opening h1{margin-bottom:3vh}#titleNav button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){#titleNav button{transition:none}}
+
+/* N2 compares only the selected encounter. Keep the mode switch and back action reachable. */
+#destinations {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#destinations button{min-width:0;font-size:12px}
+#planner.comparing :is(#routeSummary,#parameters,#planHelp,.commitRow){display:none}
+#flybyToggle,#flybyStart{width:100%;margin:8px 0}
+#flybyToggle{color:var(--ice);border-color:#83dfdb66}
+#flybyGoal{font-size:13px;margin:3px 0 5px;color:#c3e6ed}
+#flybyChart{display:block;width:100%;height:auto;background:#061422;border-radius:13px;cursor:pointer}
+#flybyChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(123px,100%),1fr));gap:6px;margin-top:6px}
+#flybyChoices button{display:grid;align-content:center;gap:4px;text-align:left;padding:10px 7px;min-height:60px;font-variant-numeric:tabular-nums}
+#flybyChoices button strong{font-size:14px;font-weight:550;color:var(--ice)}
+#flybyChoices button[data-arc=B] strong{color:var(--gold)}
+#flybyChoices span{font-size:12px;color:#c1d6e7}
+#flybyChoices button[aria-pressed=true]{background:#163748;border-color:#9df4ef}
+#flybyChoices button[aria-pressed=true][data-arc=B]{background:#342b27;border-color:#ffd48c}
+#flybyTip{color:#c1d6e7;font-size:13px;line-height:1.55;margin:9px 0 0}
+#flybyStart{background:var(--ice);color:#061729;font-weight:600}
+#flybyStart:disabled{opacity:.45}
+#markIngress, #measureDisk {margin:6px 0;width:100%;font-size:13px}
+@media(max-width:440px){
+ #destinations {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #destinations button{min-height:39px}
+}

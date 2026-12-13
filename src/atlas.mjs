@@ -36,6 +36,7 @@ export function createAtlas(bodies,d,mark) {
   plot.onclick=()=>{
     clearSelection();closeSearch();waypointMode(!plotting);paint();
   };
+  let angularBaseline=null;
   let sky,view,selected,detail=false,group=null,lastTap,dragged=false;
   let w,h,cx,cz,scale,base,ox,oy,dirty=false,revision=-1;
   const X=p=>w/2+(p[0]-cx)*scale,Z=p=>h/2+(p[2]-cz)*scale;
@@ -128,6 +129,39 @@ export function createAtlas(bodies,d,mark) {
           if(e.id!==b.id || e.type!=='sample')continue;
           line('◆ '+e.site+'　'+e.lat.toFixed(1)+'° / '+e.lon.toFixed(1)+'°','arMeta');
         }
+      }
+      // Angular size is observable from range alone. The reference stays local
+      // to this flight, gives no research points and does not reveal geology.
+      if(b.kind==='rock'){
+        const range=distance(b.position,view.s.position);
+        if(range>=45 && range<=1500){
+          const diameter=360/Math.PI*Math.asin(b.radius/range);
+          const button=document.createElement('button');
+          button.id='measureDisk';
+          const reference=angularBaseline?.id===b.id?angularBaseline:null;
+          line('视直径 '+diameter.toFixed(2)+'°'+(reference?
+            '　是上次的 '+(diameter/reference.diameter).toFixed(2)+' 倍':''),'arAccess');
+          if(reference)line('上次 '+reference.diameter.toFixed(2)+'°　·　相距 '+Math.round(reference.range)+' u','arMeta');
+          button.textContent=reference?'更新对照读数':'记下读数，近些再比较';
+          button.onclick=()=>{
+            angularBaseline={id:b.id,diameter,range};
+            displayCard();
+          };
+          facts.append(button);
+        }
+      }
+      const last=view.research?.latestFlyby;
+      if(last?.id===b.id && view.flightLab?.mapped){
+        line('偏转 '+last.turn.toFixed(1)+'°　最近高度 '+last.height.toFixed(2)+' u','arMeta');
+        const button=document.createElement('button');
+        button.id='markIngress';
+        button.textContent='标定上次入射点';
+        button.onclick=()=>{
+          const p=view.flightLab.mark(last.entry.position,last.entry.velocity);
+          if(p)button.textContent='◇ 航点 '+p.number+'　可在仪器内对准';
+          paint();
+        };
+        facts.append(button);
       }
       if(known.scanned && b.radius && view.forecast.length){
         const nearest=Math.min(...view.forecast.map(p=>distance(p,b.position)))-contactRadius(b);
@@ -455,6 +489,16 @@ export function createAtlas(bodies,d,mark) {
     sky(ctx,w,h,(ox-cx)*scale*.032,(oy-cz)*scale*.032);
     grid();
     arcPath(view.trail,'#76eaecbe');
+    const flyby=local && view.research?.latestFlyby;
+    if(flyby && allowed(byId.get(flyby.id))){
+      const first=view.research.evidence.find(r=>r.tech==='N2');
+      if(first&&first!==flyby){
+        ctx.setLineDash([3,4]);arcPath(first.trace,'#e6b9f6ae');ctx.setLineDash([]);
+      }
+      arcPath(flyby.trace,'#e4a1fc');
+      const p=flyby.entry.position;
+      circle(X(p),Z(p),5,'#f9cbff',2);
+    }
     if(view.predict||local){
       ctx.setLineDash([6,4]);arcPath(view.forecast,'#ffd184');ctx.setLineDash([]);
     }
@@ -479,7 +523,7 @@ export function createAtlas(bodies,d,mark) {
       ctx.lineWidth=3;ctx.strokeStyle='#061024';ctx.stroke();ctx.fillStyle='#fff';ctx.fill();ctx.restore();
     }
     $('legend').textContent=(off?'飞船在图外':'白箭 · 船首')+'　青线 · 航迹'+
-      (view.predict||local?'　金线 · 8 秒预测':'')+(local?'　虚线 · 扫描范围':'')+
+      (view.predict||local?'　金线 · 8 秒预测':'')+(local?'　虚线 · 扫描范围':'')+(flyby&&allowed(byId.get(flyby.id))?'　紫线 · 掠行记录':'')+
       (local&&list.some(m=>landable(m.b))?'　青圈 · 可着陆':'')+
       (local&&list.some(m=>d.info(m.b.id).landed)?'　○ 着陆点':'')+
       (local&&list.some(m=>d.info(m.b.id).samples)?'　◆ 采样点':'');

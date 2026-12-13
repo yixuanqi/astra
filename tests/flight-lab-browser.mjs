@@ -48,7 +48,7 @@ try{
       const records=ids.map((id,i)=>({id,tick:1000+i*500,position:[0,0,0]}));
       localStorage.setItem('astra:aurora:1',JSON.stringify(records));
     }
-  },bodies.map(b=>b.id));
+  },bodies.filter(b=>b.id!=='ochre').map(b=>b.id)); // the nine pre-v0.8 targets
   await page.goto(url+'astra/?start=flight&quality=low&metrics=1');await frames(3);
   assert.equal((await state()).tp,'36');
   assert.equal(await q('#flightLabKey').count(),0);

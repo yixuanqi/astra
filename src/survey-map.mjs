@@ -1,3 +1,4 @@
+import {eachFormation} from './landforms.mjs';
 import {surfaceNormal,surfaceRegion,surfaceField,surfaceHeading} from './rover.mjs';
 import {bodies} from './catalog.mjs';
 import {bayReefs,bayReading,archCenter,bayForward,bayRight} from './echo-bay.mjs';
@@ -6,6 +7,7 @@ import {bayReefs,bayReading,archCenter,bayForward,bayRight} from './echo-bay.mjs
 // chart uses planet-fixed latitude and longitude and splits the wrap seam.
 const colours={
   blue:[[13,38,83],[20,70,112],[22,112,146],[40,165,167],[188,212,167]],
+  ochre:[[88,55,51],[199,110,58],[138,70,43],[227,149,89],[255,228,164],[178,96,81]],
   drift:[[32,58,95],[42,84,120],[91,140,170],[144,199,208],[220,238,244]]
 };
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -120,11 +122,17 @@ export function createSurveyMap(rover,discovery,research){
         }
         ctx.stroke();
       }
+      if(local && body.id==='ochre'){
+        eachFormation(body,active.normal,active.home,1.48,(x,y,z,radius,id,kind)=>{
+          pin({normal:[x,y,z]},kind===1?'#ffe6ab':kind===6?'#552f2c':'#965541',radius*800/size);
+        });
+      }
       if(local && body.id==='blue') {
         for(const reef of bayReefs)pin(reef,'#376679',reef.radius*800/size);
       }
       const measured=records.filter(e=>e.id===body.id&&(!channel||e.tech==='V2'));
       const legend=[];
+      if(body.id==='ochre')legend.push(local?'深色为岩障 · 浅色为矿脉':'浅色为矿脉');
       if(driving&&!channel){
         line(trail,'#fff9d4',3);
         pin(home,'#ffb56f',11,'ship');
@@ -148,7 +156,7 @@ export function createSurveyMap(rover,discovery,research){
         const a={normal:e.start};
         ctx.setLineDash([6,4]);line([a,e],color,4);ctx.setLineDash([]);
         pin(a,color,6);pin(e,color,6);
-        const name=echo?(body.id==='blue'?'海床':'冰层'):(body.id==='blue'?'洋流':'风速');
+        const name=echo?(body.id==='blue'?'海床':body.id==='ochre'?'岩层':'冰层'):(body.id==='blue'?'洋流':'风速');
         legend.push(name+' '+e.from.toFixed(1)+' → '+e.to.toFixed(1)+(echo?' m':' m/s'));
       }
       const samples=all.filter(p=>p.id===body.id&&!channel);

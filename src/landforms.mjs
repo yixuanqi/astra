@@ -1,3 +1,4 @@
+import {canyonHome,canyonRocks} from './rock.mjs';
 import {bayReefs,echoBayNormal,archCenter,archSpan,bayRight} from './echo-bay.mjs';
 
 // Static, planet-fixed landmarks. The renderer and the rover query the same
@@ -14,7 +15,7 @@ function scramble(a) {
 // Under-wheel relief, also sampled by the surface material. No time input:
 // waves move over the sand and the ice beneath a stopped rover stays still.
 export function terrainHeight(id,normal) {
-  const ice=id==='drift', R=ice?6.5:10;
+  const ice=id==='drift', R=ice?6.5:id==='ochre'?8:10;
   const x=normal[0]*R,y=normal[1]*R,z=normal[2]*R;
   return (ice?.0014:.0008)*(.65*Math.sin(32*x+43*y-54*z)*Math.cos(39*x-25*y+17*z)
     +.35*Math.sin(92*x-68*y-41*z));
@@ -56,6 +57,26 @@ export function eachFormation(body,normal,home,range,visit) {
   const R=body.radius;
   const ice=body.kind==='rogue' || body.id==='drift';
   const reserved=home ? Math.cos(.26/R) : 2;
+  if(body.id==='ochre') {
+    const dot=(x,y,z,n)=>x*n[0]+y*n[1]+z*n[2];
+    const cutoff=Math.cos(Math.min(Math.PI,(range+.17)/R));
+    for(const {normal:[x,y,z],radius,id,kind} of canyonRocks){
+      if(dot(x,y,z,normal)<cutoff || home && dot(x,y,z,home)>Math.cos((radius+.156)/R))continue;
+      visit(x,y,z,radius,id,kind,id*2.4);
+    }
+    // No procedural stone may close the deliberate high and low routes.
+    const protectedArea=Math.cos(1.94/R);
+    eachSite(R,normal,range+.12,.39,(x,y,z,id)=>{
+      if(dot(x,y,z,canyonHome)>protectedArea || home && dot(x,y,z,home)>reserved)return;
+      const chance=(id&255)/256;
+      if(chance>.63)return;
+      const size=((id>>>8)&255)/256;
+      const kind=chance<.17?6:chance<.27?1:0;
+      const radius=kind===6?.053+.057*size:kind===1?.016+.014*size:.022+.038*size;
+      visit(x,y,z,radius,id,kind,TAU*(id>>>16)/65536);
+    },.20);
+    return;
+  }
   const bay=body.id==='blue' && normal[0]*echoBayNormal[0]+normal[1]*echoBayNormal[1]+normal[2]*echoBayNormal[2]>
     Math.cos(Math.min(Math.PI,(range+1.4)/R));
   if(bay) {

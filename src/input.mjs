@@ -18,7 +18,7 @@ export function createInput(canvas, pad, actions, mode) {
     command.aim = null;
   }
   function activate(key) {
-    if (!actions.rover?.() && thrust.has(key) && (key !== 'KeyZ' || command.mode === 'manual')) actions.override?.();
+    if (!actions.rover?.() && thrust.has(key) && (key !== 'KeyZ' || command.mode === 'manual')) actions.override?.(key);
     if (key.startsWith('Arrow')) clearAim();
   }
   function release() {

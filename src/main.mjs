@@ -31,7 +31,11 @@ const params = new URLSearchParams(location.search);
 const discovery = createDiscovery(bodies);
 const journal = createJournal(bodies,undefined,record=>discovery.observe(record));
 journal.restoreEvidence(discovery.evidence);
-const sim = createFlightSession({...flightConfig,bodies,layoutId,anchors:journal.anchors,records:journal.records});
+let recorder=null;
+const sim = createFlightSession({...flightConfig,bodies,layoutId,anchors:journal.anchors,records:journal.records,
+  flybyEnabled:()=>recorder?.enabled()??false,
+  onFlyby:sample=>recorder?.receive(sample),
+});
 const hole = {...bodies.find(b=>b.kind === 'lens'),lensing:params.get('lens') !== 'off'};
 function fallback(message) {
   sim.setPaused(true);
@@ -87,6 +91,14 @@ function start() {
   });
   discovery.importLegacy({records:journal.records,observations:journal.observations,samples:rover.samples});
   const research = createResearch(discovery);
+  recorder={
+    enabled:()=>research.has('N2'),
+    receive(sample){
+      flightLab.noteInterruption('');
+      const points=research.complete('N2',sample);
+      if(points)ui.tell('偏转曲线已归档　＋'+points+' TP');
+    },
+  };
   // Run after both discovery and research have merged the storage event.
   window.addEventListener('storage',syncEvidence);
   const survey = createSurveyMap(rover,discovery,research);
@@ -97,8 +109,8 @@ function start() {
     ui.select(id);
     menu();
     ui.tell(id ? discovery.name(id)+'　已标记方向' : '已取消标记');
-  },discovery,flightLab);
-  const navigation = createNavigation(bodies,state,ui,menu,discovery);
+  },discovery,flightLab,research);
+  const navigation = createNavigation(bodies,state,ui,menu,discovery,sim,research,flightLab);
   const lab = createLaboratory(research,discovery,state,menu,sync);
   world.scene.add(chart.course,navigation.ring);
 
@@ -199,6 +211,7 @@ function start() {
   }
   function closePanel() {
     if(panel.dataset.section==='research')lab.close();
+    if(panel.dataset.section==='planner')navigation.show(null);
     panel.close();
     $('instructions').open = false;
     audioUI.closeMixer();
@@ -540,6 +553,10 @@ function start() {
     if (metrics) {
       hud.dataset.groundedView=ground.shared;
       hud.dataset.layout=layoutId;
+      hud.dataset.flyby=state.flybyPhase||'';
+      hud.dataset.flybyFailure=state.flybyFailure||'';
+      hud.dataset.recording=!!state.flybyRecording;
+      hud.dataset.deflection=research.latestFlyby?.turn??'';
       hud.dataset.crossings=JSON.stringify(state.fields);
       hud.dataset.attitude=rig.camera.quaternion.toArray().join(',');
       hud.dataset.epoch=state.inputEpoch;

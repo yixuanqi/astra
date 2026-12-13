@@ -57,7 +57,7 @@ export function createMechanics(ctx,destination,track,release) {
       remove(oldest);
     }
     if(name==='gearOpen' || name==='gearLock') level*=1.57;
-    if(name==='iceLand' || name==='waterLand') level*=1.7;
+    if(name==='iceLand' || name==='waterLand' || name==='rockLand') level*=1.7;
     voices.add(make(name,level,rate,pan));
     last=name;
     count++;
@@ -103,7 +103,9 @@ export function createMechanics(ctx,destination,track,release) {
     const drive=Math.max(roll,.25*Math.abs(turn));
     texture('wheel',drive*(transfer?2.35:.89),.54+.73*drive);
     const ground=transfer?0:roll*(.94+.19*Math.abs(turn));
-    texture('ice',water?0:ground,.64+.65*roll);
+    const rock=rover?.id==='ochre';
+    texture('ice',water||rock?0:ground,.64+.65*roll);
+    texture('gravel',rock?ground:0,.59+.82*roll);
     texture('water',water?ground:0,.76+.36*roll);
     texture('receiver',scan>0?1.05+.28*Math.sin(scan*Math.PI*4):0,1+.5*scan);
     // The sampling head reaches the surface at 1/9 of its stroke.

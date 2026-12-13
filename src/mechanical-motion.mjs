@@ -63,7 +63,7 @@ export function createMechanicalMotion(emit) {
     }
     if(!first && onSurface && !landed && !sliding) {
       const weight=clamp((state.contact?.normalSpeed??0)/cfg.touchdownSpeed);
-      emit(onSurface==='blue'?'waterLand':'iceLand',(.84+.16*weight)*(state.sliding ? .64 : 1));
+      emit(onSurface==='blue'?'waterLand':onSurface==='ochre'?'rockLand':'iceLand',(.84+.16*weight)*(state.sliding ? .64 : 1));
     } else if(sliding && state.landed && !first) emit('settle');
     out.vehicle=vehicle.update(rover);
 
@@ -76,7 +76,7 @@ export function createMechanicalMotion(emit) {
       if(state.records.length>records) emit('discovery');
       else if(scan && (!held || (id && id!==scanId))) emit('scan',id?1:.45);
       if(rover && sequence!==undefined && rover.sampleSeq>sequence) {
-        emit(rover.water?'waterSample':'iceSample');
+        emit(rover.water?'waterSample':rover.id==='ochre'?'rockSample':'iceSample');
       } else if(sampling && !probe) emit('probe');
       else if(probe && !sampling && rover) emit('retract');
     }

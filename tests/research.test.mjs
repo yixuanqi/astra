@@ -4,6 +4,10 @@ import {createResearch,admission,researchPrefix,codes} from '../src/research.mjs
 import {createDiscovery} from '../src/discovery.mjs';
 import {bayNormal,bayReading} from '../src/echo-bay.mjs';
 import {bodies} from '../src/catalog.mjs';
+import {createRecorder} from '../src/flyby.mjs';
+import {createFlightSession} from '../src/flight.mjs';
+import {flightConfig} from '../src/tuning.mjs';
+import {arcProfile,grain} from '../src/lab-art.mjs';
 
 function lab(credits=3){
   const db=new Map(),storage=()=>({setItem:(k,v)=>db.set(k,v),getItem:k=>db.get(k)??null});
@@ -107,7 +111,7 @@ test('a blocked store retains all six instrument results for this session',async
   }
   assert.equal(r.persistent,false);
   assert.equal(r.spent,72);
-  assert.equal(r.balance,36+5+96-72);
+  assert.equal(r.balance,40+5+96-72);
 });
 
 function passage(){
@@ -193,4 +197,112 @@ test('older research awards survive two specialist purchases and a second tab ca
   assert.equal(saved.balance,13);
   assert.equal(saved.spent,84);
   assert.deepEqual(saved.installed,['S1','P1','N1','V2','P2']);
+});
+
+function flyby(direction){
+  const body=bodies.find(b=>b.id==='rings'),log=createRecorder(body);
+  const a=direction*Math.PI/180;
+  const sim=createFlightSession({...flightConfig,bodies,
+    position:body.position.map((v,i)=>v+[15,0,24][i]),velocity:[2*Math.sin(a),0,-2*Math.cos(a)]});
+  const state=sim.snapshot();
+  for(let i=0;i<40*flightConfig.stepHz;i++){
+    sim.advance(1/flightConfig.stepHz);
+    sim.snapshot(state);
+    const record=log.observe(state);
+    if(record)return record;
+  }
+  assert.fail('A known low-speed flight should yield a curve');
+}
+
+test('N2 opens from the return baseline or an old ring observation, never from a scan alone',async()=>{
+  const {open}=lab(9),r=open();
+  assert.equal(r.visible('N2'),false);
+  assert.ok(await r.install('N1'));
+  assert.equal(r.balance,24);
+  assert.equal(r.visible('N2'),true);
+  assert.equal(await r.install('N2'),false);
+  assert.equal(r.complete('N1',{id:'space',tick:20,distance:9,position:[0,0,0]}),16);
+  assert.equal(r.available('N2'),true);
+  assert.equal(await r.install('N2',()=>false),false);
+  assert.equal(r.balance,40);
+  assert.equal(await r.install('N2'),true);
+  assert.equal(open().balance,16);
+
+  const alt=lab(7);
+  alt.d.observe({id:'rings',kind:'ring',tick:12,position:[1,2,3]});
+  const other=alt.open();
+  assert.equal(other.visible('N2'),true);
+  assert.equal(await other.install('N2'),false);
+  assert.ok(await other.install('N1'));
+  assert.ok(await other.install('N2'));
+  assert.deepEqual(alt.open().installed,['N1','N2']);
+  assert.equal(other.balance,0);
+});
+
+test('N2 recomputes the first and latest flybys, compares both, and pays once across tabs',async()=>{
+  const {open,db}=lab(5),a=open();
+  await a.install('N1');
+  a.complete('N1',{id:'space',tick:1,distance:8,position:[0,0,0]});
+  const close=flyby(-5),wide=flyby(5);
+  assert.equal(a.complete('N2',close),0);
+  assert.ok(await a.install('N2'));
+  const b=open();
+  assert.equal(a.balance,0);
+  assert.equal(a.latestFlyby,null);
+  assert.equal(a.complete('N2',{...close,tick:close.tick-1}),0);
+  assert.equal(a.complete('N2',{...close,turn:99,trace:[],points:999}),24);
+  assert.ok(Math.abs(a.latestFlyby.turn-close.turn)<1e-5);
+  assert.ok(a.latestFlyby.trace.length>3);
+  const original=db.get(researchPrefix+'N2:rings');
+  assert.equal(b.complete('N2',wide),0);
+  assert.equal(b.balance,24);
+  assert.equal(original,db.get(researchPrefix+'N2:rings'));
+  const saved=open();
+  assert.equal(saved.balance,24);
+  assert.equal(saved.spent,36);
+  assert.equal(saved.evidence.filter(e=>e.tech==='N2').length,1);
+  assert.ok(Math.abs(saved.evidence.find(e=>e.tech==='N2').turn-close.turn)<1e-5);
+  assert.ok(Math.abs(saved.latestFlyby.turn-wide.turn)<1e-5);
+  const {points,peri}=arcProfile(saved.latestFlyby,260,52);
+  assert.ok(points.some(p=>p[0]===peri[0]&&p[1]===peri[1]));
+  assert.ok(points.every(([x,y])=>x>=0&&x<=260&&y>=0&&y<=52));
+  const broken=JSON.parse(original);
+  broken.exit.position[0]+=1;
+  db.set(researchPrefix+'N2:rings',JSON.stringify(broken));
+  const recovered=open();
+  assert.equal(recovered.balance,0,'a comparison must not replace invalid paid evidence');
+  assert.equal(recovered.latestFlyby,null);
+  assert.ok(db.has(researchPrefix+'N2:rings:damaged'));
+  assert.equal(recovered.complete('N2',wide),24);
+  db.set(researchPrefix+'N2:rings:latest','not JSON');
+  const refreshed=open();
+  assert.equal(refreshed.balance,24);
+  assert.equal(refreshed.latestFlyby,refreshed.evidence.find(e=>e.tech==='N2'));
+  assert.ok(db.has(researchPrefix+'N2:rings:latest:damaged'));
+});
+
+test('ochre instruments record their own sites without minting second instrument awards',async()=>{
+  const {d,open}=lab(7);
+  for(const id of ['ochre','blue'])d.sample({id,tick:8,normal:[0,0,1]});
+  const r=open();
+  assert.ok(await r.install('B1'));
+  for(const id of ['ochre','blue']){
+    const sample=d.evidence.find(e=>e.type==='sample'&&e.id===id);
+    const entry={id,tick:5,sample:sample.key,particle:2};
+    if(id==='ochre'){
+      assert.match(grain(sample,2).label,/碎屑|薄层|晶粒/);
+      assert.equal(r.complete('B1',{...entry,id:'drift'}),0);
+    }
+    assert.equal(r.complete('B1',entry),id==='ochre'?16:0);
+  }
+  for(const tech of ['S1','V1']){
+    assert.ok(await r.install(tech));
+    const data=tech==='S1'?{...scan,from:4,to:7,trace:[4,6,7]}:{...scan,from:.2,to:1.4};
+    assert.equal(r.complete(tech,{...data,id:'ochre'}),16);
+    assert.equal(r.complete(tech,{...data,id:'drift'}),0);
+  }
+  const restored=open();
+  assert.equal(restored.evidence.length,6);
+  assert.equal(restored.earned,28+10+3*16);
+  assert.equal(restored.evidence.filter(e=>e.id==='ochre').length,3);
 });

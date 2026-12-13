@@ -206,7 +206,7 @@ export function createWorld(bodies) {
   };
   const animate = [], belts = [];
   for (const body of bodies) {
-    if (body.kind === 'ocean' || body.kind === 'rogue') addSurface(scene,body,shared);
+    if (body.kind === 'ocean' || body.kind === 'rogue' || body.kind === 'rock') addSurface(scene,body,shared);
     else if (body.kind === 'belt') {
       const parent = byId.get(body.parent);
       const {belt,normal} = debris(new V().fromArray(parent.position),new V().fromArray(body.position));

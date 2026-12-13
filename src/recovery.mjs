@@ -76,7 +76,7 @@ export function classifyContact(s,body,normal,touchdownSpeed) {
 // permits short low-gravity skids, never a hidden force in free flight.
 export function slide(s,body,normal,dt,tuning) {
   const p=s.position, v=s.velocity;
-  const drag=capability(body).surface==='ice' ? cfg.iceFriction : cfg.waterFriction;
+  const drag=capability(body).surface==='ice' ? cfg.iceFriction : capability(body).surface==='rock' ? 2.4 : cfg.waterFriction;
   const a=s.braking ? tuning.brakeAccel : s.slowing ? tuning.slowAccel : 0;
   const radius=contactRadius(body);
   const normalAccel=dot(s.engine,normal), damping=Math.exp(-drag*dt);

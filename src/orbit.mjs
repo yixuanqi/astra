@@ -115,6 +115,14 @@ export function createTracking(bodies) {
     localFrame(s,b,plan,frame);
     const {up,tangent,altitude,height} = frame;
     const horizon = Math.acos(b.radius/(b.radius+Math.max(0,altitude)));
+    if(plan.kind==='flyby'){
+      // Hold the limb on screen through the turn. Tracking only rotates the
+      // camera frame, leaving the coast and its velocity completely alone.
+      const pitch=Math.min(1.48,horizon+.06);
+      for(let j=0;j<3;j++)aim[j]=tangent[j]*Math.cos(pitch)-up[j]*Math.sin(pitch);
+      command.aim=aim;command.up=up;
+      return command;
+    }
     const rise = plan.kind==='launch' ? Math.max(0,Math.min(1,altitude/height)) : 1;
     const pitch = plan.kind==='land' ? Math.min(1.4,horizon+.14) :
       Math.max(.15,Math.min(1.34,horizon-.04))*rise;
@@ -226,6 +234,21 @@ export function createOrbitComputer(bodies) {
   function read(s,plan,out={}) {
     const b = target(index,plan);
     if (!b) return null;
+    if(plan.kind==='flyby') {
+      measure(s,b,plan,out);
+      const phase=s.flybyPhase;
+      out.stable=false;
+      out.blocked=null;
+      out.warning='';
+      out.phase=phase==='coast'?'无动力掠行':phase==='done'?'已离场':
+        phase==='cancelled'?'已中止':s.piloting?'调整入射':'准备掠行';
+      out.advice=phase==='coast'?'推力已切断，滑行测量中':phase==='done'?'已记录偏转曲线，可自由驾驶':
+        phase==='cancelled'?'请重新选择航线':'按住点火调节速度，松开可暂停修正';
+      out.vector??=[0,0,0];
+      for(let j=0;j<3;j++)out.vector[j]=s.engine?.[j]??0;
+      out.power=Math.min(1,norm(out.vector)/orbitLimits.accel);
+      return out;
+    }
     solve(bodies,gravity,s,b,plan,out);
     const land = plan.kind==='land';
     const gap = out.altitude - (land ? 0 : out.height);
@@ -274,6 +297,16 @@ export function createOrbitComputer(bodies) {
     const b = target(index,plan);
     const count = Math.floor(buffer.length/3);
     if (!b || count<3) return 0;
+    if(plan.kind==='flyby'){
+      const points=plan.trace;
+      if(!points?.length)return 0;
+      const n=Math.min(points.length,count);
+      for(let i=0;i<n;i++){
+        const p=points[Math.round(i*(points.length-1)/(n-1))];
+        for(let j=0;j<3;j++)buffer[3*i+j]=p[j];
+      }
+      return n;
+    }
     localFrame(s,b,plan,scratch);
     const r = b.radius + scratch.height;
     for (let i=0;i<count;i++) {

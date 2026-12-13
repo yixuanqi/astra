@@ -1,3 +1,4 @@
+import {canyonHome,outcrop} from './rock.mjs';
 import {roverConfig as cfg} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
 import {createSurfaceLab} from './surface-lab.mjs';
@@ -71,7 +72,7 @@ function fieldConsole(rover,research,tell){
   $('roverReading').after(depth);
   const diveHelp=element('p','浅水潜航　海面按 V 下潜，再按一次上浮。用 [ 和 ] 以 6 m 为一档调整压载目标。近底自动控深，限深 '+diveConfig.limit+' m。J 紧急上浮，Y 和 E 会先脱离岩拱再返航。沿指针穿过水下拱洞，测量两侧的海床深度。');
   $('roverHelp').append(diveHelp);
-  const help=element('p','已装设备可用 G 切换回声测绘，I 投放或收回信标。横穿流带或冰脊，至少行驶 0.15 u。信标箭头表示流向或风向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
+  const help=element('p','已装设备可用 G 切换回声测绘，I 投放或收回信标。横穿流带、冰脊或岩层，至少行驶 0.15 u。信标箭头表示流向或风向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
   $('roverHelp').append(help);
   const bearing=(s,to)=>{
     const dot=a=>a[0]*to[0]+a[1]*to[1]+a[2]*to[2];
@@ -109,7 +110,7 @@ function fieldConsole(rover,research,tell){
     }
     echo.hidden=!!d||!research?.has('S1'); buoy.hidden=!!d||!research?.has('V1');
     help.hidden=echo.hidden && buoy.hidden;
-    needle.hidden=!s.water;
+    needle.hidden=!s.water && s.id!=='ochre';
     panel.classList.toggle('submersible',!diveMode.hidden);
     diveMode.setAttribute('aria-pressed',String(!!d));
     text(diveMode.querySelector('span'),!d?'下潜':d.target?'上浮':d.emergency?'上浮中':'急浮');
@@ -134,6 +135,9 @@ function fieldConsole(rover,research,tell){
       const near=!!s.feature;
       direction.style.transform=bearing(s,near?archCenter:echoBayNormal);
       text(target,near?'海蚀拱门':'弧形礁群');
+    }else if(s.id==='ochre'){
+      direction.style.transform=bearing(s,s.canyon?outcrop:canyonHome);
+      text(target,s.canyon?'浅色断层':'峡谷入口');
     }
     const {sonar,beacon}=s;
     data.sonar=!sonar?'off':sonar.done?'done':'active';
@@ -295,7 +299,8 @@ export function createRoverUI(rover,actions,discovery,research) {
     const back=phase==='return';
     const angle=Math.round(Math.abs(s.bearing));
     const contact=s.contact && s.tick-s.contact.tick<flightConfig.stepHz;
-    const hit=contact && (s.contact.kind<0?'火箭':s.contact.kind===4?'礁脊':s.contact.kind>1?'拱脚':
+    const hit=contact && (s.contact.kind<0?'火箭':s.id==='ochre'?
+      (s.contact.kind===6?'岩壁':s.contact.kind===1?'晶簇':'砾石'):s.contact.kind===4?'礁脊':s.contact.kind>1?'拱脚':
       s.water?(s.contact.kind?'珊瑚':'礁石'):(s.contact.kind?'晶体':'冰山'));
     text($('roverBearing'),back?(s.aligning?'对接中 · 可接管':s.avoiding?'返航中 · 绕行':'返航中 · 可接管'):
       hit?'接触'+hit:angle===180?'正后方':

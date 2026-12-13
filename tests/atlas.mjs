@@ -20,7 +20,7 @@ let browser,page;
 function braking() {
   const speed = flightConfig.cruiseSpeed;
   const start = 3*speed+speed*speed/flightConfig.brakeAccel;
-  for (const id of ['blue','hole','rings','drift','pulse','dawn','dusk']) {
+  for (const id of ['blue','hole','rings','drift','pulse','dawn','dusk','ochre']) {
     const body = {...bodies.find(b=>b.id===id),position:[0,0,0]};
     const session = createFlightSession({...flightConfig,bodies:[body],
       position:[0,0,start],velocity:[0,0,-speed]});
@@ -117,7 +117,7 @@ async function desktop() {
   const chart = page.locator('#chart');
   assert.equal(await chart.getAttribute('data-mode'),'global');
   const groups = [...new Set(bodies.map(b=>b.group))].sort();
-  assert.equal(groups.length,6);
+  assert.equal(groups.length,7);
   assert.deepEqual(await displayed(nodes),groups);
   assert.ok(await page.locator('#starResults').isHidden(),'no permanent row per object');
   await assertUnidentified('#atlas');
@@ -361,7 +361,7 @@ async function touch() {
   const accessible = await page.locator('#panel').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
   assert.ok(accessible,'landscape chart and close control should fit without scrolling');
   assert.ok(await page.locator('#close').isVisible());
-  assert.equal(await page.locator(nodes).count(),6);
+  assert.equal(await page.locator(nodes).count(),new Set(bodies.map(b=>b.group)).size);
   await chooseStar(page,'rings',tap);
   const details=page.locator('#starDetails');
   if(await details.getAttribute('aria-expanded')==='true')await details.tap();

@@ -116,7 +116,7 @@ function portrait(b) {
   c.beginPath();c.arc(0,0,r,0,tau);c.clip();
   const base=c.createRadialGradient(-22,-37,3,0,0,r+3);
   base.addColorStop(0,'#fcffff');base.addColorStop(.27,col);
-  base.addColorStop(1,bright?col:b.kind==='giant'?'#c37038':b.kind==='ocean'?'#1d5dae':'#328c91');
+  base.addColorStop(1,bright?col:b.kind==='giant'?'#c37038':b.kind==='ocean'?'#1d5dae':b.kind==='rock'?'#a54525':'#328c91');
   c.fillStyle=base;c.fillRect(-r,-r,r*2,r*2);
   for(let i=0;i<95;i++){
     const y=r*(rnd()*2-1),x=b.kind==='giant'?-75:rnd()*160-93;
@@ -128,6 +128,15 @@ function portrait(b) {
     c.stroke();
   }
   c.globalAlpha=1;
+  if(b.kind==='rock'){
+    // A terraced canyon and offset gypsum seams.
+    for(const [dy,width,color] of [[-2,15,'#b25a32'],[0,7,'#77362a'],[6,2,'#ffe6bc']]){
+      c.beginPath(); c.moveTo(-67,12+dy);
+      c.bezierCurveTo(-43,5+dy,-28,35+dy,4,4+dy);
+      c.bezierCurveTo(15,-9+dy,47,1+dy,69,-26+dy);
+      c.lineWidth=width;c.strokeStyle=color;c.stroke();
+    }
+  }
   if(!bright){
     const dusk=c.createRadialGradient(-50,-48,18,-34,-46,111);
     dusk.addColorStop(0,'#00163200');dusk.addColorStop(.48,'#01173833');

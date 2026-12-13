@@ -13,7 +13,7 @@ import {launchBrowser} from './launch.mjs';
 
 const tier = process.argv.includes('--high') ? 'high' : 'low';
 const mobile = process.argv.includes('--mobile');
-const hardware = process.argv.includes('--hardware');
+const hardware = process.argv.includes('--hardware') || process.env.ASTRA_RENDERER==='hardware';
 const viewport = mobile ? {width:390, height:844} : {width:1366, height:768};
 const output = fileURLToPath(new URL('../reports/browser/', import.meta.url));
 const name = 'performance-' + (hardware ? 'hardware' : 'software') + (mobile ? '-mobile' : '') + (tier==='high'?'-high':'');

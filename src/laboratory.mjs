@@ -1,20 +1,21 @@
 import {instruments,codes,cost,reward} from './research.mjs';
 import {starfield} from './stellar-art.mjs';
-import {hub,plate,glyph,grain} from './lab-art.mjs';
+import {hub,plate,glyph,grain,arcProfile} from './lab-art.mjs';
 
 const $=id=>document.getElementById(id);
 const guide={
   N1:['给走过的路留下坐标。','飞行时按 I 标定航点，或在星图选择过去的航迹。飞离至少 8 u，再从反方向回到 2 u 内。'],
-  S1:['把回声变成一张剖面图。','在探测车上按 G 开启测绘。横穿海床落差或冰层厚度突变的区域，留意回波变化。'],
+  N2:['借引力转向，留下实测曲线。','低速掠过带环行星时松开推力，仪器自动记录完整偏转。按 O 预览掠行路线，按 I 回看实测。'],
+  S1:['把回声变成一张剖面图。','在探测车上按 G 开启测绘。横穿海床、冰层或岩层厚度发生突变的区域，留意回波变化。'],
   M1:['比较外壳在不同高度承受的载荷。','在大气层外按 I 开始记录，缓慢下降，取得两个高度的读数。发现危险就及时拉升。'],
   V1:['让浮标和风标告诉你流向。','在探测车上按 I 投放信标，观察漂移方向。沿着横穿流带或风带的路线行驶。'],
-  B1:['放大观察带回的水样与冰样。','调出一份已采集的样本，切换明场与暗场，再选取一颗微粒。以往保存的样本也能使用。'],
+  B1:['放大观察水样、冰样与岩样。','调出一份已采集的样本，切换明场与暗场，再选取一颗微粒。以往保存的样本也能使用。'],
   P1:['从背景噪声中找出有规律的信号。','飞行时按 I 追踪信号。减速，调节监听窗口，对齐波峰。连续测足三次脉冲后提取周期。'],
   V2:['潜到测过的岩架，看看拱门下面。','海面按 V 下潜。调整压载，从水下拱洞一侧穿到另一侧，测出两端深差。'],
   P2:['用同一束脉冲校准船钟。','飞行按 I 选「授时」。在同一信号源附近相隔至少 12 u 的两处减速观测，修正船钟偏差。'],
 };
 const alternate=['N1','M1','B1','S1','V1','P1'];
-const labels={blue:'水样',drift:'冰样'};
+const labels={blue:'水样',drift:'冰样',ochre:'岩样'};
 const format=n=>n.toFixed(1);
 const name=k=>instruments[k].name;
 const rows=content=>'<div class="labRows">'+content+'</div>';
@@ -30,8 +31,21 @@ export function createLaboratory(research,discovery,state,menu,changed) {
   const available=()=>research.available(selected);
   const owner=()=>samples().find(s=>s.key===sampleKey);
   const completeText=k=>achieved(k)?'已记录':'首次 +'+reward(k)+' TP';
+  function flybyReport(r,label){
+    const arc=arcProfile(r,244,60),pair=p=>p.map(v=>v.toFixed(2)).join(',');
+    const trace=arc?'<svg class="labProfile" viewBox="0 0 244 60" role="img" aria-label="实测航迹，金点为近点">'+
+      '<polyline points="'+arc.points.map(pair).join(' ')+'"/><circle cx="'+arc.peri[0].toFixed(2)+
+      '" cy="'+arc.peri[1].toFixed(2)+'" r="3" fill="#ffda99" stroke="none"/></svg>':'';
+    const stats=t=>'偏转 '+format(t.turn)+'° · 近点高度 '+t.height.toFixed(2)+' u · '+format(t.time)+' s';
+    return label+'　'+stats(r)+(r.planned?'<br>预计　'+stats(r.planned):'')+
+      (r.exitError!=null?'<br>与预计出口方向相差 '+format(r.exitError)+'°':'')+trace;
+  }
   function report(e){
     switch(e.tech){
+      case 'N2':{
+        const last=research.latestFlyby;
+        return flybyReport(e,'首次')+(last&&last!==e?'<br>'+flybyReport(last,'最近'):'');
+      }
       case 'P2':{
         const ms=t=>(t>0?'+':'')+Math.round(t*1000)+' ms';
         return '相距 '+format(e.distance)+' u　·　传播时差 '+ms(e.delay)+'　·　校时 '+ms(e.correction)+
@@ -101,6 +115,7 @@ export function createLaboratory(research,discovery,state,menu,changed) {
     const conditions=research.requirements(k),missing=conditions.find(r=>!r.met);
     const action=installed?(k==='B1'?'打开显微仪':'返回驾驶'):(confirming?'确认安装':missing?'待取得依据':available()?'研究并安装':'还差 '+(cost(k)-research.balance)+' TP');
     const hints={
+      N2:['先安装航迹标定。','标定后沿原航向飞离至少 8 u，再反向回访至 2 u 内。也可在飞行中实测冰环。'],
       V2:['先研究回声测绘，再用声呐寻找落差。','用探测车在海面按住 F 两秒，带回一份水样。','海面按 G 开启测绘，横穿陡坎。测出 9 m 的海床落差。'],
       P2:['先研究周期监听。','按 I 打开脉冲仪，接近信号源后减速，对齐波峰并提取周期。']
     };
@@ -123,12 +138,15 @@ export function createLaboratory(research,discovery,state,menu,changed) {
   }
   function archive(){
     let html='<div class="labList"><h2>科学档案</h2><h3>实测成果</h3>';
-    const results=research.evidence.map(e=>row(localName(e)+' · '+instruments[e.tech].result,report(e),e.tech)).join('');
+    const results=research.evidence.map(e=>{
+      const result=e.tech==='S1'&&e.id==='ochre'?'岩层剖面':instruments[e.tech].result;
+      return row(localName(e)+' · '+result,report(e),e.tech);
+    }).join('');
     html+=results?rows(results):'<p>安装设备并完成测量后，实测成果会保存在这里。</p>';
     html+='<h3>区域样本</h3>';
     const specimens=samples().map(s=>row(localName(s)+' · '+s.site,s.material+'　·　'+s.reading,
       research.has('B1')?'<button data-sample="'+s.key+'">显微观察</button>':labels[s.id])).join('');
-    html+=specimens?rows(specimens):'<p>在探测车上按住采样，带回一份水样或冰样。</p>';
+    html+=specimens?rows(specimens):'<p>在探测车上按住采样，带回水样、冰样或岩样。</p>';
     return html+'<h3>飞行与环境观测</h3><button id="labBook">查看完整观测日志 ↗</button></div>';
   }
   function ledger(){
@@ -144,7 +162,7 @@ export function createLaboratory(research,discovery,state,menu,changed) {
   }
   function scope(){
     const specimens=samples(),s=owner();
-    if(!s)return '<div class="labList"><h2>样本显微</h2><p>样本架还是空的。驾驶探测车，在海面或冰面按住 F 两秒采样。</p><button id="labReturn">返回设备</button></div>';
+    if(!s)return '<div class="labList"><h2>样本显微</h2><p>样本架还是空的。驾驶探测车，停稳后按住 F 两秒采样。</p><button id="labReturn">返回设备</button></div>';
     const grains=Array.from({length:6},(_,i)=>{
       const g=grain(s,i);
       return '<button aria-label="观察颗粒 '+(i+1)+'" data-grain="'+i+'" aria-pressed="'+(choice===i)+'" style="left:'+g.x+'%;top:'+g.y+'%">'+g.svg+'</button>';
@@ -152,7 +170,7 @@ export function createLaboratory(research,discovery,state,menu,changed) {
     const prior=research.evidence.find(e=>e.sample===s.key);
     const options=specimens.map(r=>'<option value="'+r.key+'" '+(r===s?'selected':'')+'>'+localName(r)+' · '+r.material+'</option>').join('');
     const instruction=!compared?'切换至暗场，对照颗粒边缘。':choice===null?'在视野中选择一颗微粒。':'已选中　'+grain(s,choice).label;
-    return `<div id="labScope" data-mode="${illumination}"><div id="labOptics">
+    return `<div id="labScope" data-material="${s.id}" data-mode="${illumination}"><div id="labOptics">
       <div id="labSlide" aria-label="显微视野">${grains}</div></div>
       <div id="labScopeControls"><div class="labCaption">B1　/　生命科学</div><h2>样本显微</h2>
       <select id="labSpecimen" aria-label="选择样本">${options}</select>

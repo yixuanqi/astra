@@ -5,7 +5,7 @@ import {surfaceRegion} from './rover.mjs';
 // sorting the chart or inserting new objects into the catalogue.
 const serials = new Map([
   ['blue','001'],['belt','002'],['hole','003'],['rings','004'],['pulse','005'],
-  ['veil','006'],['dawn','007'],['dusk','008'],['drift','009'],
+  ['veil','006'],['dawn','007'],['dusk','008'],['drift','009'],['ochre','010'],
 ]);
 function identifier(id) {
   if (serials.has(id)) return 'ASTR-'+serials.get(id);
@@ -20,6 +20,7 @@ const data = (type,access,fact)=>Object.freeze({type,access,fact});
 const profiles=new Map([
   ['blue',data('海洋行星','可溅落 · 可环绕','云层下方有连续海面，浮筒可在水面展开。')],
   ['drift',data('流浪行星','可着陆 · 可环绕','低温冰层覆盖地表，极区可见极光。')],
+  ['ochre',data('岩质行星','可着陆 · 可环绕','峡谷切开台地，岩壁两侧露出浅色矿层。')],
   ['rings',data('气态巨行星','可环绕 · 不可降落','冰环之间有空隙，深入云层会遭遇高压。')],
   ['hole',data('黑洞','可近观 · 不可降落','引力使背景星光弯折，越过捕获边界将失去控制。')],
   ['belt',data('碎星带','可穿越 · 不可降落','碎石沿倾斜的环面分布，近处的视差更明显。')],
@@ -64,7 +65,7 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
     }
     if (!tick(r.tick)) return null;
     if (type==='sample') {
-      if ((id!=='blue' && id!=='drift') || !capability(body).surface ||
+      if (!['blue','drift','ochre'].includes(id) || !capability(body).surface ||
           !vector(r.normal) || Math.abs(Math.hypot(...r.normal)-1)>1e-7) return null;
       const normal=Object.freeze(r.normal.slice());
       // Recompute the same region as the rover. Polar overrides are a sixth

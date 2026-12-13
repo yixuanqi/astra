@@ -1,6 +1,7 @@
 // Vector plates for the cabin. All positions are instrument coordinates.
 const paths={
   N1:'M4 20 15 4l-1 10-10 6Zm10-6 6 2-5-12M2 9a9 9 0 0 1 8-7m12 8a10 10 0 0 1-11 12',
+  N2:'M3 20Q8 5 21 7M4 14Q9 2 18 2M17 4l4 3-3 4M19 17a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   S1:'M10 4h4l3 5H7l3-5Zm-3 9q5 5 10 0M4 16q8 9 16 0M12 9v3',
   M1:'M12 2 21 6v6q-1 7-9 10-8-3-9-10V6l9-4ZM6 12h3l2-4 3 8 1-4h3',
   V1:'M3 16q2-2 4 0t4 0 4 0 4 0l2 1M4 20q2-2 4 0t4 0 4 0 4 0M8 13l2-4h4l2 4M12 9V3M7 3q-2 2 0 4m10-4q2 2 0 4',
@@ -65,6 +66,14 @@ export function plate(k){
     for(let i=0;i<4;i++)path('M18 '+(85+6*i)+'C100 '+(9+i*6)+' 192 '+(136+i*3)+' 284 12','opacity="'+(1-i*.22)+'"');
     for(const [x,y] of [[65,59],[199,65],[261,37]]){dot(x,y,3,'fill="#ffd18d"');dot(x,y,10,'opacity=".55"')}
     path('M147 63l-8-7 26 11-27 2Z','fill="currentColor"');
+  }else if(k==='N2'){
+    for(const r of [39,61,83])dot(156,2,r,'opacity=".3" stroke-dasharray="2 5"');
+    dot(156,2,31,'fill="#14364e"');
+    path('M106 7Q104 26 162 14T194 0','stroke="#ffda99" opacity=".7"');
+    path('M18 15C120 54 153 113 281 24','stroke-width="2.2"');
+    path('M18 15Q150 136 276 86','stroke-dasharray="5 5" stroke="#ffda99"');
+    path('M270 26l11-2-5 11M266 82l10 4-8 6');
+    dot(19,15,3,'fill="#f9ffff"');dot(156,65,3,'fill="#ffda99"');
   }else if(k==='M1'){
     for(let i=0;i<13;i++)path('M-5 '+(9+i*8)+'Q92 '+(8+i*8)+' 120 '+(22+i*5)+'T168 '+(22+i*5)+'T310 '+(8+i*8),'opacity=".6"');
     path('M154 7Q84 50 154 99L200 68V36Z','fill="#162d42"');path('M136 31Q115 52 136 76','stroke="#ffc781" stroke-width="3"');
@@ -100,9 +109,41 @@ const grains=[[32,28],[66,26],[23,54],[51,50],[75,59],[44,78]];
 export function grain(sample,i) {
   const ice=sample.id==='drift';
   const shape=(i+Number(sample.key.split(':').at(-1)))%3;
+  if(sample.id==='ochre'){
+    const label=['棱角碎屑','平行薄层','柱状晶粒'][shape];
+    const outline=['M6 29 14 10 33 5 48 23 36 46 13 40Z',
+      'M4 28 12 15 43 11 49 32 36 42 8 39Z','M15 13 23 4 36 8 40 40 31 50 17 41Z'][shape];
+    const facets=['M14 10 21 24 33 5M21 24 36 46M6 29 21 24 48 23',
+      'M9 22 30 21 45 16M5 28 30 26 46 22M7 34 32 32 48 28',
+      'M15 13 25 19 36 8M25 19 29 39 40 40M17 41 29 39 31 50'][shape];
+    return {x:grains[i][0],y:grains[i][1],label,
+      svg:'<svg viewBox="0 0 54 54" aria-hidden="true" style="transform:rotate('+(31*i+7)+'deg)">'+
+        '<path d="'+outline+'" fill="currentColor" fill-opacity=".27"/><path d="'+facets+'"/></svg>'};
+  }
   const n=ice?[6,12,8][shape]:[36,14,5][shape];
   const radius=j=>ice?13+(shape===1?j%2*11:2):16+Math.cos(j*2.6)*3;
   const body=polyline(n+1,(_,j)=>[27+radius(j%n)*Math.cos(j*tau/n),27+radius(j%n)*Math.sin(j*tau/n)*(shape===1?.6:1)]);
   return {x:grains[i][0],y:grains[i][1],label:(ice?['六角晶片','放射状晶簇','多面冰晶']:['环形颗粒','梭形薄片','棱状晶粒'])[shape],
     svg:'<svg viewBox="0 0 54 54" aria-hidden="true" style="transform:rotate('+(31*i+7)+'deg)"><polygon points="'+body+'" fill="currentColor" fill-opacity=".18"/><circle cx="24" cy="28" r="4"/><path d="M16 20l8-6 9 3M29 39l6-4"/></svg>'};
+}
+
+// Orthographic view of the actual samples in the flyby plane. Project onto
+// the chord and its perpendicular through periapsis, preserving both axes'
+// scale. This also works for nearly vertical flights in the XZ map.
+export function arcProfile(r,width,height){
+  const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+  const unit=v=>v.map(x=>x/Math.hypot(...v));
+  const start=r.entry.position, chord=sub(r.exit.position,start), close=sub(r.peri.position,start);
+  if(Math.hypot(...chord)<1e-8)return null;
+  const x=unit(chord), bend=close.map((v,i)=>v-x[i]*dot(close,x));
+  if(Math.hypot(...bend)<1e-8)return null;
+  const y=unit(bend),project=p=>[dot(p,x),dot(p,y)];
+  const points=r.trace.map(p=>project(sub(p,start))),peri=project(close);
+  if(points.length<3)return null;
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const scale=Math.min((width-12)/(x1-x0),(height-12)/(y1-y0));
+  const screen=([a,b])=>[(width+(2*a-x0-x1)*scale)/2,(height+(2*b-y0-y1)*scale)/2];
+  return {points:points.map(screen),peri:screen(peri)};
 }

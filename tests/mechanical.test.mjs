@@ -20,7 +20,7 @@ function readout() {
 }
 
 test('a real 120 Hz approach, landing, surface survey and takeoff at 10/30/60/120 fps',()=>{
-  for(const id of ['blue','drift']) for(const fps of [10,30,60,120]) {
+  for(const id of ['blue','drift','ochre']) for(const fps of [10,30,60,120]) {
     const {motion,events}=readout(),body=bodies.find(x=>x.id===id);
     const position=body.position.map((p,i)=>i?p:p+body.radius+2.1);
     const sim=createFlightSession({...cfg,bodies,layoutId,position,velocity:[0,0,0]});
@@ -39,7 +39,7 @@ test('a real 120 Hz approach, landing, surface survey and takeoff at 10/30/60/12
     for(let i=0;i<fps*15 && !s.landed;i++) draw(land);
     assert.equal(s.landed,id);
     assert.deepEqual(events.filter(n=>n.startsWith('gear') || n.endsWith('Land')),
-      ['gearOpen','gearLock',id==='blue'?'waterLand':'iceLand']);
+      ['gearOpen','gearLock',id==='blue'?'waterLand':id==='ochre'?'rockLand':'iceLand']);
     assert.ok(rover.deploy(s));
     for(let i=0;i<fps*5;i++) draw({});
     events.length=0;
@@ -49,7 +49,7 @@ test('a real 120 Hz approach, landing, surface survey and takeoff at 10/30/60/12
     for(let i=0;i<fps*3;i++) draw({scan:true});
     draw({});
     for(let i=0;i<fps*3;i++) assert.equal(draw({scan:true}).sample,0);
-    assert.deepEqual(events,['probe','retract','probe',id==='blue'?'waterSample':'iceSample']);
+    assert.deepEqual(events,['probe','retract','probe',id==='blue'?'waterSample':id==='ochre'?'rockSample':'iceSample']);
     assert.equal(rover.samples.length,1);
     assert.ok(rover.recall());
     for(let i=0;i<fps*6;i++) draw({});

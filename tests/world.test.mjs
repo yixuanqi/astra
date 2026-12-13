@@ -17,7 +17,7 @@ test('six rigid translations preserve every within-group separation and the offl
   assert.deepEqual(Object.fromEntries(raw('catalog').map(([id,,,p])=>[id,p])),base.current.positions);
   assert.deepEqual(raw('groups'),layout.groups.map(g=>[g.anchor,g.position,g.members]));
   assert.equal(base.reference,layout.base);
-  assert.deepEqual(Object.fromEntries(bodies.map(b=>[b.id,b.position])),base.candidate.positions);
+  assert.deepEqual(Object.fromEntries(bodies.map(b=>[b.id,b.position])),{...base.candidate.positions,ochre:[-1214,456,-1725]});
   assert.equal(layout.groups.length,6);
   const byId=new Map(bodies.map(b=>[b.id,b]));
   const diff=(a,b)=>a.map((x,j)=>x-b[j]);

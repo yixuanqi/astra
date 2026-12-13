@@ -3,6 +3,7 @@
 import {flightConfig,recoveryConfig,mediumConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
 import {createEnvironment,applyMedium,createCrossings,trackCrossings} from './environment.mjs';
+import {createFlybySystem,failFlyby,flybyFailureText} from './flyby.mjs';
 import {createGravity,createPilot} from './orbit.mjs';
 import {contactRadius,firstContact,classifyContact,createRescue,slide} from './recovery.mjs';
 
@@ -180,6 +181,9 @@ export function createFlightSession(options = {}) {
     rescue.load(s,options.anchors);
   }
 
+  const flyby=stepHz===flightConfig.stepHz?createFlybySystem(byId,move,gravity):null;
+  const enabled=()=>!!flyby && (typeof options.flybyEnabled==='function' ?
+    options.flybyEnabled() : options.flybyEnabled===true);
   const records = structuredClone(options.records ?? []);
   const state = {
     tick: 0, recoveries: 0, records, contact:null,
@@ -282,11 +286,13 @@ export function createFlightSession(options = {}) {
     }
   }
 
-  function engines(s,command,assisted) {
+  function engines(s,command,assisted,refresh=false) {
     const engine = s.engine;
     const previous = s.approachId;
     s.approachId = null;
     s.piloting = pilot(s,command,engine);
+    if(command.maneuver?.kind==='flyby' && enabled())
+      s.piloting = flyby.drive(s,command,refresh);
     s.braking = !s.piloting && Boolean(command.brake);
     s.slowing = !s.piloting && !s.braking && Boolean(command.slow);
     if (s.piloting) {
@@ -327,7 +333,19 @@ export function createFlightSession(options = {}) {
     scale(radial,1/radius);
     return radius;
   }
+  function cancelFlyby(code='abort') {
+    flyby?.recorder.interrupt();
+    if(state.flybyToken!=null)failFlyby(state,code);
+    state.flybyRecording=false;
+    state.flybyExpected=state.flybyTrace=null;
+  }
   function install(s,point) {
+    if(enabled()){
+      if(s===state)flyby.recorder.interrupt();
+      if(s.flybyToken!=null)failFlyby(s,s.contact.kind==='manual'?'reset':'rescue');
+      s.flybyRecording=false;
+      s.flybyExpected=s.flybyTrace=null;
+    }
     if (point && !(s.contact.kind==='manual' && point.kind==='spawn')) s.history.awaitingChoice=false;
     if (point) {
       copy(point.position,s.position);
@@ -394,7 +412,8 @@ export function createFlightSession(options = {}) {
       s.settleTicks=0;
       if (event.kind==='skim') {
         const inward=dot(s.velocity,radial);
-        const retention=capability(hit).surface==='ice'?recoveryConfig.iceRetention:recoveryConfig.waterRetention;
+        const surface=capability(hit).surface;
+        const retention=surface==='rock'?.55:surface==='ice'?recoveryConfig.iceRetention:recoveryConfig.waterRetention;
         for (let j=0;j<3;j++) s.velocity[j]=(s.velocity[j]-inward*radial[j])*retention;
         s.sliding=hit.id;
         event.result='sliding';
@@ -439,21 +458,49 @@ export function createFlightSession(options = {}) {
     return filtered;
   }
 
-  function step(s, raw) {
+  function step(s, raw, recorder) {
     if (s.recoveryFailed) return;
     s.tick++;
     const command=gate(s,raw);
     const assisted = command.mode ? command.mode !== 'manual' : command.assist ?? assist;
     steer(s, command, turnRate, assisted ? turnGain : 1, dt, tuning);
-    engines(s,command,assisted);
+    if(s.flybyPhase==='approach'&&(!command.burn||command.mode==='manual'||
+       command.maneuver?.token!==s.flybyToken))s.flybyExpected=s.flybyTrace=null;
+    engines(s,command,assisted,true);
     if (s.history.awaitingChoice && (s.piloting || command.throttle || command.cruise ||
         command.strafe || command.lift)) s.history.awaitingChoice=false;
     const recoveries = s.recoveries;
     drive(s,command);
     if (recoveries !== s.recoveries) {
+      recorder?.interrupt();
       s.held=heldActions(raw);
       s.oldPlan=planId(raw.maneuver);
       return;
+    }
+    // A forecast uses a private recorder. Only a committed step may
+    // dispatch measurements to the laboratory.
+    if(recorder && enabled()){
+      const rec=recorder,plan=command.maneuver;
+      const planned=plan?.kind==='flyby'&&s.flybyPhase==='coast';
+      const powered=s.piloting||s.braking||s.slowing||lengthSq(s.engine)>0||s.landed||s.sliding;
+      if(powered){
+        if(s.piloting && plan?.kind==='flyby')rec.reset();
+        else if(rec.active)rec.interrupt();
+      }
+      // A released approach may already be coasting through the gate.
+      // If the refreshed solution needs no more thrust, its entry is now,
+      // not the earlier passive sample collected while the button was up.
+      if(planned&&s.flybyExpected?.tick===s.tick-1)rec.reset();
+      const result=powered?null:rec.observe(s,planned?s.flybyExpected:null);
+      if(planned&&!rec.active){
+        if(result)s.flybyPhase='done';
+        else failFlyby(s,rec.failure||'lost');
+      }
+      s.flybyRecording=rec.active;
+      if(result&&s===state)options.onFlyby?.(result);
+    }else if(s.flybyRecording){
+      recorder?.reset();
+      s.flybyRecording=false;
     }
     if (s.history.lastUse!=null && (s.piloting || s.braking || s.slowing ||
         command.throttle || command.cruise || command.strafe || command.lift ||
@@ -498,6 +545,11 @@ export function createFlightSession(options = {}) {
     out.approachId = s.approachId;
     out.engine = copy(s.engine,out.engine);
     out.piloting = s.piloting;
+    out.flybyPhase=s.flybyPhase??'';
+    out.flybyFailure=s.flybyFailure??'';
+    out.flybyRecording=!!s.flybyRecording;
+    out.flybyExpected=s.flybyExpected?
+      {...s.flybyExpected,direction:s.flybyExpected.direction.slice()}:null;
     out.landed = s.landed;
     out.sliding = s.sliding;
     out.contact = out.lastEvent = s.contact ? {...s.contact} : null;
@@ -609,6 +661,9 @@ export function createFlightSession(options = {}) {
     risk.throttle=s.throttle;
     risk.cruise=s.cruise;
     risk.approachId=s.approachId;
+    risk.flybyToken=s.flybyToken;
+    risk.flybyPhase=s.flybyPhase;
+    risk.burnTicks=s.burnTicks;
     const assisted=command.mode ? command.mode!=='manual' : command.assist ?? assist;
     const limit=Math.ceil(6*stepHz);
     for(let k=0;k<limit;k++) {
@@ -692,13 +747,18 @@ export function createFlightSession(options = {}) {
       }
     },
     trajectory,
+    flybyOptions:target=>enabled()?flyby.options(state,target):{arcs:[],code:'locked',reason:flybyFailureText('locked')},
+    flybyOptionsAsync:(target,options)=>enabled()?flyby.optionsAsync(state,target,options):
+      Promise.resolve(options?.cancelled?.()?null:{arcs:[],code:'locked',reason:flybyFailureText('locked')}),
+    flybyTrace:()=>state.flybyTrace?.map(p=>p.slice())??[],
+    cancelFlyby,
     advance(seconds, commandAtTick = idle) {
       if (paused) return;
       const count = tickCount(seconds, residual);
       residual += seconds * stepHz - count;
       for (let n = 0; n < count; n++) {
         const raw=commandAtTick(state.tick,state) ?? neutral;
-        step(state,raw);
+        step(state,raw,flyby?.recorder);
         if(n===count-1) {
           lastHeld=heldActions(raw);
           lastPlan=planId(raw.maneuver);
@@ -707,8 +767,9 @@ export function createFlightSession(options = {}) {
     },
     predict(seconds, commandAtTick = idle) {
       const future = structuredClone(state);
+      const recorder=enabled()?flyby.recorder.fork():null;
       const count = tickCount(seconds, residual);
-      for (let n = 0; n < count; n++) step(future, commandAtTick(future.tick,future) ?? neutral);
+      for (let n = 0; n < count; n++) step(future, commandAtTick(future.tick,future) ?? neutral,recorder);
       return snapshot(future);
     },
     forecastContact,

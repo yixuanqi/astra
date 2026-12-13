@@ -30,7 +30,10 @@ try {
       width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,dpr:devicePixelRatio};
   });
   assert.doesNotMatch(report.device.gpu,/swiftshader|software|llvmpipe|warp/i);
-  await key('Escape'); await click('auto'); await click('sound'); await click('resume');
+  await key('Escape');
+  if(await page.locator('#auto').getAttribute('aria-pressed')==='true')await click('auto');
+  if(await page.locator('#sound').getAttribute('aria-pressed')!=='true')await click('sound');
+  await click('resume');
   const start=Date.now();
   console.log(out,report.device);
   for(let i=0;Date.now()-start<900000 || i<24;i++) {

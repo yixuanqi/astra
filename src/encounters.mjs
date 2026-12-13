@@ -17,7 +17,7 @@ const vertexShader = /* glsl */ `
     vec3 p;
     float size;
     float age = uContact.x, strength = uContact.y;
-    float sliding = uContact.z, ice = uContact.w;
+    float sliding = uContact.z, ice = min(1.,uContact.w);
     float sparkle = fract(29.73*seed.z);
     float rotation = 6.28*seed.y + uTime*(sparkle-.5)*3.;
     spin = vec2(cos(rotation),sin(rotation));
@@ -37,7 +37,7 @@ const vertexShader = /* glsl */ `
       float r = .026 + (.048+.19*power)*t*(.6+seed.y);
       p = radial*r + uUp*(height-uHeight);
       if (wake) p += uVelocity*(.032-.14*t);
-      tint.rgb = mix(vec3(.71,.98,1.),vec3(.48,.88,1.),ice);
+      tint.rgb = uContact.w>1.5 ? vec3(.94,.52,.26) : mix(vec3(.71,.98,1.),vec3(.48,.88,1.),ice);
       tint.a = (.48+.44*sparkle)*(1.-smoothstep(.35,1.,t))*smoothstep(0.,.08,t);
       facet = ice;
       size = (.00045+.0015*sparkle)*(.48+power);
@@ -118,7 +118,7 @@ export function createSpray(byId,random,time) {
         velocity.fromArray(state.velocity).projectOnPlane(up);
         const wake = sliding ? Math.min(1,velocity.length()/1.4) : 0;
         const burst = Math.min(1,.32+hit.normalSpeed/recoveryConfig.hardNormal+hit.tangentSpeed*.11);
-        impact.set(age,burst,wake,capability(body).surface==='ice' ? 1 : 0);
+        impact.set(age,burst,wake,capability(body).surface==='ice' ? 1 : capability(body).surface==='rock' ? 2 : 0);
       }
     }
     // A zero draw range still warms the material and attribute bindings.

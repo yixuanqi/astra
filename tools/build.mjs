@@ -18,7 +18,7 @@ const assets = new Map([
     'src/rocket.mjs', 'src/sky.mjs', 'src/atlas.css', 'src/discovery-hud.css',
     'src/atlas.mjs', 'src/stellar-art.mjs', 'src/discovery.mjs', 'src/research.mjs', 'src/laboratory.mjs',
     'src/lab-art.mjs', 'src/research.css', 'src/echo-bay.mjs', 'src/surface-lab.mjs', 'src/surface-lab.css',
-    'src/dive.mjs','src/underwater.mjs','src/timing.mjs',
+    'src/dive.mjs','src/underwater.mjs','src/timing.mjs','src/rock.mjs','src/flyby.mjs','src/flyby-planner.mjs',
     'src/flight-lab.mjs','src/flight-lab.css'].map(path => [path, path]),
   ['vendor/three.module.min.js', 'node_modules/three/build/three.module.min.js'],
   ['vendor/LICENSE', 'node_modules/three/LICENSE'],

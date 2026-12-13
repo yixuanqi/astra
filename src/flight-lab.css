@@ -96,3 +96,14 @@
   #hud:has(#flightPlan:not([hidden])) #flightLabPanel button {min-height:32px}
   #hud:has(#flightPlan:not([hidden])) #flTrace {height:32px;margin:2px 0}
 }
+
+/* The fifth instrument appears only after its specialist purchase. */
+#flightLabPanel #flightLabTabs:has([data-device="N2"]:not([hidden])) button[data-device]{
+  min-width:0;padding-inline:2px;letter-spacing:0
+}
+@media(max-width:510px),(max-height:590px) {
+  #flightLabTabs:has([data-device="N2"]:not([hidden])){gap:1px}
+  #flightLabPanel #flightLabTabs:has([data-device="N2"]:not([hidden])) button[data-device]{font-size:11px}
+  #flightLabPanel #flightLabTabs:has([data-device="N2"]:not([hidden])) #labFold{flex-basis:29px}
+  #flightLab[data-device="N2"] .flRead{gap:2px;letter-spacing:0}
+}

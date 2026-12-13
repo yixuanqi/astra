@@ -1,5 +1,6 @@
 import {layoutId} from './catalog.mjs';
 import {flightConfig,mediumConfig} from './tuning.mjs';
+import {arcProfile} from './lab-art.mjs';
 import {createTiming} from './timing.mjs';
 
 const Hz=flightConfig.stepHz;
@@ -175,7 +176,7 @@ export function createPulseMeter(source){
 // Instruments are mounted only after a technology has been installed. No
 // new control captures pointer input in a v0.6 save before its first study.
 const $=id=>document.getElementById(id);
-const tools={N1:'航点',M1:'载荷',P1:'脉冲',P2:'授时'};
+const tools={N1:'航点',N2:'掠行',M1:'载荷',P1:'脉冲',P2:'授时'};
 const status=(id,text)=>{const node=$(id);if(node.textContent!==text)node.textContent=text};
 function instrumentPanel(){
   const dock=document.createElement('section');
@@ -197,6 +198,10 @@ function instrumentPanel(){
         <button id="flMark">在此标定</button>
         <button id="flNext" aria-label="下一个航点">切换</button>
         <button id="flAim">对准</button>
+      </div>
+      <div id="flFlyby" class="flActions" hidden>
+        <button id="flCompare" hidden>看首次</button>
+        <button id="flInbound" hidden>对准入口</button>
       </div>
       <div id="flHull" class="flActions" hidden>
         <button id="flRecord">开始记录</button>
@@ -332,6 +337,18 @@ function paintTiming(trace,state,clock,fixed){
   status('flTitle',title);status('flValue',value);status('flTip',tip);
   drawTiming(trace,view,clock,fixed);
 }
+function drawFlyby(c,arc){
+  if(!arc)return;
+  const {points,peri}=arc;
+  line(c,grid,...points[0],...points.at(-1));
+  c.beginPath();
+  for(const p of points)c.lineTo(...p);
+  c.strokeStyle=ice;c.lineWidth=1.6;c.stroke();
+  for(const p of [points[0],peri,points.at(-1)]){
+    c.beginPath();c.arc(...p,p===peri?3.6:2.4,0,2*Math.PI);
+    c.fillStyle=p===peri?gold:ice;c.fill();
+  }
+}
 function drawCourse(c,state,current,trail){
   // Orthographic XZ trace with height provided as a separate readout.
   const p=state.position;
@@ -363,7 +380,7 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
   const source=bodies.find(b=>b.id==='pulse');
   const meter=source?createPulseMeter(source):null,waypoints=createWaypointLog(),loads=createLoadMonitor();
   const timing=createTiming();
-  let fixed;
+  let fixed,firstPass,pass,profile,showFirst=false,interruption='';
   let open=false,device,available='',enabled=false,dock,trace,lastDraw=-1,revision=-1;
   const channels=new Set();
   function ping(freq){
@@ -394,6 +411,7 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
       tab.setAttribute('aria-pressed',String(tab.dataset.device===next));
     }
     $('flWaypoint').hidden=next!=='N1';
+    $('flFlyby').hidden=next!=='N2';
     $('flHull').hidden=next!=='M1';
     $('flPulse').hidden=next!=='P1';
     $('flTiming').hidden=next!=='P2';
@@ -433,6 +451,8 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
       if(list.length)waypoints.select(list[(list.indexOf(waypoints.current)+1)%list.length]);
     };
     $('flAim').onclick=()=>{if(waypoints.current)orient(waypoints.current.position)};
+    $('flCompare').onclick=()=>{showFirst=!showFirst;lastDraw=-1};
+    $('flInbound').onclick=()=>{if(pass)orient(pass.entry.position)};
     $('flRecord').onclick=()=>loads.armed?loads.stop():loads.begin();
     $('flLess').onclick=()=>meter.tune(-1);
     $('flMore').onclick=()=>meter.tune(1);
@@ -454,9 +474,37 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
       else ui.tell('两站尚未对齐 · '+(timing.error>0?'按 − 调慢':'按 + 调快')+'船钟');
     };
   }
+  function paintFlyby(){
+    if(interruption&&$('message')?.textContent===interruption)ui.tell('');
+    const last=research.latestFlyby;
+    const r=showFirst?firstPass:last;
+    if(pass!==r){
+      pass=r;
+      profile=r?arcProfile(r,260,52):null;
+    }
+    $('flCompare').hidden=!last||last===firstPass;
+    $('flInbound').hidden=!r;
+    $('flInbound').disabled=!r||!!state.landed||len(delta(state.position,r.entry.position))<.05;
+    $('flTrace').hidden=!r;
+    if(!r){
+      status('flTitle','N2 · 引力助航');
+      status('flValue',interruption?'已中止':'自动记录');
+      status('flTip',interruption?interruption+'。在机动面板重新选线。':'扫描或靠近带环行星，在机动面板比较路线。滑行至离场。');
+      return;
+    }
+    status('flCompare',showFirst?'看最近':'看首次');
+    status('flTitle',(r===firstPass?'首次':'最近')+' · '+discovery.name(r.id));
+    status('flValue','偏转 '+r.turn.toFixed(1)+'°');
+    status('flTip',(interruption?'上次尝试 · '+interruption+'。 ':'')+'近点 '+r.height.toFixed(2)+' u · '+r.time.toFixed(1)+' s'+
+      (r.exitError!=null?' · 出口误差 '+r.exitError.toFixed(1)+'°':r.planned?' · 预计 '+r.planned.turn.toFixed(1)+'°':' · 自由掠行'));
+    drawFlyby(trace,profile);
+  }
   function paint(hull){
     trace.clearRect(0,0,260,52);
-    if(device==='N1'){
+    if(device!=='N2')$('flTrace').hidden=false;
+    if(device==='N2'){
+      paintFlyby();
+    }else if(device==='N1'){
       const p=waypoints.current,diff=p&&delta(p.position,state.position);
       const distance=p?len(diff):0;
       status('flTitle',p?'航点 '+suffix(p.number)+' · ΔY '+(Math.round(diff[1]*10)/10).toFixed(1):'N1 · 航迹标定');
@@ -503,6 +551,10 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
       const ids=Object.keys(tools).filter(id=>research.has(id)&&(id[0]!=='P'||meter));
       const upgraded=device==='P1'&&ids.includes('P2')&&!available.includes('P2');
       if(ids.includes('P2'))fixed=research.evidence.find(r=>r.tech==='P2');
+      if(ids.includes('N2')){
+        firstPass=research.evidence.find(r=>r.tech==='N2');
+        if(pass!==research.latestFlyby)showFirst=false;
+      }
       available=ids.join();
       if(available){
         if(!dock)mount();
@@ -534,7 +586,19 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
       paint(hull);lastDraw=state.tick;
     }
   }
-  return {update,mark,waypoints,get mapped(){return research.has('N1')},
+  // A failed attempt is a session-only hint, never a research record.
+  function noteInterruption(text){
+    if(text!==interruption){interruption=text;lastDraw=-1}
+  }
+  function prepareFlyby(){
+    noteInterruption('');
+    // Fold the waypoint display so it cannot cover the ship on a phone.
+    // A running timing or load observation is independent of navigation.
+    if(!dock||!available.includes('N2')||!['N1','N2'].includes(device))return;
+    if(open)toggle();
+    activate('N2');
+  }
+  return {update,mark,waypoints,prepareFlyby,noteInterruption,get mapped(){return research.has('N1')},
     key(code){
       if(code!=='KeyI'||!enabled||!dock)return false;
       toggle();return true;

@@ -239,3 +239,7 @@
   .labBranch .labNode em{letter-spacing:0}
   .labProof{margin-top:6px}
 }
+
+#labScope[data-material=ochre] #labSlide{color:#803917;background:radial-gradient(#fae2b3,#dcad79 65%,#ac755a)}
+#labScope[data-material=ochre][data-mode=dark] #labSlide{color:#ffe2a6;background:radial-gradient(#573432,#220e1c 65%,#522336)}
+#labScope[data-material=ochre][data-mode=dark] #labSlide svg{filter:drop-shadow(0 0 4px #ff7f44)}
