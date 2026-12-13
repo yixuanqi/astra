@@ -99,6 +99,53 @@ try {
       return {...stats,position:camera.position.toArray(),programs:renderer.info.programs.length,error:gl.getError(),
         tick:Math.round(time*120),buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],dpr:devicePixelRatio};
     };
+    // Draw only the sky. Keep time, orientation, focal length and exposure
+    // fixed, with an unbent ray and the black hole behind the observer. This
+    // excludes the faster world-space dust and any movement due to FOV.
+    window.stars = quality => {
+      const skyOnly = {...body,lensing:false,position:[0,0,800]};
+      camera.quaternion.identity();
+      const sample=(x,z,motion=true,time=2.5)=>{
+        camera.position.set(x,0,z);
+        renderer.clear();
+        sky.render(renderer,camera,time,skyOnly,quality,undefined,motion);
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        const light = new Uint8Array(w*h);
+        for(let i=0;i<light.length;i++) light[i]=pixels[i*4+1];
+        return light;
+      };
+      // Follow the brightest pixel of each isolated star in a 15 px box.
+      const peak=(field,i,radius)=>{
+        let best=i;
+        for(let y=-radius;y<=radius;y++) for(let x=-radius;x<=radius;x++) {
+          const p=i+y*w+x;
+          if(field[p]>field[best])best=p;
+        }
+        return best;
+      };
+      const origin=sample(0,0), ahead=sample(0,-6), right=sample(3,0), left=sample(-3,0);
+      let count=0, outward=0, sideways=0;
+      for(let y=9;y<h-9;y++)for(let x=9;x<w-9;x++) {
+        const i=y*w+x, ax=x+.5-w/2, ay=y+.5-h/2;
+        const r=Math.hypot(ax,ay);
+        if(r<90 || origin[i]<140 || peak(origin,i,7)!==i) continue;
+        count++;
+        const k=peak(ahead,i,7);
+        const dx=k%w-x, dy=Math.floor(k/w)-y;
+        if(ahead[k]>100 && (dx*ax+dy*ay)/r>.6 && Math.abs(dx*ay-dy*ax)/r<1.6) outward++;
+        const l=peak(right,i,7), b=peak(left,i,7);
+        if(right[l]>100 && left[b]>100 && l%w<x && b%w>x &&
+          Math.abs(Math.floor(l/w)-y)<=1 && Math.abs(Math.floor(b/w)-y)<=1) sideways++;
+      }
+      const equal=(a,b)=>a.every((v,i)=>v===b[i]);
+      const returned=equal(origin,sample(0,0));
+      const glints=!equal(origin,sample(0,0,true,5));
+      const disabled=equal(sample(0,0,false),sample(6,-6,false,8));
+      const across=sample(0,-164*.32-.0001);
+      const before=sample(0,-164*.32+.0001);
+      const jumps=across.reduce((n,v,i)=>n+(Math.abs(v-before[i])>10),0);
+      return {quality,count,outward,sideways,returned,glints,disabled,jumps,error:gl.getError()};
+    };
     window.release = () => {
       sky.dispose();
       panel.geometry.dispose();
@@ -152,6 +199,19 @@ try {
       assert.equal(view.darkCore,316,'core stays dark near capture');
       assert.ok(view.plasma>1000,'foreground plasma still visible when shadow fills the view');
     }
+  }
+  report.stars = [];
+  for (const quality of ['high','low']) {
+    const stars = await page.evaluate(q=>window.stars(q),quality);
+    console.log('sky motion',JSON.stringify(stars));
+    report.stars.push(stars);
+    assert.equal(stars.error,0);
+    assert.ok(stars.count>80,'enough isolated bright stars to follow');
+    assert.ok(stars.outward>stars.count*.65,'straight flight produces radial motion');
+    assert.ok(stars.sideways>stars.count*.65,'star direction reverses with lateral displacement');
+    assert.ok(stars.glints,'subtle variation while stopped');
+    assert.ok(stars.returned && stars.disabled,'fixed star coordinates and reduced motion');
+    assert.equal(stars.jumps,0,'no popping at a plane handoff');
   }
   const resources = report.released = await page.evaluate(() => window.release());
   assert.equal(resources.geometries + resources.textures,0);

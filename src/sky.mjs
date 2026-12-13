@@ -42,6 +42,7 @@ out vec4 fragColor;
 // All integration distances are in optical Schwarzschild radii, independent
 // of the flight simulation's safety boundary. p=0 is the black hole.
 uniform vec3 uObserver;
+uniform vec3 uNearStars, uFarStars;
 uniform vec2 uDustTide;
 uniform mat4 uClipFromLocal;
 uniform float uTime;
@@ -96,7 +97,7 @@ vec3 starColorTemp(float t) {
   return mix(warmGold, deepAmber, (t - 0.72) / 0.28);
 }
 
-vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float radius, float angle, bool variable) {
+vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float radius, float angle) {
   vec3 p = dir * scale;
   vec3 cell = floor(p);
   vec3 f = fract(p);
@@ -116,12 +117,63 @@ vec3 starLayer(vec3 dir, float scale, float densityPow, float brightness, float 
   float halo = exp(-d2 / (r2 * 8.5)) * 0.12 * smoothstep(0.68, 1.0, prob);
   mag *= 1. - smoothstep(.28, 1.25, pixel);
 
-  // A few resolved stars vary slowly. The source cell fixes each period
-  // and phase, including across multiple images of the same lensed star.
-  if (variable && prob > .88 && fract(rnd.y * 11.) < .22) {
-    mag *= 1. + .20 * sin(uTime * (.62 + .63 * rnd.z) + 6.283185 * rnd.x);
-  }
   return starColorTemp(hash31(cell + 91.7)) * (core + halo) * mag * brightness;
+}
+
+// Intersect the already-lensed ray with two consecutive world planes. A
+// source stays at one position on its plane until it has faded completely.
+// Sampling cell coordinates in 2D avoids slicing through (and losing) stars
+// as the observer advances. Measure the footprint normal to the ray so a
+// round star stays round even at the overlap of two projection axes.
+vec3 starPlane(vec3 eye, vec3 ray, float plane, float grid, float angle, float power) {
+  float distanceToStar = (plane-eye.z)/ray.z;
+  vec2 hit = (eye.xy+distanceToStar*ray.xy)*grid;
+  vec3 cell = mod(vec3(floor(hit),plane),512.);
+  vec3 rnd = hash33(cell+7.0);
+  vec2 f = fract(hit);
+  vec2 delta = f-(.24+.52*rnd.xy);
+  float along = dot(delta,ray.xy);
+  float d2 = max(0.,dot(delta,delta)-along*along);
+  float pixel = distanceToStar*grid*angle;
+  float radius = .041+.037*rnd.z;
+  float r2 = radius*radius;
+  float variance = min(.028,r2+pixel*pixel*.125);
+  float core = exp(-d2/variance)*r2/variance;
+  float halo = .086*exp(-d2/(8.*r2));
+  float mag = pow(hash31(cell+17.31),power);
+  if (uVariableStars && mag>.015) {
+    mag *= 1.+.15*sin(uTime*(.83+.91*rnd.z)+6.283185*rnd.x);
+  }
+  vec2 edge = min(f,1.-f);
+  float coverage = smoothstep(0.,.085,min(edge.x,edge.y))*(1.-smoothstep(.32,1.25,pixel));
+  return starColorTemp(hash31(cell+91.7)) * (core+halo) * mag * coverage;
+}
+
+vec3 starPair(vec3 eye, vec3 ray, float grid, float angle, float power) {
+  float side = sign(ray.z);
+  float start = eye.z*side+.68;
+  float plane = ceil(start);
+  float blend = smoothstep(0.,1.,plane-start);
+  vec3 front = starPlane(eye,ray,side*plane,grid,angle,power);
+  vec3 back = starPlane(eye,ray,side*(plane+1.),grid,angle,power);
+  return mix(back,front,blend);
+}
+
+// Independent lattices for the three axes, blended away from grazing
+// incidence. The cosine corrects the projected area of each sheet.
+vec3 fieldAlong(vec3 dir, vec3 nearEye, vec3 farEye, float angle) {
+  return 2.24*starPair(nearEye,dir,22.,angle,15.)
+       + 1.06*starPair(farEye,dir,50.,angle,16.);
+}
+
+vec3 movingStars(vec3 dir, float angle) {
+  vec3 weight = smoothstep(vec3(.46),vec3(.94),abs(dir));
+  weight *= weight*abs(dir)/dot(weight,weight);
+  vec3 col = vec3(0.);
+  if (weight.z>0.) col += weight.z*fieldAlong(dir,uNearStars,uFarStars,angle);
+  if (weight.x>0.) col += weight.x*fieldAlong(dir.yzx,uNearStars.yzx+31.,uFarStars.yzx+29.,angle);
+  if (weight.y>0.) col += weight.y*fieldAlong(dir.zxy,uNearStars.zxy+63.,uFarStars.zxy+61.,angle);
+  return col;
 }
 
 vec3 sampleDeepSpaceSky(vec3 dir, float angle) {
@@ -140,10 +192,9 @@ vec3 sampleDeepSpaceSky(vec3 dir, float angle) {
   col += vec3(0.19, 0.24, 0.38) * max(0.0, detail - 0.48) * band * broad * shadow;
   float spread = 0.75 + 0.82 * band * shadow;
   col += vec3(.22, .098, .048) * band * shadow * smoothstep(.56, .91, detail) * broad;
-  col += starLayer(dir, 52.0, 12.5, 3.58 * spread, 0.061, angle, uVariableStars);
-  col += starLayer(dir, 112.0, 8.7, 1.46 * spread, 0.076, angle, false);
-  col += starLayer(dir, 217.0, 8.0, 0.69 * spread, 0.085, angle, false);
-  if (!uLow) col += starLayer(dir, 353.0, 5.2, 0.38 * band * shadow, 0.115, angle, false);
+  col += movingStars(dir,angle)*spread;
+  col += starLayer(dir, 217.0, 8.0, 0.44 * spread, 0.085, angle);
+  if (!uLow) col += starLayer(dir, 353.0, 5.2, 0.30 * band * shadow, 0.115, angle);
   col *= 1. - .49 * smoothstep(.03, .27, angle);
   return col;
 }
@@ -427,6 +478,8 @@ export function createSky() {
     uTurbulence: { value: turbulenceField() },
     uRayBasis: { value: new THREE.Matrix4() },
     uClipFromLocal: { value: new THREE.Matrix4() },
+    uNearStars: { value: new THREE.Vector3() },
+    uFarStars: { value: new THREE.Vector3() },
     uObserver: { value: new THREE.Vector3() },
     uDustTide: { value: new THREE.Vector2() },
     uTime: { value: 0 },
@@ -454,6 +507,13 @@ export function createSky() {
   const axis = new THREE.Vector3();
   const alignment = new THREE.Quaternion();
   const model = new THREE.Matrix4();
+
+  // The integer cell keys repeat after 512 planes on every axis. Reduce in
+  // double precision before uploading so long trips keep sub-pixel motion.
+  function starOrigin(out, position, spacing) {
+    const span = 512*spacing;
+    out.set(position.x%span,position.y%span,position.z%span).multiplyScalar(1/spacing);
+  }
 
   function render(renderer, camera, elapsedSeconds, body, quality, state, motion=true) {
     camera.updateWorldMatrix(true, false);
@@ -485,6 +545,10 @@ export function createSky() {
     uniforms.uRayStride.value = rayStride;
     uniforms.uLensing.value = body.lensing !== false;
     uniforms.uVariableStars.value = motion;
+    if (motion) {
+      starOrigin(uniforms.uNearStars.value,camera.position,164);
+      starOrigin(uniforms.uFarStars.value,camera.position,389);
+    }
     uniforms.uTime.value = elapsedSeconds;
     renderer.render(scene, camera);
   }

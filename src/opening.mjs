@@ -200,7 +200,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     renderer.info.reset();
     world.update(epoch,null,quality.tier,false,camera);
     renderer.clear();
-    sky.render(renderer,camera,epoch,hole,quality.tier);
+    sky.render(renderer,camera,epoch,hole,quality.tier,null,prefs.motion);
     renderer.render(world.scene,camera);
     renderer.clearDepth();
     renderer.render(ship,portrait);
