@@ -25,7 +25,7 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path==='/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
-    if (!['/catalog.mjs','/surface.mjs','/world.mjs','/phenomena.mjs','/sky.mjs','/three.js',
+    if (!['/catalog.mjs','/surface.mjs','/echo-bay.mjs','/world.mjs','/phenomena.mjs','/sky.mjs','/three.js',
       '/tuning.mjs','/environment.mjs','/encounters.mjs','/flight.mjs','/orbit.mjs','/recovery.mjs',
       '/quality.mjs','/layout.mjs','/contact.mjs'].includes(path)) {
       return route.abort();
