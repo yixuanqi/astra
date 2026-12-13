@@ -93,7 +93,18 @@ async function menu() {
   assert.equal(await page.locator('#hud').evaluate(el=>Number(el.dataset.tick??0)),0,
     'opening changed flight time');
 }
+async function checkMenuBackdrop() {
+  const covered=await page.locator('#titleNav, #titleNav button:visible').evaluateAll(elements=>
+    elements.filter(el=>{
+      const s=getComputedStyle(el);
+      return s.backgroundColor!=='rgba(0, 0, 0, 0)' || s.backgroundImage!=='none' ||
+        s.boxShadow!=='none' || s.backdropFilter!=='none' ||
+        ['Top','Right','Bottom','Left'].some(side=>parseFloat(s['border'+side+'Width'])>0);
+    }).map(el=>el.id));
+  assert.deepEqual(covered,[],'keep the game scene visible behind every menu item');
+}
 async function controls(name) {
+  await checkMenuBackdrop();
   const ids=['startFlight','titleSettings','titleLog','replayIntro','titleSound'];
   if (await page.locator('#continueFlight').isVisible()) ids.push('continueFlight');
   const boxes=report.controls[name]=await page.evaluate(ids=>ids.map(id=>{
@@ -158,6 +169,7 @@ async function resumeSavedFlight() {
     assert.equal(await page.evaluate(()=>document.activeElement.id),id);
     assert.equal(await page.locator('#titleNav [aria-current="true"]').getAttribute('id'),id);
   }
+  await checkMenuBackdrop();
   await shot('resume-menu');
   await page.keyboard.press('Enter');
   await page.locator('#opening').waitFor({state:'hidden'});

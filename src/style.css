@@ -723,22 +723,22 @@ dialog button{touch-action:manipulation}
 #opening h1 span::before,#opening h1 span::after{content:"";height:1px;flex:1;
   background:linear-gradient(to right,transparent,#ffde94bf)}
 #opening h1 span::after{transform:rotate(180deg)}
-#titleNav {width:93%;display:grid;gap:2px;padding:7px;background:linear-gradient(110deg,#0e1f32b0,#0b1b2f63);
-  border:1px solid #d4eaff38;border-radius:16px;backdrop-filter:blur(15px) saturate(130%);
-  box-shadow:0 12px 54px #01050e4f;opacity:var(--list);transform:translateY(calc(18px * (1 - var(--list))))}
-#titleNav button {width:100%;padding:0 clamp(15px,1.6vw,25px);justify-content:flex-start;
-  background:none;border:1px solid transparent;backdrop-filter:none;
+#titleNav {width:93%;display:grid;gap:2px;padding:8px;
+  opacity:var(--list);transform:translateY(calc(18px * (1 - var(--list))))}
+#titleNav button {position:relative;width:100%;padding:0 clamp(16px,1.6vw,26px);justify-content:flex-start;
+  background:none;border:0;border-radius:0;backdrop-filter:none;
+  text-shadow:0 1px 3px #010817,0 0 10px #010817;
   font-size:clamp(16px,1.28vw,21px);min-height:clamp(48px,7.1vh,72px);
-  letter-spacing:.15em;gap:clamp(15px,1.4vw,22px);transition:color .2s,background-color .2s}
-#titleNav button svg{width:1.18em;height:1.18em;stroke-width:1.55;flex-shrink:0}
-#titleNav button:after{content:"";width:.4em;height:.4em;transform:rotate(45deg);border:solid currentColor;border-width:1.5px 1.5px 0 0;opacity:0;margin-left:auto}
-#titleNav button:focus-visible,#opening button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
-#titleNav button[aria-current=true] {color:#ffdc95;background:linear-gradient(90deg,#ffce792e,#ffdb8a0a);
-  border-color:#ffda853b;box-shadow:inset 3px 0 #ffd385}
-#titleNav button[aria-current=true]:after {opacity:1}
-#titleAnchor{margin-left:auto;font-size:.72em;letter-spacing:.03em;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  letter-spacing:.15em;gap:clamp(15px,1.4vw,22px);transition:color .2s}
+#titleNav button svg{width:1.18em;height:1.18em;stroke-width:1.55;flex-shrink:0;filter:drop-shadow(0 1px 3px #010817)}
+#titleNav button[aria-current=true]{color:#ffdc95}
+#titleNav button[aria-current=true]::before{content:"";position:absolute;left:-.22em;width:.39em;height:.39em;
+  transform:rotate(45deg);border:solid currentColor;border-width:1.5px 1.5px 0 0;filter:drop-shadow(0 1px 3px #010817)}
+#titleNav button:focus-visible{outline:none;text-decoration:underline;text-underline-offset:.32em}
+@media(forced-colors:active){#titleNav button:focus-visible{outline:2px solid Highlight}}
+#titleAnchor{font-size:.72em;letter-spacing:.03em;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #titleNav #continueFlight{white-space:nowrap}
-#titleNav #continueFlight:after{margin-left:0;flex-shrink:0}
+#titleTools button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 #titleTools {position:absolute;display:flex;align-items:center;gap:14px;
   bottom:max(4.8vh,env(safe-area-inset-bottom),24px);right:max(4.4vw,env(safe-area-inset-right),22px)}
 #titleTools button{color:#e3eef8;background:#04112380;min-height:41px;font-size:14px;
@@ -764,8 +764,8 @@ dialog button{touch-action:manipulation}
   #openingSlate{width:clamp(212px,42vh,268px);bottom:10vh;left:max(7vw,env(safe-area-inset-left))}
   #opening h1{margin-bottom:4vh}
   #opening h1 span{font-size:11px;margin-top:7px}
-  #titleNav{width:100%;padding:4px;border-radius:12px}
-  #titleNav button{font-size:14px;min-height:clamp(36px,10.8vh,50px);padding-inline:13px;gap:11px;border-radius:8px}
+  #titleNav{width:100%;padding:5px}
+  #titleNav button{font-size:14px;min-height:clamp(36px,10.8vh,50px);padding-inline:14px;gap:11px}
   #titleTools{bottom:max(12px,env(safe-area-inset-bottom));right:max(3vw,env(safe-area-inset-right));gap:7px}
   #titleTools button{font-size:12px;min-height:36px;padding:0 10px;gap:6px}
 }
