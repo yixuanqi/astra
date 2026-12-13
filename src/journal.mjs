@@ -34,7 +34,7 @@ function decodeAnchors(values,byId) {
   return result;
 }
 
-export function createJournal(bodies, storage = () => localStorage) {
+export function createJournal(bodies, storage = () => localStorage, onObservation) {
   const byId = new Map(bodies.map(b=>[b.id,b]));
   let persistent = true;
   function read(name) {
@@ -71,6 +71,15 @@ export function createJournal(bodies, storage = () => localStorage) {
   }
   merge(read(key));
   mergeSightings(read(observationKey));
+  // Recover a missing legacy entry from an independently saved finding.
+  // Never import points, derived keys or a replacement layout for old data.
+  function restoreEvidence(evidence) {
+    for (const {type,id,tick,position,kind,layoutId} of evidence) {
+      const record={id,tick,position,layoutId};
+      if (type==='scan') merge([record]);
+      if (type==='observe') mergeSightings([{...record,kind}]);
+    }
+  }
   const records = ()=>[...index.values()].filter(r=>byId.has(r.id));
   function save(current) {
     merge(read(key)); // another tab may already have discovered this object
@@ -97,6 +106,7 @@ export function createJournal(bodies, storage = () => localStorage) {
     const name = id+'/'+kind;
     if (sightings.has(name) || !byId.has(id)) return;
     sightings.set(name,{id,kind,tick:s.tick,position:s.position.slice(),layoutId,version:worldVersion});
+    onObservation?.(sightings.get(name));
     observed = true;
   }
   const phenomena = [
@@ -145,7 +155,7 @@ export function createJournal(bodies, storage = () => localStorage) {
     }
     if (safeDirty) { write(safeKey,anchors); safeDirty = false; }
   }
-  return {get records(){return records();},save,trail,sample,flush,anchors,saveAnchors,
+  return {get records(){return records();},save,restoreEvidence,trail,sample,flush,anchors,saveAnchors,
     get history(){return legacy.length ? [{layoutId:'旧布局',points:legacy},...history] : history;},
     get observations(){return [...sightings.values()].filter(r=>byId.has(r.id));},
     get persistent(){return persistent;}};

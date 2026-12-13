@@ -338,7 +338,7 @@ export function createFlightSession(options = {}) {
       s.velocity.fill(0);
     }
     release(s);
-    if (point?.kind==='landed') s.landed=point.bodyId;
+    if (point?.kind==='landed') s.focusId=s.landed=point.bodyId;
     s.warning=null;
     s.riskTick=-Infinity;
     s.recoveries++;
@@ -466,7 +466,8 @@ export function createFlightSession(options = {}) {
     s.strafe = input(dot(s.engine,s.right)/tuning.strafeAccel);
     s.lift = input(dot(s.engine,s.up)/tuning.strafeAccel);
 
-    const id = focus(s.position, s.forward, bodies, scanHalfAngle);
+    // The parked ship can scan the surface below even with its nose pointing up.
+    const id = s.landed || focus(s.position, s.forward, bodies, scanHalfAngle);
     if (!command.scan || id !== s.focusId) s.scanTicks = 0;
     s.focusId = id;
     if (id && command.scan && !s.discoveries.has(id) && ++s.scanTicks >= scanTicks) {
@@ -681,6 +682,15 @@ export function createFlightSession(options = {}) {
   resetPose(state);
   return {
     snapshot: out => snapshot(state, out),
+    // Another window can finish scanning while this one is still flying.
+    // These records have already been validated by the journal.
+    mergeScans(entries) {
+      for(const entry of entries) {
+        if(!byId.has(entry.id) || state.discoveries.has(entry.id)) continue;
+        state.discoveries.add(entry.id);
+        state.records.push(structuredClone(entry));
+      }
+    },
     trajectory,
     advance(seconds, commandAtTick = idle) {
       if (paused) return;

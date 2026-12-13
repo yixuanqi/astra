@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {startServer} from '../tools/serve.mjs';
 import {launchBrowser} from './launch.mjs';
+import {markStar} from './itineraries.mjs';
 
 const hardware=process.argv.includes('--gpu');
 const out=fileURLToPath(new URL('../reports/browser/music/',import.meta.url));
@@ -164,7 +165,7 @@ async function firstListen() {
     s.musicCue==='distant' && +s.musicCursor>1.3 && s.peak>.0001,160);
   assert.equal(+first.musicStarts,2);
   assert.deepEqual(requests().sort(),['blue-opening-bed.mp3','blue-opening-lead.mp3','prologue.mp3']);
-  await key('m'); await click('#objects [data-body="hole"]'); await key('b');
+  await key('m'); await markStar(page,'hole',click); await key('b');
   await fly(s=>s.musicId==='hole',70,2);
   await audible('first-hole','hole','distant');
   assert.equal(+report.states['first-hole'].musicStarts,3);
@@ -327,7 +328,7 @@ async function mixRoundTrip() {
 async function flyTo(id) {
   const orbit=id==='rings',capture=id==='hole';
   if(capture){
-    await key('m');await click('#objects [data-body="hole"]');await key('b');
+    await key('m');await markStar(page,'hole',click);await key('b');
     await step(36);
     assert.equal((await read()).musicId,id);
   }else{

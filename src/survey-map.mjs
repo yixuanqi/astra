@@ -10,7 +10,7 @@ const colours={
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const size=2.4;
 
-export function createSurveyMap(rover){
+export function createSurveyMap(rover,discovery){
   const trail=[],max=1800;
   let current=null,interval=0;
   function record(s){
@@ -46,7 +46,7 @@ export function createSurveyMap(rover){
     };
     if(active)add('车旁',active.id,true);
     const ids=new Set([active?.id,...all.map(s=>s.id)]);
-    for(const body of bodies) if(ids.has(body.id)) add(body.id==='blue'?'沧蓝全图':'静夜全图',body.id);
+    for(const body of bodies) if(ids.has(body.id)) add(discovery.name(body.id)+'全图',body.id);
     function render(body,local,button){
       for(const btn of choices)btn.setAttribute('aria-pressed',String(button===btn));
       const driving=active?.id===body.id;
@@ -106,7 +106,7 @@ export function createSurveyMap(rover){
       if(driving)pin(active,'#ffffff',13,'vehicle');
       const title=(local?'车头朝上 · 每格 0.2 u':'北向上 · 每格 30°');
       label.textContent=title+'　● 样本 '+samples.length+(driving?'　■ 火箭　▲ 探测车':'');
-      map.setAttribute('aria-label',body.name+'地貌示意。'+label.textContent);
+      map.setAttribute('aria-label',discovery.name(body.id)+'地貌示意。'+label.textContent);
     }
     choices[0].click();
   }

@@ -10,11 +10,13 @@ import {layoutId} from '../src/catalog.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {launchBrowser} from './launch.mjs';
 import {sessionCommands} from './lifecycle.mjs';
+import {chartCode,markStar} from './itineraries.mjs';
 
 const output=join(process.env.ASTRA_UI_RESULTS ?? fileURLToPath(new URL('../reports/browser/',import.meta.url)),'persistence');
 mkdirSync(output,{recursive:true});
 const report={platform:process.platform,layoutId,passed:false,states:{},graphics:[],captures:[],errors:[],network:[],steps:[]};
 const oldKey='astra:aurora:1', trail='astra:trail:1', safe='astra:safe:1';
+const discoveries='astra:discovery:1:';
 const {server,url}=await startServer();
 let browser,page,scenario;
 
@@ -81,6 +83,7 @@ async function migration() {
   await page.reload();await step(2);
   const start=await read('migration-start');
   assert.equal(start.discoveries,'blue');
+  assert.equal(start.tp,'4','duplicate and unknown legacy scans must not add TP');
   assert.equal(start.mode,'manual');
   assert.equal(start.throttle,'0');
   assert.ok(Math.abs(start.z)<.1 && start.saved==='0');
@@ -89,6 +92,7 @@ async function migration() {
   await press('Escape');
   await press('f',10);
   assert.equal((await read()).discoveries,'blue,belt');
+  assert.equal((await read()).tp,'8');
   await press('w',16);
   await press('Escape');
   const db=await page.evaluate(({oldKey,trail,safe})=>({
@@ -107,6 +111,7 @@ async function migration() {
   assert.ok(anchor.position[2]<-3);
   await page.reload();await step(2);
   const fresh=await read('migration-refreshed');
+  assert.equal(fresh.tp,'8','a second legacy import must be idempotent');
   assert.equal(fresh.throttle,'0');assert.equal(fresh.plan,'');
   assert.ok(Math.abs(fresh.z)<.1 && fresh.saved==='1');
   // Allow a real 12 s of simulation to elapse, including the auto-save.
@@ -143,7 +148,7 @@ async function migration() {
 }
 async function faults() {
   await open('corrupt');
-  const broken=[oldKey,trail,'astra:trail:2','astra:observations:1',safe];
+  const broken=[oldKey,trail,'astra:trail:2','astra:observations:1',safe,discoveries+'scan:belt'];
   await page.evaluate(keys=>keys.forEach(k=>localStorage.setItem(k,'{"incomplete":')),broken);
   await page.reload();await step(2);
   assert.equal((await read()).discoveries,'');
@@ -152,8 +157,19 @@ async function faults() {
   assert.deepEqual(backups,broken.map(()=>'{"incomplete":'));
   await page.reload();await step(2);
   assert.equal((await read()).discoveries,'belt');
+  assert.equal((await read()).tp,'4');
   await press('l');
   await capture('repaired-log');
+  // Only this test context's ASTRA namespace. Clear the per-fact records
+  // as well as the old journal, then prove the cold start is unidentified.
+  await page.evaluate(()=>{
+    for (const key of Object.keys(localStorage)) if (key.startsWith('astra:')) localStorage.removeItem(key);
+  });
+  await page.reload();await step(2);
+  const cold=await read('cleared');
+  assert.equal(cold.discoveries,'');
+  assert.equal(cold.tp,'0');
+  assert.equal(await page.locator('#target').innerText(),chartCode('belt'));
   await page.close();
   for (const [name,prepare] of [
     ['blocked',()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError');}})],
@@ -162,6 +178,8 @@ async function faults() {
     await open(name,{prepare});
     await press('f',10);
     assert.equal((await read()).discoveries,'belt');
+    assert.equal((await read()).tp,'4');
+    assert.match(await page.locator('#scanResultReward').innerText(),/\+4 TP.*仅本次/);
     assert.doesNotMatch(await page.locator('#message').innerText(),/已写入/);
     await press('w',15);await press('ArrowRight',6);
     const flown=await read(name+'-flight');
@@ -174,6 +192,7 @@ async function faults() {
     await page.reload();await step(2);
     const restarted=await read(name+'-fresh');
     assert.equal(restarted.discoveries,'');assert.equal(restarted.throttle,'0');
+    assert.equal(restarted.tp,'0');
     await page.close();
   }
 }
@@ -196,6 +215,7 @@ async function offline() {
   const up=()=>cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await down('scan');await step(10);await up();
   assert.equal((await read()).discoveries,'belt');
+  assert.equal((await read()).tp,'4');
   await page.locator('#pause').tap();
   await page.locator('#plan').tap();
   await page.locator('#destinations [data-id="blue"]').tap();
@@ -204,6 +224,13 @@ async function offline() {
   for (let i=0;i<180 && !(await read()).landed;i++) await step();
   const landed=await read();
   assert.equal(landed.landed,'blue');
+  assert.equal(landed.discoveries,'belt','touchdown is not a scan');
+  const evidence=await page.evaluate(prefix=>Object.keys(localStorage)
+    .filter(key=>key.startsWith(prefix)).map(key=>JSON.parse(localStorage.getItem(key))),discoveries);
+  assert.ok(evidence.some(e=>e.key==='land:blue' && e.points===8));
+  assert.ok(evidence.some(e=>e.key==='observe:blue:cloud' && e.points===8));
+  assert.ok(!evidence.some(e=>e.key==='scan:blue'));
+  assert.equal(+landed.tp,evidence.reduce((sum,e)=>sum+e.points,0));
   assert.equal(landed.recoveries,'0');
   assert.equal(landed.paused,'false');
   assert.equal(await page.locator('#burn.pressed').count(),1);
@@ -214,6 +241,8 @@ async function offline() {
   await page.locator('#pause').tap();
   await page.locator('#log').tap();
   assert.match(await page.locator('#observations').innerText(),/穿过云层/);
+  assert.doesNotMatch(await page.locator('#book').innerText(),/沧蓝星/);
+  assert.ok((await page.locator('#observations').innerText()).includes(chartCode('blue')));
   await capture('offline-cloud-log');
   await page.locator('#resume').tap();await step();
   await down('liftOff');await step(8);await up();await step();
@@ -223,7 +252,11 @@ async function offline() {
   await capture('offline-rising');
   await page.locator('#pause').tap();
   await page.locator('#map').tap();
-  await page.locator('#objects [data-body="blue"]').tap();
+  await page.locator('#starFilter').selectOption('visited');
+  await page.locator('#starSearch').tap();
+  assert.deepEqual(await page.locator('#starResults [data-body]').evaluateAll(rows=>rows.map(b=>b.dataset.body)),['blue']);
+  assert.doesNotMatch(await page.locator('#starResults').innerText(),/沧蓝星/);
+  await markStar(page,'blue',selector=>page.locator(selector).tap());
   await page.locator('#align').tap();
   await step(30);
   await down('cruise');
@@ -233,6 +266,7 @@ async function offline() {
   assert.equal(reset.contact,'impact');
   assert.equal(reset.contactBody,'blue');
   assert.equal(reset.discoveries,'belt');
+  assert.equal(reset.tp,landed.tp,'the same cloud and an impact must not pay twice');
   await up();
   await capture('offline-rescue');
   const previousYaw=reset.yaw;
@@ -257,8 +291,9 @@ async function incidentBackground() {
   const {targetId}=await controller.send('Target.createTarget',{browserContextId,url:'about:blank'});
   const {sessionId}=await controller.send('Target.attachToTarget',{targetId,flatten:false});
   const send=sessionCommands(controller,sessionId);
-  async function readTarget(fn) {
-    const {result,exceptionDetails}=await send('Runtime.evaluate',{expression:'('+fn.toString()+')()',awaitPromise:true,returnByValue:true});
+  async function readTarget(fn,arg) {
+    const expression='('+fn.toString()+')('+(JSON.stringify(arg)??'')+')';
+    const {result,exceptionDetails}=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
     if (exceptionDetails) throw Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   }
@@ -286,14 +321,16 @@ async function incidentBackground() {
         buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight],offline:!navigator.onLine,dpr:devicePixelRatio};
     }));
     await keyPress('KeyM','m',77);
-    const p=await readTarget(()=>{
-      const el=document.querySelector('#objects [data-body="blue"]');
-      el.scrollIntoView({block:'center'});
-      const r=el.getBoundingClientRect(), x=r.left+r.width/2,y=r.top+r.height/2;
-      return {x,y,hit:el.contains(document.elementFromPoint(x,y))};
-    });
-    assert.ok(p.hit);
-    for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',clickCount:1});
+    // Keep both clicks trusted, including the map node, on this real-time page.
+    for (const selector of ['#starNodes button[data-body="blue"]','#starMark']) {
+      const p=await readTarget(css=>{
+        const el=document.querySelector(css);
+        const r=el.getBoundingClientRect(), x=r.left+r.width/2,y=r.top+r.height/2;
+        return {x,y,hit:el.contains(document.elementFromPoint(x,y))};
+      },selector);
+      assert.ok(p.hit,selector+' is not clickable');
+      for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',clickCount:1});
+    }
     await keyPress('KeyB','b',66);
     const initial=await state();
     const until=async condition=>{

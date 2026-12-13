@@ -1,8 +1,8 @@
-# 02　ASTRA v0.4.0 工程架构
+# 02　ASTRA 工程架构
 
 [地表探索实现说明与复现](15-surface-survey.md) · 近地外景由 ground.mjs 接管火箭姿态、镜头与地形深度。rover.mjs 在固定步内处理小车运动与采样，landforms.mjs 提供渲染和碰撞共用的地标。
 
-[独立仓库 yixuanqi/astra](https://github.com/yixuanqi/astra) 包含游戏、固定参考快照和验证脚本。驾驶者可以从任何方向接近或离开天体。星图、扫描和日志均不参与区域准入。操作见[驾驶与探索](01-game.md)，本轮实施顺序见[执行记录](10-v040-execution.md)。
+[独立仓库 yixuanqi/astra](https://github.com/yixuanqi/astra) 包含游戏、固定参考快照和验证脚本。驾驶者可以从任何方向接近或离开天体。星图、扫描和日志均不参与区域准入。操作见[驾驶与探索](01-game.md)，v0.6.0 见[发现未知](21-discovery.md)，v0.4.0 见[执行记录](10-v040-execution.md)。
 
 ## 构建与运行
 
@@ -38,7 +38,8 @@ npm run dev
 | [可着陆天体](../src/surface.mjs) | 计算海洋和暗冰的球面交点、深度与近景材质，处理大气、云层和极光。 |
 | [画质](../src/quality.mjs) | 管理像素预算和自动缩放。精细与流畅档使用不同的光路、云层和粒子采样量。 |
 | [仪表](../src/instruments.mjs)、[入口](../index.html) 与 [样式](../src/style.css) | 以相机投影显示船首、速度方向和星标，用接近速度与制动能力估计边界警告。 |
-| [日志](../src/journal.mjs) 与 [星图](../src/chart.mjs) | 持久化首次发现和有限航迹。星图使用 XZ 俯视投影，另列相对高度。 |
+| [日志](../src/journal.mjs) 与 [发现记录](../src/discovery.mjs) | 保存扫描、着陆、样本区域与现象。由独立证据计算认知阶段与科技点，恢复旧档及其他窗口的发现。 |
+| [航迹与日志界面](../src/chart.mjs)、[星图交互](../src/atlas.mjs) 与 [星图绘制](../src/stellar-art.mjs) | 使用统一的 XZ 俯视投影、相对高度和飞行预测。已确认的名称与降落条件从发现记录读取。 |
 | [声音](../src/audio.mjs) | 玩家开启后建立 Web Audio 图，分别混合动态配乐、机械和环境音。相机与模拟状态驱动[配乐场景和资源调度](16-adaptive-music.md)。 |
 
 ### 飞行和预测

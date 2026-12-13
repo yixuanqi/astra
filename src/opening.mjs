@@ -7,7 +7,7 @@ const duration=9,launchDuration=1.1;
 // A moving observer in the real world and a second, short-range camera
 // for the same rocket used in flight. Neither owns a second scene or model.
 export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
-  audioUI,prefs,anchor,menu,launch}) {
+  audioUI,prefs,discovery,anchor,menu,launch}) {
   const root=$('opening'),nav=$('titleNav'),skip=$('skipIntro'),panel=$('panel');
   const camera=new T.PerspectiveCamera(54,1,.02,8000);
   const portrait=new T.PerspectiveCamera(39,1,.1,120);
@@ -20,7 +20,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
   const resume=$('continueFlight'),start=$('startFlight');
   if (anchor) {
     resume.hidden=false;
-    const at=bodies.find(b=>b.id===anchor.bodyId)?.name;
+    const at=anchor.bodyId ? discovery.name(anchor.bodyId) : null;
     $('titleAnchor').textContent=at??'安全航迹';
     start.querySelector('span').textContent='从起点出发';
   }

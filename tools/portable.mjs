@@ -11,10 +11,10 @@ function read(path) {
 }
 const asModule = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 const html = read('index.html');
-const style = html.match(/<link rel="stylesheet" href="([^"]+)">/);
+const styles = /<link rel="stylesheet" href="([^"]+)">/g;
 const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
 const entry = html.match(/<script type="module" src="([^"]+)"><\/script>/);
-if (!style || !map || !entry) throw new Error('Expected stylesheet, import map and entry module in dist/index.html');
+if (!html.match(styles) || !map || !entry) throw new Error('Expected stylesheet, import map and entry module in dist/index.html');
 
 const {imports} = JSON.parse(map[1]);
 const license = read(posix.join(posix.dirname(imports.three), 'LICENSE'));
@@ -43,7 +43,7 @@ const music = soundtrackFiles.map(path => {
 }).join('\n');
 const packed = html
   .replace(/<a id="listenLink"[^>]*>[^<]*<\/a>/, '')
-  .replace(style[0], () => '<style>\n' + read(style[1]) + '\n</style>')
+  .replace(styles, (_,path) => '<style>\n' + read(path) + '\n</style>')
   .replace(map[0], () => '<!-- Three.js\n' + license + '\n-->\n<script type="importmap">' +
     JSON.stringify({imports}) + '</script>')
   .replace(entry[0], () => music + '\n<script type="module">\n' + main + '\n</script>');

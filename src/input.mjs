@@ -46,7 +46,8 @@ export function createInput(canvas, pad, actions, mode) {
     read(command.mode,command.epoch);
   }
   window.addEventListener('keydown', e => {
-    if (e.metaKey || e.altKey || e.isComposing) return;
+    if (e.metaKey || e.altKey || e.isComposing || e.defaultPrevented ||
+        e.target?.type==='search' || e.target?.tagName==='SELECT' && e.code!=='Escape') return;
     if (keys.has(e.code)) {
       if (mode() === 'fly' && !(e.code === 'Space' && document.activeElement instanceof HTMLButtonElement)) {
         e.preventDefault();

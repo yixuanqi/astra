@@ -1,4 +1,4 @@
-import {itineraries,point} from './itineraries.mjs';
+import {itineraries,point,markStar,chartCode} from './itineraries.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -60,12 +60,26 @@ async function views() {
   assert.ok(await page.locator('#hud').isHidden());
   await capture('clean');
   await press('h'); await press('t'); await press('m'); await fly(null,1);
-  assert.equal(await page.locator('#objects button').count(),9);
+  assert.equal(await page.locator('#starNodes button[data-body]').count(),6);
   await capture('chart');
-  await page.locator('#objects button[data-body="rings"]').click();
+  await page.locator('#starSearch').click();
+  assert.equal(await page.locator('#starResults [data-body]').count(),9);
+  await markStar(page,'rings');
   await fly(null,1);
   assert.ok(await page.locator('#markers .pinned').isVisible());
-  assert.match(await page.locator('#markers .pinned').innerText(),/织环/);
+  const heading=await page.locator('#markers .pinned').innerText();
+  assert.equal((await state()).pin,'rings');
+  assert.ok(heading.includes(chartCode('rings')),heading);
+  assert.doesNotMatch(heading,/织环/);
+  await press('o');
+  assert.equal(await page.locator('#destinations [data-id="rings"]').innerText(),chartCode('rings'));
+  assert.doesNotMatch(await page.locator('#planner').innerText(),/气态行星|织环星|沧蓝星|静夜流浪星/);
+  assert.ok(await page.locator('#landStart').isVisible());
+  await page.locator('#landStart').click();
+  assert.ok(await page.locator('#planner').isVisible(),'a blind attempt cannot start a gas giant landing');
+  assert.match(await page.locator('#planHelp').innerText(),/未找到.*着陆/);
+  assert.equal((await state()).plan,'');
+  await press('o');await fly(null,1);
   await press('n'); await fly(null,1); await capture('markers');
   assert.equal(await page.locator('#markers div:visible').count(),9);
   await press('n'); await press('p'); await click('shipToggle'); await click('zoomIn'); await fly(null,2);
@@ -127,6 +141,7 @@ async function routes() {
     assert.equal(end.discoveries,route.ids);
     if(route.ids==='rings') {
       assert.ok(end.speed<.1);
+      assert.match(await page.locator('#markers .pinned').innerText(),/织环星/);
       await press('m');await capture('trail');
       const trail = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:2')).points);
       assert.ok(trail.length>10 && trail.length<=512);
@@ -137,6 +152,11 @@ async function routes() {
       const reloaded = await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:2')).points);
       assert.deepEqual(reloaded.slice(0,trail.length),trail);
       assert.equal(reloaded.at(-2),null);
+      await page.locator('#close').click();
+      await press('o');await page.locator('#destinations [data-id="rings"]').click();
+      assert.equal(await page.locator('#destinations [data-id="rings"]').innerText(),'织环星');
+      assert.ok(await page.locator('#landStart').isHidden(),'scanned gas giant is orbit-only');
+      assert.ok(await page.locator('#orbitStart').isVisible());
     }
     await page.close();
   }

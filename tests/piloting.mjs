@@ -6,6 +6,7 @@ import {Vector3} from 'three';
 import {mountLegacyCatalog} from './fixtures.mjs';
 import {createRig} from '../src/camera.mjs';
 import {bodies} from '../src/catalog.mjs';
+import {markStar} from './itineraries.mjs';
 import {launchBrowser} from './launch.mjs';
 import {startServer} from '../tools/serve.mjs';
 
@@ -147,7 +148,7 @@ async function stabilize(limit) {
 async function scanWhileBurning() {
   await open();
   await openPlanner();await click('orbitStart');await frames(2);
-  await key('m');await page.locator('#objects [data-body="belt"]').click();
+  await key('m');await markStar(page,'belt');
   await key('b');await frames(18);
   const start=await state();
   assert.equal(start.destination,'blue');

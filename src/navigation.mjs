@@ -18,7 +18,7 @@ const signed = n => (n>.005?'+':'')+fixed(n);
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const tau = Math.PI*2;
 const clamp = (n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-const altitudeText = n => n < 0 ? '触地' : fixed(n);
+const altitudeText = n => n < 0 ? '越界' : fixed(n);
 
 // Draw the instantaneous two-body conic in its own plane. The central
 // disc clips the curve on impact. The 3D coast line uses full gravity.
@@ -80,7 +80,7 @@ function plot(canvas,body,s,o) {
   ctx.restore();
 }
 
-export function createNavigation(bodies,state,ui,menu) {
+export function createNavigation(bodies,state,ui,menu,discovery) {
   const planets = bodies.filter(b=>capability(b).orbit);
   const find = id=>planets.find(b=>b.id===id);
   const computer = createOrbitComputer(bodies);
@@ -102,6 +102,8 @@ export function createNavigation(bodies,state,ui,menu) {
     if (Object.hasOwn(modes,value)) mode = value;
   } catch { /* Settings are optional. */ }
   const hud = $('hud').dataset;
+  $('planHelp').setAttribute('aria-live','polite');
+  const warning = o=>o.blocked ? discovery.name(o.blocked)+' 遮挡航路，请绕行' : o.warning;
   hud.plan = hud.destination = hud.landed = '';
   hud.stable = hud.piloting = 'false';
   function stop(announce = true) {
@@ -128,13 +130,16 @@ export function createNavigation(bodies,state,ui,menu) {
   }
   function preview() {
     const b = find(draft.id);
+    const info = discovery.info(b.id);
+    const confirmed = info.scanned || info.landed || state.landed===b.id;
     const o = computer.read(state,draft,draftReading);
     plot($('preview'),b,state,o);
     for (const button of $('destinations').children) {
+      button.textContent = discovery.name(button.dataset.id);
       button.setAttribute('aria-pressed',String(button.dataset.id===b.id));
       button.disabled = Boolean(state.landed && state.landed!==button.dataset.id);
     }
-    write('routeType',types[o.type]);
+    write('routeType',o.type==='impact' && (!confirmed || !capability(b).surface) ? '预计接触' : types[o.type]);
     write('distanceInfo','高度 '+fixed(o.altitude)+' u　升降 '+signed(o.radial)+' u/s');
     write('apsides','近点 '+altitudeText(o.periapsis)+'　远点 '+fixed(o.apoapsis)+' u');
     write('speedInfo','横速 '+fixed(o.tangential)+'　目标 '+fixed(o.targetSpeed)+' u/s');
@@ -144,9 +149,12 @@ export function createNavigation(bodies,state,ui,menu) {
     const prefix = mode==='manual'?'查看':mode==='guided'?'准备':'自动';
     write('orbitStart',prefix+(state.landed?'起飞':'入轨'));
     const canLand = !!capability(b).surface;
-    $('landStart').hidden = !!state.landed || !canLand;
-    write('landStart',prefix+'降落');
-    write('planHelp',o.warning || (canLand?'':'气态行星仅支持环绕。')+modes[mode][1]);
+    // Outside the scanner's range a blind landing is still a valid choice.
+    // Neither the button nor the route description gives away the surface.
+    $('landStart').hidden = !!state.landed || (confirmed && !canLand);
+    write('landStart',confirmed ? prefix+'降落' : '尝试降落');
+    const hint = !confirmed ? '未扫描，着陆条件未知。' : canLand ? '' : '气态行星仅支持环绕。';
+    write('planHelp',warning(o) || hint+modes[mode][1]);
   }
   function show(section) {
     if (section==='guide') $('guideModes').append($('modes'));
@@ -167,6 +175,10 @@ export function createNavigation(bodies,state,ui,menu) {
     return b;
   }
   function start(kind) {
+    if (kind==='land' && !capability(find(draft.id)).surface) {
+      write('planHelp','未找到可锁定的着陆航路。可先入轨，对准目标后按住扫描。');
+      return;
+    }
     plan = {...draft,kind,epoch:state.inputEpoch};
     body = find(plan.id);
     lastTick = -Infinity;
@@ -175,14 +187,14 @@ export function createNavigation(bodies,state,ui,menu) {
     $('plan').setAttribute('aria-pressed','true');
     $('flightPlan').hidden = false;
     $('burn').hidden = mode!=='guided';
-    write('routeName',body.name);
+    write('routeName',discovery.name(body.id));
     write('message','');
     if (ui.pin || ui.all) ui.select(null);
     menu();
   }
   for (const b of planets) {
     const button = document.createElement('button');
-    button.textContent=b.name; button.dataset.id=b.id;
+    button.textContent=discovery.name(b.id); button.dataset.id=b.id;
     button.onclick=()=>{draft.id=b.id; preview();};
     $('destinations').append(button);
   }
@@ -222,14 +234,14 @@ export function createNavigation(bodies,state,ui,menu) {
     const nearby = o.altitude<8 || (o.altitude<26 && o.radial<-.5 && o.periapsis<9);
     $('approach').hidden = !nearby && !state.landed;
     if (state.landed) {
-      write('approach',b.name+'　已着陆　·　打开机动起飞');
+      write('approach',discovery.name(b.id)+'　已着陆　·　打开机动起飞');
     } else if (nearby) {
       const approaching = o.radial<-.1;
       const status = o.type==='orbit' ? '环绕' : approaching ? '接近 '+fixed(-o.radial)+' u/s' :
         o.type==='flyby' ? '飞掠' : '低空';
       const prompt = o.type==='impact' && approaching && o.brakingDistance+.9*(-o.radial)+3>o.altitude
         ? '　·　建议制动' : '';
-      write('approach',b.name+'　高度 '+fixed(o.altitude)+' u　·　'+status+prompt);
+      write('approach',discovery.name(b.id)+'　高度 '+fixed(o.altitude)+' u　·　'+status+prompt);
     }
   }
   function gear() {
@@ -270,6 +282,7 @@ export function createNavigation(bodies,state,ui,menu) {
       }
       if (!folded) plot($('dial'),body,state,o);
     }
+    write('routeName',discovery.name(body.id));
     write('phase',grounded?'已着陆':o.phase);
     $('burn').hidden = mode!=='guided' || (!!grounded && !$('burn').classList.contains('pressed'));
     $('burn').classList.toggle('lit',state.piloting);
@@ -287,7 +300,7 @@ export function createNavigation(bodies,state,ui,menu) {
       mode==='manual'?o.advice :
       mode==='guided' && !state.piloting ? '按住点火，松开滑行' :
       o.advice;
-    write('advice',o.warning || instruction);
+    write('advice',warning(o) || instruction);
     write('replan',grounded?'起飞':'调整');
   }
   return {prepare,control,ring,draw,show,stop,gear,

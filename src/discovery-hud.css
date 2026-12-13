@@ -1,0 +1,131 @@
+/* The scan ring stays on the ship reticle. Its arc is driven by the
+   receiver's actual integration time, including interruptions. */
+#scanSweep {
+  position:absolute;
+  width:clamp(74px,15vmin,140px);
+  aspect-ratio:1;
+  left:50%;
+  top:50%;
+  transform:translate(-50%,-50%);
+  border-radius:50%;
+  color:var(--ice);
+  background:conic-gradient(currentColor var(--sweep),#dcf6ff36 0);
+  mask-image:radial-gradient(closest-side,transparent 95%,black 96%);
+}
+#aim:has(#scanSweep:not([hidden])) {
+  opacity:1;
+  color:var(--ice);
+}
+#hud[data-danger=false] #aim:not(.edge):has(#scanSweep:not([hidden])) i::after {
+  content:"";
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:clamp(62px,13vmin,120px);
+  aspect-ratio:1;
+  border-radius:50%;
+  background:repeating-conic-gradient(#cef9ffb0 0 1deg,transparent 1deg 10deg);
+  mask-image:radial-gradient(closest-side,transparent 89%,black 90%);
+  transform:translate(-50%,-50%);
+}
+#aim.edge #scanSweep,#hud[data-danger=true] #scanSweep {display:none}
+#scan.reading {border-color:var(--ice);background:#0d3040ed;box-shadow:0 0 30px #51e5ef29}
+#scan.reading #action {font-variant-numeric:tabular-nums}
+#scan.reading i {background:linear-gradient(90deg,#77cec9,#ccffff);box-shadow:0 0 10px #5ae5e9}
+
+/* Results never capture steering, swap the scan button or obscure an alert. */
+#scanResult {
+  position:absolute;
+  top:max(18vh,calc(4vh + 106px),calc(env(safe-area-inset-top) + 106px));
+  right:var(--gap);
+  width:min(310px,34vw);
+  padding:13px 17px 15px;
+  background:linear-gradient(112deg,#0c2134eb,#060f1ee8);
+  border:1px solid #cfefff38;
+  border-radius:16px;
+  box-shadow:0 8px 24px #0003;
+  backdrop-filter:blur(15px);
+  text-shadow:none;
+  font-size:13px;
+  pointer-events:none;
+}
+#scanResult .scanHeader,#scanResult .scanIdentity {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#scanResult .scanHeader {font-size:12px;color:var(--ice);letter-spacing:.04em}
+#scanResult .scanHeader svg {width:16px;height:16px}
+#scanResultCode {font:11px/1.6 ui-monospace,Consolas,monospace;color:#bed3e5}
+#scanResultReward {color:var(--gold);margin-inline-start:auto;font-variant-numeric:tabular-nums}
+#scanResult .scanIdentity {margin:8px 0 2px;color:#d5e5f4}
+#scanResultTitle {font-size:19px;letter-spacing:.05em;font-weight:600;color:var(--target-tint)}
+#scanResultAccess {color:#e8f7ff}
+#scanResultFact {margin-top:7px;padding-top:7px;border-top:1px solid #aecde928;color:#bdd0e1;line-height:1.6}
+#hud[data-danger=true] #scanResult,
+#hud[data-paused=true] #scanResult,
+#hud.roving #scanResult,
+#hud:has(#scanResult:not([hidden])) #approach {display:none}
+#hud[data-danger=true] #caution {
+  background:#241b13eb;
+  border:1px solid #f3b15577;
+  font-variant-numeric:tabular-nums;
+  width:max-content;
+  white-space:normal;
+  max-width:94vw;
+}
+#hud[data-danger=true][data-urgent=true] #caution {
+  background:#301717ee;
+  color:#ffbb99;
+  border-color:#ff957d8f;
+}
+#hud[data-motion=true] #scanResult:not([hidden]) {animation:scan-confirm .2s ease-out}
+@keyframes scan-confirm {from {opacity:0;translate:0 6px}}
+@media (prefers-reduced-motion:reduce) {
+  #hud[data-motion=true] #scanResult:not([hidden]) {animation:none}
+}
+@media (pointer:coarse),(max-width:760px),(max-height:590px) {
+  #scanResult {top:max(16px,env(safe-area-inset-top),4vh);width:min(288px,calc(100vw - 127px));font-size:12px;padding:9px 12px 11px;border-radius:13px}
+  #scanResult .scanHeader {gap:5px;font-size:11px}
+  #scanResult .scanIdentity {margin:4px 0 0}
+  #scanResultTitle {font-size:16px}
+  #scanResultFact {font-size:11.5px;line-height:1.4;margin-top:5px;padding-top:5px}
+  #hud:has(#scanResult:not([hidden])) #bearing {visibility:hidden}
+  #hud:has(#align:not([hidden])) #scanResult {top:calc(max(18px,env(safe-area-inset-top),4vh) + 100px)}
+  #hud:has(#flightPlan:not([hidden])) #scanResult,
+  #hud:has(#flightPlan:not([hidden])) #caution:not(:empty) {top:auto;bottom:calc(50% + 12px);left:50%;transform:translateX(-50%);right:auto}
+}
+/* On portrait phones the gap between maneuver controls and the reticle
+   is shallow. Keep the three readings, fold away the secondary call sign. */
+@media (max-width:760px) and (min-height:501px) {
+  #hud:has(#flightPlan:not([hidden])) #scanResult {
+    width:min(370px,calc(100vw - 2 * var(--gap)));padding:6px 10px;
+    line-height:1.35;bottom:calc(50% + 8px);
+  }
+  #hud:has(#flightPlan:not([hidden])) #scanResult .scanHeader {position:absolute;right:10px;top:8px}
+  #hud:has(#flightPlan:not([hidden])) #scanResult .scanIdentity {margin:0}
+  #hud:has(#flightPlan:not([hidden])) #scanResult :is(svg,#scanResultCode,#scanResultStatus) {display:none}
+  #hud:has(#flightPlan:not([hidden])) #scanResultFact {padding:0;margin:3px 0 0;border:0;font-size:11px}
+}
+@media (max-width:365px) {
+  #scanResult .scanHeader svg {display:none}
+  #scanResult .scanIdentity {gap:6px}
+  #scanResultTitle {font-size:15px}
+  #scanResultType {font-size:11px}
+}
+@media (max-height:590px) and (min-width:511px) {
+  #hud #scanResult,#hud:has(#align:not([hidden])) #scanResult,#hud:has(#flightPlan:not([hidden])) #scanResult {
+    top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);right:auto;
+    width:clamp(220px,34vw,298px);padding:7px 12px 9px;bottom:auto;
+  }
+  #hud:has(#flightPlan:not([hidden])) #scanResult {left:calc(50% - 60px);width:clamp(170px,calc(100vw - 350px),290px)}
+  #hud[data-danger=true] #caution {max-width:calc(100vw - 240px)}
+  #hud:has(#flightPlan:not([hidden])) #caution:not(:empty) {top:55%;bottom:auto}
+}
+@media (min-width:511px) and (max-width:610px) and (max-height:450px) {
+  #hud:has(#flightPlan:not([hidden])) #scanResultCode {display:none}
+}
+@media (min-width:511px) and (max-width:760px) and (min-height:591px) and (max-height:730px),
+       (pointer:coarse) and (min-width:761px) and (min-height:591px) and (max-height:900px) {
+  #hud:has(#flightPlan:not([hidden])) #scanResult,
+  #hud:has(#flightPlan:not([hidden])) #caution:not(:empty) {top:calc(50% + 16px);bottom:auto}
+}
+@media (pointer:fine) and (min-width:761px) and (max-width:960px) and (min-height:591px) {
+  #hud:has(#flightPlan:not([hidden])) #caution:not(:empty) {left:calc(50% + 96px)}
+}

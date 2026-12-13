@@ -17,6 +17,7 @@ import {createAudio} from './audio.mjs';
 import {createSoundControls} from './sound-controls.mjs';
 import {createInput} from './input.mjs';
 import {createJournal} from './journal.mjs';
+import {createDiscovery} from './discovery.mjs';
 import {createChart} from './chart.mjs';
 import {createNavigation} from './navigation.mjs';
 import {instruments} from './instruments.mjs';
@@ -24,7 +25,9 @@ import {instruments} from './instruments.mjs';
 const $ = id => document.getElementById(id);
 const canvas = $('space'), hud = $('hud'), panel = $('panel'), boot = $('boot');
 const params = new URLSearchParams(location.search);
-const journal = createJournal(bodies);
+const discovery = createDiscovery(bodies);
+const journal = createJournal(bodies,undefined,record=>discovery.observe(record));
+journal.restoreEvidence(discovery.evidence);
 const sim = createFlightSession({...flightConfig,bodies,layoutId,anchors:journal.anchors,records:journal.records});
 const hole = {...bodies.find(b=>b.kind === 'lens'),lensing:params.get('lens') !== 'off'};
 function fallback(message) {
@@ -50,7 +53,7 @@ function start() {
   renderer.info.autoReset = !metrics;
   const world = createWorld(bodies), sky = createSky(), rig = createRig(bodies), cabin = createCabin();
   const quality = createQuality(context,renderer,rig,params.get('quality'));
-  const sound = createAudio(bodies), ui = instruments(bodies,rig);
+  const sound = createAudio(bodies), ui = instruments(bodies,rig,discovery);
   const ship = new THREE.Scene();
   const rocket = createRocket();
   const key = new THREE.DirectionalLight(0xffead6, 1.9);
@@ -64,23 +67,32 @@ function start() {
   let last = 0, paused = false, photo = false, withShip = true, lost = false, disposed = false;
   let clean = false, dirty = true, resizePending = false;
   const state = sim.snapshot();
+  function syncEvidence(event) {
+    if (!event.key?.startsWith('astra:discovery:1:')) return;
+    journal.restoreEvidence(discovery.evidence);
+    sim.mergeScans(journal.records);
+    sim.snapshot(state);
+    if (panel.open && panel.dataset.section==='book') chart.book(state);
+  }
+  window.addEventListener('storage',syncEvidence);
   const ground = createGroundStage(bodies,rocket,ship);
   const rover = createRover(bodies);
-  const survey = createSurveyMap(rover);
+  discovery.importLegacy({records:journal.records,observations:journal.observations,samples:rover.samples});
+  const survey = createSurveyMap(rover,discovery);
   const parked = Object.freeze({throttle:0,strafe:0,lift:0,scan:false});
-  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book')});
+  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book')},discovery);
   const chart = createChart(bodies,journal,sim,id=>{
     ui.select(id);
     menu();
-    if (id) ui.tell(bodies.find(b=>b.id===id).name+'　已标记方向');
-  });
-  const navigation = createNavigation(bodies,state,ui,menu);
+    ui.tell(id ? discovery.name(id)+'　已标记方向' : '已取消标记');
+  },discovery);
+  const navigation = createNavigation(bodies,state,ui,menu,discovery);
   world.scene.add(chart.course,navigation.ring);
 
   const audioUI=createSoundControls(sound,state,rover,ui);
   const opening=params.get('start')==='flight' ? null : createOpening({
     renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
-    audioUI,prefs,anchor:journal.anchors.length ? sim.recentSafe() : null,menu,launch,
+    audioUI,prefs,discovery,anchor:journal.anchors.length ? sim.recentSafe() : null,menu,launch,
   });
   function launch(fromSave) {
     release();
@@ -180,6 +192,7 @@ function start() {
   }
   function menu(section) {
     if (section==='planner' && rover.state) return;
+    if (section!=='atlas' && panel.dataset.section==='atlas') chart.close();
     paused = !!section;
     photo = false;
     if (paused) clean = false;
@@ -196,10 +209,10 @@ function start() {
     navigation.show(section);
     if (section==='guide') ui.safe(sim.recentSafe());
     if (section === 'book') { chart.book(state); roverUI.book(); survey.show(); }
-    if (section === 'atlas') chart.map(state,ui.pin,prefs.predict);
     panel.setAttribute('aria-label',$(section).querySelector('h1').textContent);
     if (!panel.open) panel.showModal();
     else $('close').focus({preventScroll:true});
+    if (section === 'atlas') chart.map(state,ui.pin,prefs.predict);
     panel.scrollTop = 0;
   }
   function studio() {
@@ -355,6 +368,7 @@ function start() {
   function simulate(dt) {
     command = input.read(navigation.mode,state.inputEpoch);
     const count = state.records.length, recoveries = state.recoveries;
+    const previousLanding=state.landed, previousFocus=state.focusId;
     if (command.yaw || command.pitch || command.roll || command.aim || command.brake ||
         command.throttle || command.burn || command.lift || command.strafe) {
       interrupted=state.eventSeq;
@@ -374,7 +388,10 @@ function start() {
       if(!rover.state) finishDock();
       else if(phase!==rover.state.phase && (phase==='deploy' || rover.state.phase==='dock')) release();
       else if(rover.state.sampleSeq!==seq) {
-        ui.tell('已采集　'+rover.samples.at(-1).material+(rover.persistent?'':'　·　仅本次保留'));
+        const sample=rover.samples.at(-1);
+        const gain=discovery.sample(sample);
+        ui.tell('已采集　'+sample.material+(gain?'　+'+gain+' TP':'')+
+          (rover.persistent && discovery.persistent?'':'　·　仅本次保留'));
       }
     } else {
       navigation.prepare(command);
@@ -387,10 +404,18 @@ function start() {
       fallback('找不到安全位置。请重新加载，从初始航迹出发。');
       return;
     }
+    if (state.focusId && (previousFocus!==state.focusId || !discovery.info(state.focusId).seen)) discovery.see(state.focusId);
+    // Loaded and rescued ground anchors are not new touchdowns.
+    if (state.landed && state.landed!==previousLanding && recoveries===state.recoveries) {
+      ui.landed(state.landed,discovery.land(state.landed,state));
+    }
     if (state.records.length>count) {
       journal.save(state.records);
-      const found = bodies.find(b=>b.id===state.records.at(-1).id);
-      ui.tell(found.name+(journal.persistent?'　已写入观测日志':'　仅本次飞行保留'));
+      for (const record of state.records.slice(count)) {
+        const found=bodies.find(b=>b.id===record.id);
+        const gain=discovery.scan({...record,layoutId});
+        ui.scanned(found,gain,journal.persistent && discovery.persistent);
+      }
     }
     if (recoveries !== state.recoveries) {
       resetFlight();
@@ -399,7 +424,7 @@ function start() {
     journal.sample(state);
     if (state.tick-lastFlush>=flightConfig.stepHz*10 ||
         (state.landed && savedRevision!==state.safeRevision)) saveProgress();
-    if (!warnedStorage && !journal.persistent) {
+    if (!warnedStorage && (!journal.persistent || !discovery.persistent)) {
       warnedStorage=true;
       ui.tell('本地存储不可用　·　记录仅在本次飞行保留');
     }
@@ -452,6 +477,7 @@ function start() {
       roverUI.update(state,command);
       sound.update(state,rig.camera,rover.state);
     }
+    if (hud.dataset.tp!==String(discovery.points)) hud.dataset.tp=discovery.points;
     if (metrics) {
       hud.dataset.groundedView=ground.shared;
       hud.dataset.layout=layoutId;
@@ -510,6 +536,8 @@ function start() {
     saveProgress();
     if (e.persisted) return;
     disposed = true;
+    window.removeEventListener('storage',syncEvidence);
+    discovery.dispose();
     chart.course.removeFromParent();
     navigation.dispose(); chart.dispose(); cabin.dispose(); ground.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
     opening?.dispose();

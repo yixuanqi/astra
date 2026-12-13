@@ -7,6 +7,8 @@
   <title>ASTRA · 星海漫游</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath fill='%23ffcc80' d='M15 0Q16 14 30 15Q16 16 15 30Q14 16 0 15Q14 14 15 0'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/atlas.css">
+  <link rel="stylesheet" href="./src/discovery-hud.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -107,7 +109,7 @@
     </section>
     <button id="scan" aria-label="按住扫描" data-key="KeyF">
       <svg viewBox="0 0 24 24"><path d="M3 9V4H8M16 4H21V9M21 15V20H16M8 20H3V15M3 12H21"/><circle cx="12" cy="12" r="4"/></svg>
-      <span><span id="target">倾斜碎星带</span><small id="distance"></small></span>
+      <span><span id="target">搜索信号</span><small id="distance"></small></span>
       <span id="action">按住扫描</span><kbd>F</kbd><i></i>
     </button>
     <button id="center" aria-label="回正视角">回正视角 <kbd>C</kbd></button>
@@ -179,6 +181,11 @@
     <button id="close" aria-label="继续飞行">×</button>
     <section id="book">
       <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
+      <details id="science">
+        <summary>科学发现 <span id="tpTotal"></span></summary>
+        <p>首次扫描、着陆、区域采样与环境观测会积累科技点。研究功能尚未开放。</p>
+        <div id="tpHistory"></div>
+      </details>
       <p id="storage"></p>
       <section id="roverSamples" hidden aria-label="地表样本"></section>
       <details id="history" hidden>
@@ -189,18 +196,62 @@
       <div id="observations"></div>
       <div id="entries"></div>
     </section>
-    <section id="atlas">
-      <div id="chartHeading"><h1>星图</h1><small>ASTRA　/　STAR CHART</small></div>
-      <div id="chartTools">
-        <div class="segments" role="group" aria-label="星图尺度">
-          <button id="globalMap">全域</button><button id="localMap">局部</button>
-        </div>
-        <select id="mapGroup" aria-label="放大天体组"><option value="">选择天体组</option></select>
+    <section id="atlas" hidden>
+      <div id="starField">
+        <canvas id="chart" tabindex="0" aria-label="星图，拖动或方向键平移，加减键缩放，0 回到全域"></canvas>
+        <div id="starNodes" role="group" aria-label="可见天体"></div>
       </div>
-      <canvas id="chart" tabindex="0" aria-label="俯视航迹，点选天体组放大，用加减键缩放局部星图"></canvas>
-      <div id="legend"></div>
-      <p id="chartHint"></p>
-      <div id="objects"></div>
+      <header id="starBar">
+        <div id="starTitle">
+          <svg viewBox="0 0 36 36" aria-hidden="true"><ellipse cx="18" cy="18" rx="18" ry="8" transform="rotate(-36 18 18)"/><path d="M18 4Q19 17 29 18Q19 19 18 32Q17 19 7 18Q17 17 18 4" fill="currentColor" stroke="none"/><circle cx="29" cy="7" r="2" fill="currentColor"/></svg>
+          <h1>星图</h1><span>ASTRA</span>
+        </div>
+        <div id="starFinder">
+          <label id="searchBox">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg>
+            <input id="starSearch" type="search" placeholder="搜索编号或已知名称" autocomplete="off" spellcheck="false" aria-label="搜索编号或已知名称" aria-controls="starResults">
+          </label>
+          <select id="starFilter" aria-label="筛选天体">
+            <option value="all">全部天体</option><option value="new">未扫描</option>
+            <option value="seen">已发现</option><option value="scanned">已扫描</option>
+            <option value="landable">可降落</option>
+            <option value="visited">已着陆</option>
+          </select>
+          <div id="starResults" role="group" aria-label="搜索结果" hidden></div>
+        </div>
+      </header>
+      <div id="starReadout"><i></i><span id="starStatus"></span></div>
+      <div id="starEmpty" hidden>当前筛选下没有已知目标<button id="starShowAll">显示全部</button></div>
+      <div id="starHint" role="tooltip" hidden></div>
+      <aside id="starCard" aria-labelledby="starName" hidden>
+        <button id="starDismiss" aria-label="收起天体资料">×</button>
+        <div id="starInfo">
+          <canvas id="starPortrait" width="240" height="160" aria-hidden="true"></canvas>
+          <div><small id="starStage"></small><h2 id="starName"></h2><div id="starDistance"></div></div>
+        </div>
+        <div id="starMembers" role="group" aria-label="同组天体"></div>
+        <div id="starFacts" hidden></div>
+        <div id="starActions">
+          <button id="starDetails" aria-expanded="false" aria-controls="starFacts">详情</button>
+          <button id="starFocus">聚焦</button>
+          <button id="starMark">标记航向</button>
+        </div>
+      </aside>
+      <div id="starDock">
+        <div id="starButtons">
+          <button id="globalMap" title="显示全域 (0)" aria-label="显示全域">
+            <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <button id="localMap" title="回到飞船" aria-label="回到飞船">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M2 12h4m12 0h4M12 2v4m0 12v4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+          </button>
+          <button id="starOut" aria-label="缩小星图">−</button>
+          <button id="starIn" aria-label="放大星图">+</button>
+        </div>
+        <div id="starScale"><span></span><i></i></div>
+        <div id="legend"></div>
+      </div>
+      <div id="chartHint">拖动平移　·　滚轮缩放　·　双击聚焦</div>
     </section>
     <section id="planner">
       <small>ASTRA　/　MANEUVER</small><h1>轨道与着陆</h1>
@@ -259,7 +310,7 @@
             <dt>B</dt><dd>对准标记</dd><dt>滚轮</dt><dd>调整远近</dd>
             <dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
             <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>M / T</dt><dd>星图 / 预测</dd>
-            <dt>按住 F</dt><dd>扫描船首附近</dd><dt>L</dt><dd>观测日志</dd>
+            <dt>按住 F</dt><dd>扫描船首或着陆点</dd><dt>L</dt><dd>观测日志与科技点</dd>
             <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
             <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
           </dl>

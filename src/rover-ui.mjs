@@ -1,9 +1,7 @@
-import {bodies} from './catalog.mjs';
 import {roverConfig as cfg} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
 
 const $ = id=>document.getElementById(id);
-const names = new Map(bodies.map(b=>[b.id,b.name]));
 const axis = n=>Math.max(-1,Math.min(1,n || 0));
 const canDrive = phase=>phase==='drive' || phase==='return';
 
@@ -30,7 +28,7 @@ const element = (tag,value)=>{
   return el;
 };
 
-export function createRoverUI(rover,actions) {
+export function createRoverUI(rover,actions,discovery) {
   const hud=$('hud'), data=hud.dataset, controls={}, arrow=$('roverCompass').querySelector('path');
   const sample=$('roverScan'), progress=sample.querySelector('i');
   const bay=$('roverBay'), track=$('roverTrack'), dock=$('roverDock');
@@ -141,7 +139,7 @@ export function createRoverUI(rover,actions) {
       transfer(s);
       return;
     }
-    text($('roverSite'),names.get(s.id)+' · '+s.site);
+    text($('roverSite'),discovery.name(s.id)+' · '+s.site);
     if (lastReading!==s.reading) {
       lastReading=s.reading;
       const [temperature,property]=s.reading.split(' · ');
@@ -188,7 +186,7 @@ export function createRoverUI(rover,actions) {
     for (let i=records.length-1;i>=0;i--) {
       const r=records[i], row=document.createElement('details');
       row.open=i===records.length-1;
-      row.append(element('summary',r.material+'　·　'+names.get(r.id)+' / '+r.site),
+      row.append(element('summary',r.material+'　·　'+discovery.name(r.id)+' / '+r.site),
         element('small',coords(r)),element('p',r.reading),element('p',r.detail));
       panel.append(row);
     }

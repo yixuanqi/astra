@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {flightConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
+import {profile} from './discovery.mjs';
 import {contactRadius, firstContact} from './recovery.mjs';
 const $ = id=>document.getElementById(id);
 function write(id,text) {
@@ -9,14 +10,78 @@ function write(id,text) {
 }
 const cause = {capture:'黑洞捕获 · 信号重连',pressure:'深层超压',thermal:'高温救援',impact:'高速撞击',hard:'硬接触'};
 const rescue = {trail:'已回到安全航迹',local:'已就近脱险',spawn:'已返回初始航迹',landed:'已回到着陆点',orbit:'已回到安全轨道',saved:'已回到安全航迹'};
+const hazards = {pressure:'深层高压',capture:'捕获边界',thermal:'高温区'};
 const fields = {
   heat:'热流', pressure:'压力', tide:'潮汐', beam:'辐射', stream:'物质流', eclipse:'食分',
   ring:'冰环', belt:'碎石', dust:'尘埃', aurora:'极光', cloud:'云量', pulse:'脉冲', atmosphere:'大气',
 };
 const fieldOrder = Object.keys(fields);
-export function instruments(bodies,rig) {
+// The receiver follows the nose, including when the pilot looks away. Its
+// sweep and the result lifetime both use simulation time, not CSS timers.
+function createReceiver(hud,discovery) {
+  const sweep=document.createElement('div');
+  sweep.id='scanSweep';
+  sweep.setAttribute('aria-hidden','true');
+  sweep.hidden=true;
+  $('aim').append(sweep);
+  const result=document.createElement('section');
+  result.id='scanResult';
+  result.setAttribute('role','status');
+  result.setAttribute('aria-atomic','true');
+  result.hidden=true;
+  result.innerHTML=`
+    <div class="scanHeader">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5M8 12l3 3 5-6"/></svg>
+      <span id="scanResultStatus"></span>
+      <span id="scanResultCode"></span>
+      <span id="scanResultReward"></span>
+    </div>
+    <div class="scanIdentity"><b id="scanResultTitle"></b><span id="scanResultType"></span></div>
+    <div id="scanResultAccess"></div>
+    <div id="scanResultFact"></div>`;
+  hud.append(result);
+  let until=null, held=false, shown=null;
+  function show(body,award,persistent,review=false) {
+    const {type,access,fact}=profile(body);
+    result.style.setProperty('--target-tint',body.color);
+    write('scanResultStatus',review?'扫描记录':'扫描完成');
+    write('scanResultCode',discovery.code(body.id));
+    write('scanResultReward',[award>0?'+'+award+' TP':'',persistent?'':'仅本次'].filter(Boolean).join(' · '));
+    write('scanResultTitle',body.name);
+    write('scanResultType',type);
+    write('scanResultAccess',access);
+    write('scanResultFact',fact);
+    result.hidden=false;
+    shown=body.id;
+    until=null;
+  }
+  function update(s,command,focus) {
+    const scanned=focus && discovery.info(focus.id).scanned;
+    const reading=!!(command.scan && focus && !scanned);
+    if (command.scan && !held && scanned && (result.hidden || shown!==focus.id))
+      show(focus,0,discovery.persistent,true);
+    held=!!command.scan;
+    if (!result.hidden) {
+      until??=s.tick+5*flightConfig.stepHz;
+      if (s.tick>=until || reading || hud.classList.contains('roving')) result.hidden=true;
+    }
+    const progress=reading ? s.scanProgress : 0;
+    sweep.hidden=!reading;
+    if (reading) sweep.style.setProperty('--sweep',progress*360+'deg');
+    $('scan').classList.toggle('reading',reading);
+    $('scan').lastElementChild.style.width=progress*100+'%';
+    const action=scanned?'查阅记录':reading?'扫描 '+Math.floor(progress*100)+'%':'按住扫描';
+    write('action',action);
+    const label=scanned?'查阅扫描记录':'按住扫描';
+    if ($('scan').getAttribute('aria-label')!==label) $('scan').setAttribute('aria-label',label);
+  }
+  return {show,update,close(){result.hidden=true;}};
+}
+
+export function instruments(bodies,rig,discovery) {
   const {camera} = rig;
   const hud = $('hud'), data = hud.dataset;
+  const receiver = createReceiver(hud,discovery);
   const byId = new Map(bodies.map(b=>[b.id,b]));
   const v = new T.Vector3(), velocity = new T.Vector3();
   const eye = [], direction = [];
@@ -73,13 +138,14 @@ export function instruments(bodies,rig) {
       const angle = Math.atan2(-v.y*innerHeight,v.x*innerWidth);
       arrow.textContent = outside ? '➜' : covered ? '◌' : '◇';
       arrow.style.transform = 'rotate('+(outside?angle:0)+'rad)';
-      let text = body.name+' · '+Math.round(distance)+' u';
+      const label = discovery.name(body.id);
+      let text = label+' · '+Math.round(distance)+' u';
       if (selected) {
         const gap = Math.max(0,distance-contactRadius(body));
         const distanceText = gap<10 ? gap.toFixed(1) : Math.round(gap);
-        const forecast = covered ? '被'+covered.name+'遮挡' : closing<0 ? '正在远离' :
+        const forecast = covered ? '被'+discovery.name(covered.id)+'遮挡' : closing<0 ? '正在远离' :
           closing<.5 ? '低速' : '约 '+Math.ceil(gap/closing)+' s';
-        text = body.name+' · '+distanceText+' u\n'+(closing<0?'远离 ':'接近 ')+
+        text = label+' · '+distanceText+' u\n'+(closing<0?'远离 ':'接近 ')+
           Math.abs(closing).toFixed(1)+' u/s · '+(closing<0 && !covered ? '无到达时间' : forecast);
         data.range = gap;
         data.closing = closing;
@@ -112,16 +178,18 @@ export function instruments(bodies,rig) {
   function safe(point) {
     $('safeReturn').disabled = !point;
     const kind = {landed:'着陆点',orbit:'稳定轨道',recent:'安全飞行'};
-    write('safeInfo',point ? (byId.get(point.bodyId)?.name ?? '')+' '+(kind[point.kind] ?? '来路')+
+    write('safeInfo',point ? (byId.has(point.bodyId)?discovery.name(point.bodyId):'')+' '+(kind[point.kind] ?? '来路')+
       ' · 距此 '+point.distance.toFixed(1)+' u' : '尚无可用的安全点');
   }
   function recovered(s) {
+    receiver.close();
     const event = s.contact;
     if (s.recoveryFailed) return tell('暂无安全位置，飞行已暂停');
     if (!event) return tell('已返回初始航迹　·　日志已保留');
     const reason = event.kind==='manual' ? '' : (cause[event.kind] ?? '航迹恢复')+'　';
-    tell(reason+(rescue[event.source] ?? '已脱险')+
-      (event.velocityAdjusted?'　·　救援已减速':'　·　日志已保留'));
+    const destination = event.kind==='pressure' && event.source==='local' ? '已撤至云层上方' :
+      event.source==='local' ? '已回到近地上空' : rescue[event.source] ?? '已脱险';
+    tell(reason+destination+(event.velocityAdjusted?'　·　救援已减速':'　·　日志已保留'));
   }
   function reportContact(s) {
     const e = s.contact;
@@ -138,10 +206,10 @@ export function instruments(bodies,rig) {
     if (!body) return;
     const water = capability(body).surface==='water';
     if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':'冰面滑行　·　可制动或升空');
-    if (e.kind==='land') {
-      const status=water?'平稳溅落':'冰面着陆';
-      tell(touch.matches ? status : body.name+'　·　'+status);
-    }
+  }
+  function landed(id,gain) {
+    const status=capability(byId.get(id)).surface==='water'?'平稳溅落':'冰面着陆';
+    tell((touch.matches?'':discovery.name(id)+'　·　')+status+(gain?'　+'+gain+' TP':''));
   }
   function environment(field,peaks) {
     const gauge = $('environment');
@@ -181,7 +249,6 @@ export function instruments(bodies,rig) {
     environment(s.environment,s.peaks);
     data.sliding = s.sliding ?? '';
     const speed = velocity.fromArray(s.velocity).length(), focus = byId.get(s.focusId);
-    const known = focus && s.discoveries.includes(focus.id);
     const degrees = Math.round(T.MathUtils.radToDeg(Math.atan2(s.forward[0],-s.forward[2])));
     write('heading',String((degrees+360)%360).padStart(3,'0')+'°');
     write('speed',speed.toFixed(2));
@@ -192,7 +259,7 @@ export function instruments(bodies,rig) {
       s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':
       command.lift?'垂直推进':command.strafe?'侧向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
     $('center').hidden = !rig.looking;
-    write('target',focus?.name ?? '搜索信号');
+    write('target',focus ? discovery.name(focus.id) : '搜索信号');
     const signal = s.environment?.signal ?? 1;
     data.signal = signal;
     for (const k of fieldOrder) data[k] = s.environment[k];
@@ -202,8 +269,7 @@ export function instruments(bodies,rig) {
     write('distance',focus && focus.id===s.landed ? (capability(focus).surface==='water'?'海面停泊':'冰面驻停') :
       focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u '+strength :
       strength || '朝向附近天体');
-    write('action',known?'已记录':command.scan && focus?'扫描中':'按住扫描');
-    $('scan').lastElementChild.style.width = known?'0':s.scanProgress*100+'%';
+    receiver.update(s,command,focus);
     if (command.scan && !focus) tell('将船头朝向天体，靠近后扫描');
     if (performance.now()>expires) write('message','');
     const risk = s.warning, threat = byId.get(risk?.id);
@@ -212,7 +278,8 @@ export function instruments(bodies,rig) {
     data.brakeMargin = risk?.margin ?? '';
     data.urgent = !!risk?.urgent;
     const action = risk?.urgent ? '转向外侧' : touch.matches ? '按住制动' : 'X 制动';
-    const warning = threat ? threat.name+'　'+risk.gap.toFixed(1)+' u · 接近 '+
+    const hazard = threat && discovery.info(threat.id).scanned && hazards[capability(threat).hazard];
+    const warning = threat ? discovery.name(threat.id)+(hazard?' · '+hazard:'')+'　'+risk.gap.toFixed(1)+' u · 接近 '+
       risk.closing.toFixed(1)+' u/s　'+action : '';
     write('caution',warning);
     if (pin || all) locate();
@@ -233,12 +300,12 @@ export function instruments(bodies,rig) {
   }
   function point() {
     const target = byId.get(pin);
-    if (!target) return tell('打开星图，点选天体名称标记方向');
+    if (!target) return tell('打开星图，选择天体并标记方向');
     v.fromArray(target.position).sub(camera.position);
     if (v.lengthSq()>1e-12) api.onPoint(v.normalize().toArray(direction));
   }
   $('align').onclick = point;
-  const api = {update,tell,recovered,safe,point,get pin(){return pin;},get all(){return all;},
+  const api = {update,tell,landed,recovered,safe,point,scanned:receiver.show,get pin(){return pin;},get all(){return all;},
     select(id){pin=id; all=false; locate();},
     markers(){all=!all; pin=null; locate();}};
   return api;

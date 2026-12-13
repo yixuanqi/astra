@@ -8,6 +8,7 @@ import {bodies} from '../src/catalog.mjs';
 import {startServer} from '../tools/serve.mjs';
 import {launchBrowser} from './launch.mjs';
 import {mountLegacyCatalog} from './fixtures.mjs';
+import {markStar} from './itineraries.mjs';
 
 export const body=id=>bodies.find(b=>b.id===id);
 export const center=id=>new Vector3(...body(id).position);
@@ -76,7 +77,7 @@ export async function replay(name,routes) {
       }
       async function point(id,n=36) {
         if((await state()).pin!==id){
-          await key('m');await hit('#objects [data-body="'+id+'"]');
+          await key('m');await markStar(page,id,hit);
         }
         await key('b');await step(n);
         assert.equal((await state()).pin,id);

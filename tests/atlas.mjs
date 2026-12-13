@@ -7,6 +7,7 @@ import {launchBrowser} from './launch.mjs';
 import {bodies,layoutId} from '../src/catalog.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {createFlightSession} from '../src/flight.mjs';
+import {chartCode,chooseStar,markStar} from './itineraries.mjs';
 
 const output = join(process.env.ASTRA_UI_RESULTS ?? fileURLToPath(new URL('../reports/browser/',import.meta.url)),'atlas');
 mkdirSync(output,{recursive:true});
@@ -44,6 +45,16 @@ function braking() {
   }
 }
 const read = ()=>page.locator('#hud').evaluate(el=>({...el.dataset}));
+const tap=selector=>page.locator(selector).tap();
+const displayed=selector=>page.locator(selector).evaluateAll(rows=>rows.map(r=>r.dataset.body).sort());
+const results='#starResults [data-body]';
+const nodes='#starNodes button[data-body]';
+const allIds=bodies.map(b=>b.id).sort();
+const names=bodies.map(b=>b.name);
+async function assertUnidentified(selector) {
+  const text=await page.locator(selector).innerText();
+  for(const name of names)assert.ok(!text.includes(name),selector+' disclosed '+name);
+}
 async function frames(n=1) {
   for (let i=0;i<n;i++) await page.clock.fastForward(100);
 }
@@ -57,11 +68,19 @@ async function zoomChart() {
   const scale = async()=>Number(await chart.getAttribute('data-scale'));
   const before = await read(), base = await scale();
   await page.keyboard.press('=');
-  assert.ok(await scale()>base);
-  await chart.hover();
+  const enlarged=await scale();
+  assert.ok(enlarged>base);
+  // DOM labels can cover the centre of the canvas. Wheel over clear sky.
+  const point=await chart.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    for(let y=rect.top+40;y<rect.bottom;y+=36)for(let x=rect.left+40;x<rect.right;x+=36)
+      if(document.elementFromPoint(x,y)===el)return {x,y};
+  });
+  assert.ok(point,'no reachable chart surface');
+  await page.mouse.move(point.x,point.y);
   await page.mouse.wheel(0,80);
-  await page.waitForFunction(base=>Number(document.querySelector('#chart').dataset.scale)<1.25*base,base);
-  assert.ok(await scale()<1.25*base);
+  await page.waitForFunction(limit=>Number(document.querySelector('#chart').dataset.scale)<limit,enlarged,{polling:50});
+  assert.ok(await scale()<enlarged);
   const after=await read();
   for (const key of ['zoom','yaw','tick']) assert.equal(after[key],before[key]);
 }
@@ -97,16 +116,36 @@ async function desktop() {
   assert.equal(frozen.paused,'true');
   const chart = page.locator('#chart');
   assert.equal(await chart.getAttribute('data-mode'),'global');
-  assert.equal(await page.locator('#objects button').count(),9);
+  const groups = [...new Set(bodies.map(b=>b.group))].sort();
+  assert.equal(groups.length,6);
+  assert.deepEqual(await displayed(nodes),groups);
+  assert.ok(await page.locator('#starResults').isHidden(),'no permanent row per object');
+  await assertUnidentified('#atlas');
   await capture('global');
-  const groups = new Set(bodies.map(b=>b.group));
-  assert.equal(groups.size,6);
+  const search=page.locator('#starSearch');
+  await search.click();
+  assert.deepEqual(await displayed(results),allIds);
+  await assertUnidentified('#starResults');
+  await search.fill('沧蓝');
+  assert.deepEqual(await displayed(results),[],'real names must not find unscanned stars');
+  await search.fill('001');
+  assert.deepEqual(await displayed(results),['blue']);
+  await search.fill('');
+  await page.locator('#globalMap').click();
   for (const group of groups) {
-    await page.locator('#mapGroup').selectOption(group);
+    await page.locator(nodes+'[data-body="'+group+'"]').click();
+    const card=page.locator('#starCard');
+    assert.equal(await card.getAttribute('data-body'),group);
+    assert.ok((await card.innerText()).includes(chartCode(group)));
+    await page.locator('#starFocus').click();
     assert.equal(await chart.getAttribute('data-mode'),'local');
     assert.equal(await chart.getAttribute('data-group'),group);
-    const members = await page.locator('#objects button').evaluateAll(bs=>bs.map(b=>b.dataset.body));
-    assert.deepEqual(members,bodies.filter(b=>b.group===group).map(b=>b.id));
+    const members=bodies.filter(b=>b.group===group).map(b=>b.id).sort();
+    const siblings=await displayed('#starMembers [data-body]');
+    assert.deepEqual([group,...siblings].sort(),members);
+    const expanded=await displayed(nodes);
+    for(const id of members)assert.ok(expanded.includes(id),'missing local star '+id);
+    await assertUnidentified('#atlas');
     if (group==='pulse') await capture('pulse');
     if (group==='rings') {
       await zoomChart();
@@ -114,10 +153,15 @@ async function desktop() {
       await page.keyboard.press('=');
       await capture('ring-zoom');
     }
+    if(siblings.length){
+      await page.locator('#starMembers [data-body="'+siblings[0]+'"]').click();
+      assert.equal(await card.getAttribute('data-body'),siblings[0]);
+    }
+    await page.locator('#globalMap').click();
+    assert.equal(await chart.getAttribute('data-mode'),'global');
   }
-  await page.locator('#globalMap').click();
   assert.equal((await read()).tick,frozen.tick);
-  await page.locator('[data-body="blue"]').click();
+  await markStar(page,'blue');
   await frames();
   const pinned = await read();
   assert.equal(pinned.pin,'blue');
@@ -157,6 +201,68 @@ async function desktop() {
   await page.keyboard.up('w');
   await page.close();
 }
+
+async function scanAndFilter() {
+  await open(false);
+  const frozenName=chartCode('belt');
+  assert.equal((await read()).tp,'0');
+  assert.equal(await page.locator('#target').innerText(),frozenName);
+  await page.keyboard.down('f');await frames(3);
+  assert.ok(await page.locator('#scanSweep').isVisible());
+  assert.ok(await page.locator('#scanResult').isHidden());
+  assert.equal((await read()).tp,'0');
+  await frames(7);await page.keyboard.up('f');await frames();
+  const found=await read();
+  assert.equal(found.discoveries,'belt');
+  assert.equal(found.tp,'4');
+  assert.ok(await page.locator('#scanResult').isVisible());
+  assert.equal(await page.locator('#scanResultCode').innerText(),frozenName);
+  assert.equal(await page.locator('#scanResultTitle').innerText(),'倾斜碎星带');
+  assert.match(await page.locator('#scanResultType').innerText(),/碎星带/);
+  assert.match(await page.locator('#scanResultAccess').innerText(),/可穿越.*不可降落/);
+  assert.match(await page.locator('#scanResultFact').innerText(),/视差/);
+  assert.equal(await page.locator('#scanResultReward').innerText(),'+4 TP');
+  await capture('first-scan');
+  await frames(52);
+  assert.ok(await page.locator('#scanResult').isHidden());
+  await page.keyboard.down('f');await frames(10);await page.keyboard.up('f');
+  assert.equal((await read()).tp,found.tp,'review cannot award scan points twice');
+  assert.equal(await page.locator('#scanResultStatus').innerText(),'扫描记录');
+  assert.doesNotMatch(await page.locator('#scanResultReward').innerText(),/\+4/);
+  await page.keyboard.press('l');
+  assert.match(await page.locator('#tpTotal').innerText(),/\b4\s*TP\b/);
+  await page.locator('#science summary').click();
+  assert.match(await page.locator('#tpHistory').innerText(),/倾斜碎星带/);
+  await capture('science-log');
+  await page.keyboard.press('l');
+  await page.keyboard.press('m');
+  const search=page.locator('#starSearch');
+  const filter=page.locator('#starFilter');
+  await filter.selectOption('scanned');
+  await search.click();
+  assert.deepEqual(await displayed(results),['belt']);
+  await search.fill('碎星');
+  assert.deepEqual(await displayed(results),['belt']);
+  await page.locator(results+'[data-body="belt"]').click();
+  assert.equal(await page.locator('#starName').innerText(),'倾斜碎星带');
+  if(await page.locator('#starFacts').isHidden())await page.locator('#starDetails').click();
+  assert.match(await page.locator('#starFacts').innerText(),/不可降落/);
+  await capture('scanned-star');
+  await filter.selectOption('new');
+  await search.click();await search.fill('');
+  assert.deepEqual(await displayed(results),allIds.filter(id=>id!=='belt'));
+  await filter.selectOption('landable');
+  assert.equal(await page.locator(nodes).count(),0,'unscanned planets leaked into the landable filter');
+  assert.ok(await page.locator('#starEmpty').isVisible());
+  await page.locator('#starShowAll').click();
+  assert.equal(await filter.inputValue(),'all');
+  await page.locator('#close').click();
+  await page.reload();await frames(2);
+  assert.equal((await read()).tp,found.tp,'reload and legacy records cannot award scan points twice');
+  assert.equal(await page.locator('#target').innerText(),'倾斜碎星带');
+  await page.close();
+}
+
 async function stored() {
   await open(false);
   const legacy=[[2,0,7],[41,-9,-7],null,[9,1,0],[3,0,5]];
@@ -177,6 +283,7 @@ async function stored() {
   const start=await read();
   assert.equal(start.throttle,'0');
   assert.equal(start.discoveries,'blue');
+  assert.equal(start.tp,'4','legacy scan should be imported once');
   assert.ok(Math.abs(start.z)<.1);
   // Wait through 24 history samples and the 10 s automatic save before
   // touching a control. Drift at the spawn must not replace the old flight.
@@ -216,6 +323,14 @@ async function stored() {
   assert.match(await page.locator('#entries small').innerText(),/旧布局历史坐标/);
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('astra:trail:1'))),legacy);
   await capture('old-trail');
+  await page.locator('#close').click();
+  await page.keyboard.press('m');
+  await page.locator('#starFilter').selectOption('landable');
+  await page.locator('#starSearch').click();
+  assert.deepEqual(await displayed(results),['blue']);
+  await page.locator(results+'[data-body="blue"]').click();
+  if(await page.locator('#starFacts').isHidden())await page.locator('#starDetails').click();
+  assert.match(await page.locator('#starFacts').innerText(),/可溅落/);
   await page.close();
 }
 async function touch() {
@@ -225,7 +340,10 @@ async function touch() {
   await frames();
   await capture('portrait');
   await page.locator('#localMap').tap();
+  await chooseStar(page,'blue',tap);
+  await tap('#starFocus');
   assert.equal(await page.locator('#chart').getAttribute('data-group'),'blue');
+  assert.equal(await page.locator('#chart').getAttribute('data-mode'),'local');
   const chart=page.locator('#chart'), cdp=await page.context().newCDPSession(page);
   const box=await chart.boundingBox(), scale=Number(await chart.getAttribute('data-scale'));
   const before=await read(), x=box.x+box.width/2,y=box.y+box.height/2;
@@ -241,8 +359,19 @@ async function touch() {
   await frames(2);
   await capture('landscape');
   const accessible = await page.locator('#panel').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
-  assert.ok(accessible,'landscape chart should show all objects and resume together');
-  await page.locator('[data-body="rings"]').tap();
+  assert.ok(accessible,'landscape chart and close control should fit without scrolling');
+  assert.ok(await page.locator('#close').isVisible());
+  assert.equal(await page.locator(nodes).count(),6);
+  await chooseStar(page,'rings',tap);
+  const details=page.locator('#starDetails');
+  if(await details.getAttribute('aria-expanded')==='true')await details.tap();
+  assert.ok(await page.locator('#starFacts').isHidden());
+  await details.tap();
+  assert.equal(await details.getAttribute('aria-expanded'),'true');
+  assert.ok(await page.locator('#starFacts').isVisible());
+  await assertUnidentified('#starCard');
+  await capture('touch-details');
+  await tap('#starMark');
   await frames();
   assert.equal((await read()).pin,'rings');
   await page.locator('#align').tap();
@@ -255,7 +384,7 @@ async function touch() {
   await capture('touch-bearing');
   await page.locator('#pause').tap();
   await page.locator('#map').tap();
-  await page.locator('[data-body="rings"]').tap();
+  await markStar(page,'rings',tap);
   await frames();
   assert.equal((await read()).pin,'');
   await touchRecovery();
@@ -265,7 +394,7 @@ async function touch() {
 async function touchRecovery() {
   await page.locator('#pause').tap();
   await page.locator('#map').tap();
-  await page.locator('[data-body="blue"]').tap();
+  await markStar(page,'blue',tap);
   await page.locator('#align').tap();
   await frames(23);
   assertAimed(await read(),'blue');
@@ -314,6 +443,7 @@ try {
   browser=await launchBrowser();
   report.browser=browser.version();
   await desktop();
+  await scanAndFilter();
   await stored();
   await touch();
   assert.deepEqual(report.errors,[]);

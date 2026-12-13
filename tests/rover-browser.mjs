@@ -62,7 +62,9 @@ const routes={
     await step(10);await up('f');await step(2);
     const first=await state();
     assert.equal(+first.roverSamples,1);
+    assert.equal(+first.tp,+home.tp+5,'first ice sample');
     await step(21,'f');assert.equal(+(await state()).roverSamples,1);
+    assert.equal((await state()).tp,first.tp,'same sample does not award TP twice');
     await down('w');await step(5,'d');await step(19);await up('w');
     await step(4,'x');
     const moving=await shot('track');
@@ -80,6 +82,7 @@ const routes={
     await shot('map');
     assert.equal(await page.locator('#roverSamples details').count(),2);
     assert.match(await page.locator('#roverSamples').innerText(),/冰温/);
+    assert.doesNotMatch(await page.locator('#roverSamples').innerText(),/静夜流浪星/);
     await key('Escape');await step(2);
     await key('y');await step(4);
     assert.equal((await state()).roverPhase,'return');
@@ -102,10 +105,20 @@ const routes={
     assert.equal(+latch.roverSamples,2);
     await until(s=>!s.rover,15);await step(3);await up('Space');
     const docked=await shot('docked');parked(docked,home);
+    // The rocket points away from the surface. Scanning the local body
+    // after a blind touchdown must remain possible and earn its own 4 TP.
+    assert.equal(docked.discoveries,'');
+    await step(10,'f');
+    const confirmed=await shot('surface-scan');
+    assert.equal(confirmed.discoveries,'drift');
+    assert.equal(+confirmed.tp,+docked.tp+4);
+    assert.equal(await page.locator('#scanResultTitle').innerText(),'静夜流浪星');
+    assert.match(await page.locator('#scanResultAccess').innerText(),/可着陆/);
     await step(6,'Space');assert.equal((await state()).landed,'');
     await shot('departure');
     await page.reload();await step(3);
     assert.equal(+(await state()).roverSamples,2);
+    assert.equal((await state()).tp,confirmed.tp,'land, scan and sample points survive refresh');
     assert.equal((await state()).rover,'');
   },
   async 'sea-offline'(v){
@@ -149,6 +162,7 @@ const routes={
     await tap('brake',7);await tap('roverScan',23);
     const data=await shot('sample');
     assert.equal(+data.roverSamples,1);
+    assert.equal(+data.tp,+home.tp+5,'first water sample');
     await page.setViewportSize({width:844,height:390});await step();
     const rotated=await shot('landscape');
     assert.ok(+rotated.fov < +data.fov);
@@ -156,6 +170,7 @@ const routes={
     assert.ok(Math.abs(aspect-844/390)<.012,'viewport and WebGL buffer must turn together');
     await tap('roverLog');
     assert.match(await page.locator('#roverSamples').innerText(),/盐度/);
+    assert.doesNotMatch(await page.locator('#roverSamples').innerText(),/沧蓝星/);
     await key('Escape');await step(2);
     await tap('roverDock');parked(await state(),home);
     await until(s=>s.roverPhase==='dock',110);
