@@ -194,9 +194,9 @@ export function createAudio(bodies) {
       }
     },
     // The title never observes a planet or fires any vehicle cues.
-    preview() {
+    preview(introId) {
       if (enabled && !paused && !disposed && ctx.state==='running' && mix.values.music>0)
-        music.preview();
+        music.preview(introId);
     },
     setEnabled,update,setVolume,get volumes(){return {...mix.values};},
     set onChange(listener){notify=listener;},

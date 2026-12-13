@@ -16,7 +16,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
   const sight=new T.Vector3(),down=new T.Vector3(),target=new T.Quaternion();
   const identity=new T.Quaternion();
   const drive={throttle:0,cruise:0};
-  let stage,clock=0,elapsed=0,returning=false,selected,still=false;
+  let stage,introId=0,clock=0,elapsed=0,returning=false,selected,still=false;
   const resume=$('continueFlight'),start=$('startFlight');
   if (anchor) {
     resume.hidden=false;
@@ -68,7 +68,9 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
   $('titleLog').onclick=()=>menu('book');
   $('titleSettings').onclick=()=>menu('guide');
   $('replayIntro').onclick=e=>{
+    if (stage!=='menu') return;
     audioUI.engage(e);
+    introId++;
     clock=0;
     show('intro');
     skip.focus({preventScroll:true});
@@ -209,5 +211,5 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     for (const b of choices) b.onpointerenter=b.onfocus=null;
     for (const b of [...choices,skip,$('replayIntro')]) b.onclick=null;
   }
-  return {draw,dispose,get active(){return stage!=='flight';},get resting(){return stage==='menu';}};
+  return {draw,dispose,get introId(){return introId;},get active(){return stage!=='flight';},get resting(){return stage==='menu';}};
 }

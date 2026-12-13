@@ -11,7 +11,7 @@ const cooldown=95;
 
 // Timings in audio seconds. Natural endings have the longest tails.
 // Changing worlds leaves more room than continuing the same theme.
-const transition={depart:5.2,world:3.8,surface:4.4,reveal:2.65,near:3.2,
+const transition={title:.36,depart:5.2,world:3.8,surface:4.4,reveal:2.65,near:3.2,
   distant:5,loadGrace:1.8,return:1.5,urgent:.72};
 
 function plan(id,cue,returning,alternate,fast,lateApproach) {
@@ -41,7 +41,7 @@ export function createMusic(ctx,bodies,destination,track,release,
   bank=createBank(ctx),director=createMusicDirector(bodies)) {
   const playing=new Set(), lastReveal=new Map(), lastOpening=new Map();
   let active, previous, recovered, next=0, scene, serial=0, closed=false;
-  let visit, counter=0, echo=false, receding, waitingSince, titlePlayed=false;
+  let visit, counter=0, echo=false, receding, waitingSince, lastIntroId;
 
   function remove(p) {
     if (!playing.delete(p)) return;
@@ -131,16 +131,16 @@ export function createMusic(ctx,bodies,destination,track,release,
     if (part==='opening' && cue!=='space') lastOpening.set(id,when);
   }
 
-  // A one-shot cue with its own clock. Waiting in the menu cannot consume
-  // a first encounter, and a late decode cannot start after takeoff.
-  function preview() {
-    if (closed || titlePlayed || playing.size>=2) return;
+  // One cue per explicit screening, including its idle menu. Claim the
+  // screening only after decoding so a delayed unlock can still start it.
+  function preview(introId=0) {
+    if (closed || lastIntroId===introId || playing.size>=2) return;
     const item=bank.load('title','title');
     if (!item?.buffers) return;
     start(item.buffers,'title','title','title',0,prologue.seconds,.42);
     if (active?.cue==='title') {
       active.bed.value=1;
-      titlePlayed=true;
+      lastIntroId=introId;
     }
   }
 
@@ -257,7 +257,7 @@ export function createMusic(ctx,bodies,destination,track,release,
     // already silent, so discard those stems before a later unmute.
     if (ctx.state==='suspended') for (const p of playing) remove(p);
     director.reset();
-    titlePlayed=false;
+    lastIntroId=undefined;
     lastOpening.clear();
     previous=scene=visit=null;
     next=counter=0;

@@ -92,15 +92,51 @@ function rig() {
   const bank={load:()=>({buffers:[{duration:82},{duration:82}]}),clear(){},dispose(){}};
   const director={update:s=>s,reset(){}};
   const m=createMusic(ctx,[],{},n=>{nodes.add(n);return n;},n=>nodes.delete(n),bank,director);
-  function run(now,phase,id='blue',props={}) {
+  function advance(now) {
     ctx.currentTime=now;
     for(const n of srcs)if(n.end<=now){srcs.delete(n);n.onended?.();}
+  }
+  function run(now,phase,id='blue',props={}) {
+    advance(now);
     m.update({phase,id,approach:0,coverage:.4,recoveries:0,...props});
     assert.ok(nodes.size<=12 && srcs.size<=4);
     return m.metrics;
   }
-  return {run,m,nodes,starts,bank,srcs};
+  return {run,advance,m,nodes,starts,bank,srcs};
 }
+test('the menu stays quiet between screenings and replay restarts only the latest request',()=>{
+  const {advance,m,nodes,starts,bank,srcs}=rig();
+  const item={};
+  bank.load=()=>item;
+  m.preview(0);
+  assert.equal(starts.length,0);
+  item.buffers=[{duration:prologue.seconds}];
+  m.preview(0);
+  advance(14);
+  m.preview(0);
+  assert.equal(starts.length,1);
+  assert.equal(nodes.size,0);
+  m.preview(1);
+  m.preview(1);
+  assert.equal(starts.length,2);
+  advance(16);
+  m.preview(2);
+  assert.equal(srcs.size,2);
+  assert.ok([...srcs][0].end>16.2 && [...srcs][0].end<16.5);
+  advance(16.1);
+  m.preview(3);
+  assert.equal(starts.length,3);
+  advance(16.5);
+  m.preview(4);
+  advance(17);
+  m.preview(4);
+  assert.equal(srcs.size,1);
+  assert.deepEqual(starts.map(s=>s.offset),[0,0,0,0]);
+  advance(31);
+  m.preview(4);
+  assert.equal(nodes.size,0);
+  assert.equal(m.metrics.musicStarts,4);
+});
 test('a fast flight crosses into its score once, lands, then makes room for silence over 30 minutes',()=>{
   const {run,m,nodes,starts}=rig();
   assert.equal(run(0,'distant').musicCue,'distant');

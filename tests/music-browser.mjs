@@ -116,7 +116,7 @@ async function quiet(name) {
 }
 async function open(kind) {
   mode=kind;
-  const local=kind==='offline', title=kind==='title';
+  const local=kind==='offline', title=kind==='title'||kind==='replay';
   page=await browser.newPage({offline:local,viewport:hardware?{width:1040,height:650}:{width:670,height:430}});
   page.setDefaultTimeout(30000);
   await page.addInitScript(observeOutput);
@@ -170,6 +170,34 @@ async function firstListen() {
   assert.equal(+report.states['first-hole'].musicStarts,3);
   assert.equal(requests().filter(path=>path.startsWith('blue-')).length,2);
   assert.ok(requests().includes('hole-opening-bed.mp3'));
+  assert.deepEqual(report.errors,[]);
+  await page.close();
+}
+
+async function replayTitle() {
+  await open('replay');
+  await key('u');
+  const playing=(name,count)=>audioWait(name,s=>s.musicTrack==='title' && +s.musicStarts===count &&
+    +s.musicVoices===1 && +s.musicCursor>1.3 && s.peak>.001 && s.peak<1);
+  await playing('intro-first',1);
+  await key('Escape'); await step();
+  // Let the real (unstepped) audio clock reach the end, then make sure
+  // the idle menu doesn't loop and that the replay has its own signal.
+  await audioWait('intro-ended',s=>s.clock>12.6 && +s.musicVoices===0 &&
+    +s.musicStarts===1 && s.peak<.0001,180);
+  await click('#replayIntro');
+  await playing('intro-replayed',2);
+  await key('Escape'); await step();
+  await click('#replayIntro');
+  await playing('intro-replayed-early',3);
+  await key('Escape'); await step();
+  await key('u'); await step();
+  await click('#replayIntro'); await step();
+  await quiet('intro-muted');
+  const muted=await read();
+  assert.equal(muted.sound,'false');
+  assert.equal(+muted.musicStarts,3);
+  assert.deepEqual(report.requests.filter(r=>r.mode==='replay').map(r=>r.path),['/astra/music/prologue.mp3']);
   assert.deepEqual(report.errors,[]);
   await page.close();
 }
@@ -362,6 +390,7 @@ try {
   await page.close();
 
   await firstListen();
+  await replayTitle();
   await checkSoundEntry();
   await turnAway();
 

@@ -493,7 +493,7 @@ function start() {
       opening.draw(paused?0:elapsed/1000,state,dirty);
       dirty=false;
       if (opening.active && !paused) {
-        sound.preview();
+        sound.preview(opening.introId);
         if (metrics) Object.assign(hud.dataset,sound.metrics);
       }
       return;
