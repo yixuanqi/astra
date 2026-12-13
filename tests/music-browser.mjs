@@ -118,7 +118,11 @@ async function quiet(name) {
 async function open(kind) {
   mode=kind;
   const local=kind==='offline', title=kind==='title'||kind==='replay';
-  page=await browser.newPage({offline:local,viewport:hardware?{width:1040,height:650}:{width:670,height:430}});
+  // Preserve the CSS viewport, camera and mouse path. This probe measures
+  // a real-time audio release, so keep the software GPU queue short.
+  const deviceScaleFactor=kind==='departure' && !hardware ? .625 : 1;
+  page=await browser.newPage({offline:local,deviceScaleFactor,
+    viewport:hardware?{width:1040,height:650}:{width:670,height:430}});
   page.setDefaultTimeout(30000);
   await page.addInitScript(observeOutput);
   page.on('pageerror',e=>report.errors.push(e.message));
@@ -279,9 +283,15 @@ async function turnAway() {
   await lookBack();
   const away=await fly(s=>s.musicPhase==='space',16);
   assert.equal(+away.musicVoices,1);
-  // The score runs on real audio time. Only the music bus is audible.
+  report.states.departureStart=away;
+  // Web Audio continues on its own clock. Let the renderer drain instead
+  // of submitting extra frames during the two seconds before the first
+  // eligible sample. audioWait still requires a fresh HUD frame and checks
+  // the actual audio clock, live voice count and measured output together.
+  await sleep(2000);
   const tail=await audioWait('departure-tail',s=>s.clock>away.clock+2 &&
     +s.musicVoices===1 && s.peak>.0001);
+  console.log('release sample at',tail.clock-away.clock,'audio seconds');
   await shot('departure');
   const end=await audioWait('departure-silent',s=>+s.musicVoices===0 && s.peak<.00001);
   assert.ok(end.clock>tail.clock && end.clock-away.clock>4.6);
