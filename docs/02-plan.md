@@ -2,7 +2,7 @@
 
 [地表探索实现说明与复现](15-surface-survey.md) · 近地外景由 ground.mjs 接管火箭姿态、镜头与地形深度。rover.mjs 在固定步内处理小车运动与采样，landforms.mjs 提供渲染和碰撞共用的地标。
 
-[独立仓库 yixuanqi/astra](https://github.com/yixuanqi/astra) 包含游戏、固定参考快照和验证脚本。驾驶者可以从任何方向接近或离开天体。星图、扫描和日志均不参与区域准入。操作见[驾驶与探索](01-game.md)，v0.6.0 见[发现未知](21-discovery.md)，v0.4.0 见[执行记录](10-v040-execution.md)。
+[独立仓库 yixuanqi/astra](https://github.com/yixuanqi/astra) 包含游戏、固定参考快照和验证脚本。驾驶者可以从任何方向接近或离开天体。星图、扫描和日志均不参与区域准入。操作见[驾驶与探索](01-game.md)，[浅水潜航](23-dive.md) · [脉冲授时](24-timing.md)，v0.7.0 见[科学的起点](22-research.md)，v0.6.0 见[发现未知](21-discovery.md)，v0.4.0 见[执行记录](10-v040-execution.md)。
 
 ## 构建与运行
 
@@ -39,6 +39,11 @@ npm run dev
 | [画质](../src/quality.mjs) | 管理像素预算和自动缩放。精细与流畅档使用不同的光路、云层和粒子采样量。 |
 | [仪表](../src/instruments.mjs)、[入口](../index.html) 与 [样式](../src/style.css) | 以相机投影显示船首、速度方向和星标，用接近速度与制动能力估计边界警告。 |
 | [日志](../src/journal.mjs) 与 [发现记录](../src/discovery.mjs) | 保存扫描、着陆、样本区域与现象。由独立证据计算认知阶段与科技点，恢复旧档及其他窗口的发现。 |
+| [科研记录](../src/research.mjs) 与 [科研舱](../src/laboratory.mjs) | 校验成果并由发现、各级首测奖励和每项研究支出计算余额。科研舱显示科技树、设备、显微仪、档案与账目。 |
+| [飞行仪器](../src/flight-lab.mjs) | 从位置、大气环境和脉冲信号采集复航、载荷及周期数据。 |
+| [回声湾](../src/echo-bay.mjs) 与 [地表仪器](../src/surface-lab.mjs) | 与地形共用固定在星球上的坐标。沿探测车实际行迹取样，航行和绘图使用相同的海床与洋流数据。 |
+| [潜航](../src/dive.mjs) 与 [水下场景](../src/underwater.mjs) | 压载、深度约束和双向穿拱测绘在固定步内运行。接入地表坐标，潜航时跳过舱外星空绘制。 |
+| [脉冲授时](../src/timing.mjs) | 按接收位置计算信号传播时间，用两站观测计算相对时差与船钟偏移。 |
 | [航迹与日志界面](../src/chart.mjs)、[星图交互](../src/atlas.mjs) 与 [星图绘制](../src/stellar-art.mjs) | 使用统一的 XZ 俯视投影、相对高度和飞行预测。已确认的名称与降落条件从发现记录读取。 |
 | [声音](../src/audio.mjs) | 玩家开启后建立 Web Audio 图，分别混合动态配乐、机械和环境音。相机与模拟状态驱动[配乐场景和资源调度](16-adaptive-music.md)。 |
 

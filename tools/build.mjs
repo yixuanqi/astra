@@ -16,7 +16,10 @@ const assets = new Map([
     'src/music-score.mjs', 'src/envelope.mjs', 'src/music-director.mjs', 'src/music.mjs', 'src/music-bank.mjs', 'src/journal.mjs', 'src/chart.mjs',
     'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/ground.mjs', 'src/bay.mjs', 'src/buggy.mjs', 'src/terrain.mjs', 'src/landforms.mjs',
     'src/rocket.mjs', 'src/sky.mjs', 'src/atlas.css', 'src/discovery-hud.css',
-    'src/atlas.mjs', 'src/stellar-art.mjs', 'src/discovery.mjs'].map(path => [path, path]),
+    'src/atlas.mjs', 'src/stellar-art.mjs', 'src/discovery.mjs', 'src/research.mjs', 'src/laboratory.mjs',
+    'src/lab-art.mjs', 'src/research.css', 'src/echo-bay.mjs', 'src/surface-lab.mjs', 'src/surface-lab.css',
+    'src/dive.mjs','src/underwater.mjs','src/timing.mjs',
+    'src/flight-lab.mjs','src/flight-lab.css'].map(path => [path, path]),
   ['vendor/three.module.min.js', 'node_modules/three/build/three.module.min.js'],
   ['vendor/LICENSE', 'node_modules/three/LICENSE'],
 ]);

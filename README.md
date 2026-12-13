@@ -1,4 +1,4 @@
-# ASTRA · 星海漫游　v0.6.0「发现未知」
+# ASTRA · 星海漫游　v0.7.2「脉冲授时」
 
 **[在线游玩 ASTRA](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
@@ -6,11 +6,27 @@
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
 
+## 脉冲授时
+
+在太空完成 **P1 周期监听**，再用 24 TP 安装 **P2 脉冲授时**。按 **I** 切换到「授时」。在两处位置接收同一信号，比较到达时刻并校准船钟。以后再飞近这颗星，就能看见实时传播时差和下一峰的倒计时。[完整授时路线](docs/24-timing.md)
+
+## 浅水潜航
+
+在沧蓝星带回水样，用 **S1 回声测绘** 取得海床剖面，回舱花 24 TP 安装 **V2 浅水潜航**。海面按 **V** 下潜，使用左右方括号调整目标深度。沿指针穿过回声湾的水下拱洞，按 **L** 查看浅海通道图。[潜航与回收](docs/23-dive.md)
+
+专用研究在取得相关线索后出现。每项首次完成实测获得 24 TP。基础科技和已确认的科学依据永久保留。
+
+## 科学的起点
+
+水样带回来了，能在里面看见什么？在火箭停稳、安全滑行或稳定环绕时按 **K** 进入科研舱。用 **12 TP** 研究一台设备，第一次用它测出结果可获得 **16 TP**。六项基础研究可以任选。旧档里的发现与区域样本仍然有效。
+
+试试从沧蓝星出发。采样后回舱，用显微仪切换明场与暗场，选一颗微粒记录。再装上回声测绘和漂流信标，驾驶探测车穿过回声湾，观察浮标被横流带走，回舱查看海床剖面。也可以留在太空标定航点、记录大气载荷或监听脉冲。[六台设备与两条试玩路线](docs/22-research.md)
+
 ## 发现未知
 
 按 **M** 打开全屏星图。悬停看简讯，点选查看距离，双击或点「聚焦」看同组目标。拖动平移，滚轮或双指缩放。搜索框可查编号和已扫描的名称。「可降落」只列实测结果。
 
-出发后可以直接按住 **F** 约 0.8 秒，看看船首接收到了什么。也可以先试降，停稳后再扫描。按 **L** 展开「科学发现」可查每笔科技点（TP）的来源。本版会保存点数，科研舱与科技解锁留待后续版本。[查看本版玩法与验证方法](docs/21-discovery.md)。
+出发后可以直接按住 **F** 约 0.8 秒，看看船首接收到了什么。也可以先试降，停稳后再扫描。按 **L** 展开「科学发现」查科技点的来源和用途。[查看扫描与发现规则](docs/21-discovery.md)。
 
 ## 下载即玩
 
@@ -65,6 +81,9 @@
 | 机动面板、引导点火、结束机动 | O、按住 G、J |
 | 星图、对准标记、全部星标、8 秒滑行预测 | M、B、N、T |
 | 扫描、日志、隐藏仪表、摄影 | 按住 F 约 0.8 秒、L、H、P |
+| 科研舱、飞行仪器 | K、I |
+| 探测车上的回声测绘、信标 | G、I（安装后） |
+| 海面潜浮、调浅或调深、紧急上浮 | V、[ / ]、J（安装 V2 后） |
 | 返回初始航迹、暂停与设置 | R、Esc |
 
 白色准星指向船头，青色圆圈标出实际速度方向。转向后再推进，航迹才会跟着弯。手机轻点转向，单指拖动环视，双指捏合变焦，也可以同时用左侧摇杆和右侧推力按钮。双击星空回正或恢复隐藏的仪表。暂停面板可切换驾驶方式、镜头动态、画质和座舱音效。
@@ -87,9 +106,9 @@ npx playwright install chromium
 npm run verify
 ```
 
-`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。`npm run test:atlas`、`npm run test:persistence` 和 `npm run test:rover` 分别验证星图与扫描、旧档恢复、盲降与采样。`npm run test:music` 验证四条航线及实际音频输出。`npm run test:mechanical` 在海面和冰面检查动作同步、独立混音与静音。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
+`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。`npm run test:atlas`、`npm run test:persistence` 和 `npm run test:rover` 分别验证星图与扫描、旧档恢复、盲降与采样。`npm run test:research` 验证科研舱、回声湾潜航、两站授时和基础飞行仪器。`npm run test:music` 验证四条航线及实际音频输出。`npm run test:mechanical` 在海面和冰面检查动作同步、独立混音与静音。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
 
-[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十二组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
+[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十三组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
 
 ## 范围与来源
 

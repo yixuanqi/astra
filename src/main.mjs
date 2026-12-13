@@ -18,6 +18,9 @@ import {createSoundControls} from './sound-controls.mjs';
 import {createInput} from './input.mjs';
 import {createJournal} from './journal.mjs';
 import {createDiscovery} from './discovery.mjs';
+import {createResearch,admission,researchPrefix} from './research.mjs';
+import {createLaboratory} from './laboratory.mjs';
+import {createFlightLab} from './flight-lab.mjs';
 import {createChart} from './chart.mjs';
 import {createNavigation} from './navigation.mjs';
 import {instruments} from './instruments.mjs';
@@ -68,25 +71,35 @@ function start() {
   let clean = false, dirty = true, resizePending = false;
   const state = sim.snapshot();
   function syncEvidence(event) {
-    if (!event.key?.startsWith('astra:discovery:1:')) return;
+    if (!event.key?.startsWith('astra:discovery:1:') && !event.key?.startsWith(researchPrefix)) return;
     journal.restoreEvidence(discovery.evidence);
     sim.mergeScans(journal.records);
     sim.snapshot(state);
-    if (panel.open && panel.dataset.section==='book') chart.book(state);
+    if(!panel.open)return;
+    if(panel.dataset.section==='book') showBook();
+    if(panel.dataset.section==='research') lab.refresh();
+    if(panel.dataset.section==='guide') updateDoor('guide');
   }
-  window.addEventListener('storage',syncEvidence);
   const ground = createGroundStage(bodies,rocket,ship);
-  const rover = createRover(bodies);
+  // Restore legacy specimens before replaying purchases that need a sample.
+  const rover = createRover(bodies,undefined,{
+    has:k=>research.has(k),complete:(k,record)=>research.complete(k,record)
+  });
   discovery.importLegacy({records:journal.records,observations:journal.observations,samples:rover.samples});
-  const survey = createSurveyMap(rover,discovery);
+  const research = createResearch(discovery);
+  // Run after both discovery and research have merged the storage event.
+  window.addEventListener('storage',syncEvidence);
+  const survey = createSurveyMap(rover,discovery,research);
+  const flightLab=createFlightLab({bodies,discovery,research,state,journal,ui,sound});
   const parked = Object.freeze({throttle:0,strafe:0,lift:0,scan:false});
-  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book')},discovery);
+  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book'),tell:ui.tell},discovery,research);
   const chart = createChart(bodies,journal,sim,id=>{
     ui.select(id);
     menu();
     ui.tell(id ? discovery.name(id)+'　已标记方向' : '已取消标记');
-  },discovery);
+  },discovery,flightLab);
   const navigation = createNavigation(bodies,state,ui,menu,discovery);
+  const lab = createLaboratory(research,discovery,state,menu,sync);
   world.scene.add(chart.course,navigation.ring);
 
   const audioUI=createSoundControls(sound,state,rover,ui);
@@ -145,7 +158,7 @@ function start() {
     rig.center();
     clean = false;
     sync();
-    ui.tell('探测车已回舱　·　可再次升空');
+    ui.tell(research.balance>=12?'已回舱　·　设置中打开科研舱 (K)':'探测车已回舱　·　可再次升空');
   }
 
   function sync() {
@@ -185,14 +198,41 @@ function start() {
     sync();
   }
   function closePanel() {
+    if(panel.dataset.section==='research')lab.close();
     panel.close();
     $('instructions').open = false;
     audioUI.closeMixer();
     document.activeElement?.blur();
   }
+  function researchBlock(){
+    return admission(state,!!rover.state,navigation.safeBody,()=>sim.forecastContact());
+  }
+  function updateDoor(at){
+    const door=$(at+'Lab'),hint=$(at+'LabHint');
+    const reason=opening?.active?'':researchBlock();
+    door.hidden=!!opening?.active;
+    door.disabled=!!reason;
+    door.title=reason||'打开科研舱 (K)';
+    hint.hidden=!reason;
+    hint.textContent=reason;
+    $('guideTP').textContent=research.balance+' TP';
+  }
+  function showBook(){
+    chart.book(state);
+    roverUI.book();
+    survey.show();
+    lab.summary();
+    updateDoor('book');
+  }
+  function enterLab(){
+    const reason=researchBlock();
+    if(reason){ui.tell(reason);return}
+    menu('research');
+  }
   function menu(section) {
     if (section==='planner' && rover.state) return;
     if (section!=='atlas' && panel.dataset.section==='atlas') chart.close();
+    if (section && section!=='research' && panel.dataset.section==='research') lab.close();
     paused = !!section;
     photo = false;
     if (paused) clean = false;
@@ -205,10 +245,11 @@ function start() {
     $('guide').querySelector('h1').textContent=opening?.active?'飞行设置':'飞行已暂停';
     $('close').setAttribute('aria-label',opening?.active?'返回主菜单':'继续飞行');
     panel.dataset.section = section;
-    for (const name of ['book','guide','atlas','planner']) $(name).hidden = name !== section;
+    for (const name of ['book','guide','atlas','planner','research']) $(name).hidden = name !== section;
     navigation.show(section);
-    if (section==='guide') ui.safe(sim.recentSafe());
-    if (section === 'book') { chart.book(state); roverUI.book(); survey.show(); }
+    if (section==='guide') {ui.safe(sim.recentSafe());updateDoor('guide')}
+    if (section === 'book') showBook();
+    if (section === 'research') lab.open();
     panel.setAttribute('aria-label',$(section).querySelector('h1').textContent);
     if (!panel.open) panel.showModal();
     else $('close').focus({preventScroll:true});
@@ -269,6 +310,15 @@ function start() {
   function prediction() { prefs.predict = !prefs.predict; sync(); }
   function handleKey(code) {
     if (lost || opening?.active) return false;
+    if (!photo && code==='KeyK') {
+      if(paused && panel.dataset.section==='research')menu();
+      else enterLab();
+      return true;
+    }
+    if (paused && panel.dataset.section==='research') {
+      if(code==='Escape'){if(!lab.back())menu();return true}
+      return false;
+    }
     const tools = !paused || panel.dataset.section==='guide';
     if (code === 'Escape') { if (photo) studio(); else menu(paused?null:'guide'); }
     else if (code === 'KeyR') recover();
@@ -277,6 +327,7 @@ function start() {
     else if (photo) return false;
     else if (code==='KeyU' && !paused) audioUI.toggle();
     else if (!paused && roverUI.key(code)) return true;
+    else if (!paused && !rover.state && flightLab.key(code)) return true;
     else if (rover.state && ['KeyO','KeyB','KeyJ','KeyV','KeyN','KeyT'].includes(code)) return true;
     else if (code === 'KeyO') menu(tools?'planner':null);
     else if (code === 'KeyJ' && !paused) navigation.stop();
@@ -299,6 +350,7 @@ function start() {
   ui.onPoint = input.point;
   canvas.ondblclick = ()=>{if (clean && !photo) hide();};
   $('log').onclick = ()=>menu('book');
+  $('guideLab').onclick=$('bookLab').onclick=enterLab;
   $('map').onclick = ()=>menu('atlas');
   $('pause').onclick = ()=>menu('guide');
   $('resume').onclick = $('close').onclick = ()=>menu();
@@ -366,6 +418,7 @@ function start() {
   let command = input.read(navigation.mode,state.inputEpoch);
   const commandAtTick = (_,s)=>navigation.control(s,command);
   function simulate(dt) {
+    const priorBalance=research.balance;
     command = input.read(navigation.mode,state.inputEpoch);
     const count = state.records.length, recoveries = state.recoveries;
     const previousLanding=state.landed, previousFocus=state.focusId;
@@ -383,6 +436,7 @@ function start() {
       for(let i=start;i<end && rover.state;i++){
         const vehicle=rover.step(controls);
         ground.step(vehicle);
+        roverUI.step(vehicle);
         survey.record(vehicle);
       }
       if(!rover.state) finishDock();
@@ -422,9 +476,11 @@ function start() {
       command = input.read(navigation.mode,state.inputEpoch);
     }
     journal.sample(state);
+    if(!rover.state && !state.landed && !state.warning && recoveries===state.recoveries &&
+       priorBalance<12 && research.balance>=12 && !research.installed.length)ui.tell('可研究首件设备　·　设置里的科研舱 (K)');
     if (state.tick-lastFlush>=flightConfig.stepHz*10 ||
         (state.landed && savedRevision!==state.safeRevision)) saveProgress();
-    if (!warnedStorage && (!journal.persistent || !discovery.persistent)) {
+    if (!warnedStorage && (!journal.persistent || !research.persistent)) {
       warnedStorage=true;
       ui.tell('本地存储不可用　·　记录仅在本次飞行保留');
     }
@@ -462,8 +518,10 @@ function start() {
     chart.forecast(state,prefs.predict && !photo && !clean && !state.landed);
     if (metrics) renderer.info.reset();
     renderer.clear();
-    sky.render(renderer,rig.camera,state.time,hole,quality.tier,state);
-    renderer.render(world.scene,rig.camera);
+    if(!ground.submerged){
+      sky.render(renderer,rig.camera,state.time,hole,quality.tier,state);
+      renderer.render(world.scene,rig.camera);
+    }
     if (ground.active) renderer.render(ground.scene,rig.camera);
     if (!ground.shared) {
       renderer.clearDepth();
@@ -477,7 +535,8 @@ function start() {
       roverUI.update(state,command);
       sound.update(state,rig.camera,rover.state);
     }
-    if (hud.dataset.tp!==String(discovery.points)) hud.dataset.tp=discovery.points;
+    flightLab.update(!rover.state && !photo && !clean && !paused && !lost && !opening?.active);
+    if (hud.dataset.tp!==String(research.balance)) hud.dataset.tp=research.balance;
     if (metrics) {
       hud.dataset.groundedView=ground.shared;
       hud.dataset.layout=layoutId;
@@ -538,6 +597,7 @@ function start() {
     disposed = true;
     window.removeEventListener('storage',syncEvidence);
     discovery.dispose();
+    flightLab.dispose();research.dispose();
     chart.course.removeFromParent();
     navigation.dispose(); chart.dispose(); cabin.dispose(); ground.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
     opening?.dispose();

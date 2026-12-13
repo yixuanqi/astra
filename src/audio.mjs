@@ -131,8 +131,30 @@ export function createAudio(bodies) {
     if (!enabled) {music.reset();mechanics.reset();}
     gate(on);
   }
+  let lastPing, nextPing=0;
+  function echoPulse(ping) {
+    const now=ctx.currentTime;
+    if(now<nextPing || !mix.values.mechanical)return;
+    nextPing=now+.45;
+    // Sonify the round trip with a stretched delay. The displayed depths
+    // are read from the terrain, independent of audio timing or mute state.
+    const delay=.085+Math.min(.32,ping.depth*(ping.water ? .004 : .006));
+    for(const offset of [0,delay]){
+      const at=now+offset,osc=track(ctx.createOscillator()),env=track(ctx.createGain());
+      osc.frequency.value=(ping.water?880:658)*(offset ? .75 : 1);
+      env.gain.setValueAtTime(0,at);
+      env.gain.linearRampToValueAtTime(offset ? .052 : .072,at+.006);
+      env.gain.exponentialRampToValueAtTime(.0001,at+(offset ? .23 : .105));
+      osc.connect(env).connect(buses.mechanical);
+      osc.onended=()=>{release(osc);release(env);};
+      osc.start(at);osc.stop(at+.25);
+    }
+  }
   function update(state,camera,rover) {
+    const ping=rover?.echoPing, fresh=ping && ping!==lastPing;
+    lastPing=ping;
     if (!enabled || paused || disposed || ctx.state!=='running') return;
+    if(fresh)echoPulse(ping);
     if (mix.values.music>0) music.update(state,camera,rover);
     const foreground=mix.values.mechanical>0 ? mechanics.update(state,rover) : 0;
     // Give the struts room under the crescendo without changing the score
@@ -154,9 +176,12 @@ export function createAudio(bodies) {
     // existing air path. No engine or wheel loops run on a parked vehicle.
     const sea=state.landed==='blue',ice=state.landed==='drift';
     const swell=.5+.5*Math.sin(1.12*t+.79*Math.sin(.41*t));
-    const wash=sea ? .019+.071*swell**2 : ice ? .009+.019*(.5+.5*Math.sin(.61*t)) : 0;
+    const dive=rover?.dive;
+    const wash=dive ? .075+.025*swell+.009*Math.abs(dive.vertical) :
+      sea ? .019+.071*swell**2 : ice ? .009+.019*(.5+.5*Math.sin(.61*t)) : 0;
     if (wash || onGround) {
-      filter.frequency.setTargetAtTime(sea ? 480+1130*swell : ice ? 1050-420*swell : 650,t,.32);
+      filter.frequency.setTargetAtTime(dive ? 155+150*Math.exp(-dive.depth/9)+9*Math.abs(dive.vertical) :
+        sea ? 480+1130*swell : ice ? 1050-420*swell : 650,t,.32);
       drift.pan.setTargetAtTime(wash ? .39*Math.sin(.67*t) : 0,t,.43);
     }
     onGround=!!wash;
@@ -202,6 +227,7 @@ export function createAudio(bodies) {
     set onChange(listener){notify=listener;},
     get paused(){return paused;},
     get enabled(){return enabled;},
+    get scienceBus(){return enabled && !paused && !disposed ? buses.environment : null;},
     get running(){return enabled && ctx.state==='running';},
     get nodes(){return live.size;},
     get metrics(){return {...music?.metrics,...mechanics?.metrics};},

@@ -1,4 +1,14 @@
 import * as THREE from 'three';
+import {bayRight,bayForward,echoBayNormal,bayReefs} from './echo-bay.mjs';
+
+// Bake the collision footprints, once, into the close and distant surface
+// material. Driving the CPU and shader projections from one survey frame
+// keeps the inlet, pilings and sill fixed while clouds move over them.
+const vector=values=>`vec3(${values.map(v=>v.toFixed(10)).join(',')})`;
+const reefSilhouettes=bayReefs.map(({normal,radius})=>{
+  const coord=axis=>(10*axis.reduce((sum,v,i)=>sum+v*normal[i],0)).toFixed(6);
+  return `reef=min(reef,length(uv-vec2(${coord(bayRight)},${coord(bayForward)}))-${radius.toFixed(5)});`;
+}).join('\n');
 
 // Back faces provide conservative ray coverage outside and inside each shell.
 // The actual surface and its depth are analytic, even at landing height.
@@ -132,6 +142,39 @@ const ground = common + /* glsl */ `
     vec3 f = fract(p);
     return field(floor(p)+f*f*(3.-2.*f)+.5);
   }
+  vec3 lagoon(vec3 water, vec3 up, float pixel) {
+    float d=length(up-${vector(echoBayNormal)})*uRadius;
+    if(d>=1.37)return water;
+    vec2 uv=uRadius*vec2(dot(up,${vector(bayRight)}),dot(up,${vector(bayForward)}));
+    float aa=clamp(pixel,.002,.085);
+    float ledge=uv.y-.067*sin(uv.x*8.)-.035*sin(uv.x*18.);
+    float channel=uv.y-.13-.058*sin(uv.x*8.);
+    float current=1.-smoothstep(.014,.122,abs(channel));
+    float drop=smoothstep(.18,.38,ledge);
+    float reef=1.;
+    ${reefSilhouettes}
+    float speckle=filaments(24.*up*uRadius)-.5;
+    reef+=.105*speckle+.017*sin(33.*uv.x+9.*uv.y);
+    float sand=1.-smoothstep(-.01,.128+aa,reef);
+    vec3 color=mix(vec3(.018,.54,.46),vec3(.002,.058,.153),drop);
+    color=mix(color,vec3(.005,.012,.066),smoothstep(.60,.95,ledge));
+    color=mix(color,vec3(.077,.76,.61),sand);
+    color*=.88+speckle*.78;
+    // Along-channel ripples stretch as they cross the shelf. Their leading
+    // faces travel with the float, not with the observer.
+    float plume=filaments(vec3((uv.x-uTime*.067)*10.,channel*70.,1.4));
+    float froth=smoothstep(.46,.72,plume)*filterAt(pixel,66.);
+    float trail=channel+.009*(speckle-.15)+.008*sin(16.*uv.x-uTime*.93);
+    float thread=abs(fract(trail*51.+.18*plume)-.5);
+    float lace=(1.-smoothstep(.01,.128,thread))*froth*filterAt(pixel,80.);
+    float jet=cos(uv.x*148.-uTime*12.+7.*plume);
+    color+=current*(.32+.78*froth)*vec3(.025,.61,.87);
+    color+=current*lace*(1.+.38*jet)*vec3(.88,.97,.76);
+    float wash=reef+.018*speckle+.006*sin(uTime*2.4+uv.x*16.);
+    color+=vec3(.58,.68,.64)*(1.-smoothstep(0.,.024+aa,abs(wash-.02)))*(.19+.8*plume);
+    color=mix(color,vec3(.018,.091,.065)+.08*speckle,1.-smoothstep(-.017-aa,.006+aa,wash));
+    return mix(water,color,.68*(1.-smoothstep(.93,1.37,d)));
+  }
   // Match surfaceRegion() and terrainHeight() in the rover simulation.
   // The underlying bed stays fixed while water flows across the shallows.
   vec2 geology(vec3 p, float pixel) {
@@ -183,6 +226,8 @@ const ground = common + /* glsl */ `
     water+=vec3(.001,.39,.59)*(.18+.65*shelf+.29*current)*twilight;
     water+=vec3(.15,.54,.63)*foam*(1.-day);
     water += vec3(.008,.81,.82) * (.5*vein + .55*foam) * (1.-.46*day);
+    float bay=1.-smoothstep(.8,1.4,length(up-${vector(echoBayNormal)})*uRadius);
+    water = lagoon(water,up,pixel) + vec3(.14,.27,.29) * foam * bay;
     vec3 sky = skylight(dot(up,reflected),solar,spec);
     vec3 color = mix(water,sky,.042+.82*edge*(1.-.63*twilight));
     color += vec3(1.,.82,.53)*smoothstep(-.04,.12,solar) *
@@ -273,6 +318,7 @@ const ground = common + /* glsl */ `
     float cloud = clouds(n);
     float shadow = field(p*vec3(9.,16.,9.)+.14*uSun/max(.27,incidence));
     ocean *= 1.-.37*smoothstep(.47,.73,shadow)*day;
+    ocean = lagoon(ocean,n,max(length(dFdx(n)),length(dFdy(n)))*uRadius);
     vec3 color = mix(ocean,vec3(.78,.88,.96),cloud);
     color *= vec3(.002,.005,.019)+day*vec3(.055,.13,.21)
            + pow(max(.0,incidence),.65)*vec3(1.,.97,.88);

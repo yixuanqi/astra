@@ -1,0 +1,95 @@
+/* Use the same row as the rover menu, away from the steering and sampling controls. */
+#surfaceLab {
+  position:absolute;right:var(--gap);top:max(4vh,env(safe-area-inset-top),18px);
+  display:flex;align-items:center;gap:8px;white-space:nowrap;
+}
+#surfaceLab button,#bayNeedle {
+  height:44px;border-radius:13px;font-size:13px;padding:0 12px;gap:7px;
+  background:linear-gradient(115deg,#0b2036e8,#081629c9);
+}
+#surfaceLab button {width:136px;position:relative;overflow:hidden}
+#surfaceLab .toolIcon {color:var(--ice)}
+#surfaceLab svg {flex-shrink:0}
+#bayNeedle {display:flex;align-items:center;border:1px solid var(--line);color:#cfeaff}
+#bayNeedle svg {width:24px;height:24px;stroke-width:1}
+#surfaceLab button[aria-pressed=true] {background:#0e3848eb;border-color:#7adad6c7;color:#d4ffff}
+#surfaceLab [aria-pressed=true] :is(.toolIcon,kbd),#surfaceLab [aria-pressed=false] :is(.depthTrace,.flowArrow) {display:none}
+#roverEcho[aria-pressed=true] span {padding-bottom:12px}
+#surfaceLab #roverBeacon[aria-pressed=true] {padding-bottom:14px}
+#roverBeacon[aria-pressed=false] small {display:none}
+#roverBeacon small {position:absolute;bottom:3px;left:0;right:0;font-size:10px;color:#b9d8e0;letter-spacing:.025em}
+#roverEcho .depthTrace {position:absolute;left:9px;bottom:3px;width:calc(100% - 18px);height:15px;stroke:#74e1df}
+#roverBeacon .flowArrow {color:#ffda96;stroke-width:2}
+#hud[data-sonar=done] #roverEcho,#hud[data-drifter=done] #roverBeacon {border-color:var(--gold)}
+#hud[data-sonar=done] #roverEcho .depthTrace {stroke:var(--gold)}
+@media(max-height:500px) {
+  #surfaceLab {top:max(env(safe-area-inset-top),9px)}
+}
+@media(pointer:coarse),(max-width:760px) {
+  #surfaceLab button {width:100px}
+  #surfaceLab button,#bayNeedle {font-size:12px;gap:6px;padding:0 6px}
+}
+@media(max-width:1030px) {
+  #hud.roving:has(#center:not([hidden])) #center {left:calc(var(--gap) + 51px);transform:none}
+}
+@media(max-width:600px) {
+  #surfaceLab {gap:5px}
+  #surfaceLab button,#bayNeedle {width:clamp(62px,calc((100vw - 2 * var(--gap) - 62px) / 3),100px);font-size:11px;gap:4px;padding:0 4px}
+  #surfaceLab svg:not(.depthTrace) {width:16px;height:16px}
+  #hud.roving:has(#center:not([hidden])) #bayNeedle {display:none}
+  #hud.roving #center {gap:2px;max-width:80px;font-size:11px;padding:0 5px}
+}
+@media(max-width:350px) {
+  #surfaceLab .toolIcon {display:none}
+  #surfaceLab button,#bayNeedle {font-size:10px;gap:2px;padding-inline:2px}
+  #surfaceLab svg:not(.depthTrace) {width:13px;height:13px}
+  #hud.roving #center {max-width:58px;padding-inline:3px}
+}
+#surfaceLab #diveMode{width:105px;color:#a5fcf7;border-color:#73d0cd99}
+#surfaceLab #diveMode[aria-pressed=true]{color:#fff1c5;border-color:#ffcf71aa}
+#surfaceLab #diveMode[aria-pressed=true] kbd{display:inline}
+#trim{display:flex;align-items:center;gap:9px;text-align:center;height:44px;background:#061428d9;border-radius:13px}
+#trim>div{display:grid;line-height:1.4;min-width:51px}
+#trim small{font-size:11px;color:#afd4e9}
+#trim b{font-size:14px;color:var(--ice);font-variant-numeric:tabular-nums}
+#surfaceLab #trim button{width:61px;font-size:18px}
+#surfaceLab button:disabled{color:#809cb3}
+#depthGauge{margin-block:8px;color:#fbda8c;font-size:12px}
+#depthGauge div{height:5px;border-radius:5px;margin-bottom:5px;background:#40556f;position:relative}
+#depthGauge i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#369aff,#7aecee)}
+#depthGauge b{height:11px;width:2px;background:#ffe8a6;position:absolute;top:-3px}
+#hud[data-dive=active] #roverCoords{display:none}
+@media(max-width:1150px){
+  #hud.roving:has(#surfaceLab.submersible) #center{left:calc(var(--gap) + 51px);transform:none}
+}
+@media(pointer:coarse),(max-width:760px){
+  #surfaceLab #diveMode{width:76px}
+  #surfaceLab #diveMode[aria-pressed=true] kbd{display:none}
+  #surfaceLab #trim button{width:44px}
+}
+@media(max-width:600px){
+  #surfaceLab.submersible:not(:has(#trim:not([hidden]))) :is(#roverEcho,#roverBeacon,#bayNeedle,#diveMode){width:clamp(52px,calc((100vw - 2 * var(--gap) - 66px) / 4),98px)}
+  #surfaceLab.submersible .toolIcon{display:none}
+  #surfaceLab #diveMode{width:56px}
+  #trim{gap:3px}
+  #trim>div{min-width:44px}
+  #trim b{font-size:12px}
+  #trim small{font-size:10px}
+  #hud[data-dive=active] #bayNeedle{width:62px}
+  #hud.roving:has(#surfaceLab.submersible) #center{top:calc(var(--bottom) + 82px);left:50%;transform:translateX(-50%)}
+  #hud.roving:has(#surfaceLab.submersible) #bayNeedle{display:flex}
+}
+@media(max-width:420px){
+  #surfaceLab.submersible :is(.flowArrow,#bayNeedle svg){width:13px;height:13px}
+  #hud[data-dive=active] #bayNeedle{width:50px}
+  #surfaceLab.submersible :is(#roverEcho,#roverBeacon,#bayNeedle,#diveMode){font-size:10px;gap:2px;padding:0 2px}
+  #surfaceLab.submersible #bayNeedle{justify-content:center}
+  #surfaceLab #trim button{width:39px}
+  #surfaceLab.submersible{gap:4px}
+  #roverBeacon small{font-size:9px}
+  #depthGauge{margin-block:6px;font-size:11px}
+}
+@media(max-height:500px){
+  #depthGauge{margin-block:5px;font-size:11px}
+  #hud[data-dive=active] #roverOdometer{display:none}
+}

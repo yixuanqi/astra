@@ -53,7 +53,7 @@ export function createInput(canvas, pad, actions, mode) {
         e.preventDefault();
         if (!e.repeat) {
           if (!e.ctrlKey || e.code.startsWith('Control')) actions.engage?.(e);
-          if (e.code === 'KeyE' && onSurface() && actions.key(e.code)) return;
+            if ((e.code === 'KeyE' && onSurface() || e.code === 'KeyG' && actions.rover?.()) && actions.key(e.code)) return;
           activate(e.code);
           keyboard.add(e.code);
         }

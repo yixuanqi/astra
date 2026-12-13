@@ -29,6 +29,22 @@ function shape(type) {
       const h=[-.14,.18,.56,.87,.95][row]+(row===4?0:.077*Math.cos(i*4+row));
       return [Math.cos(a)*r+.24*h,h,Math.sin(a)*r-.08*h];
     });
+  } else if(type==='karst') {
+    // Tide-cut notch, harder rock reaching over it and a weathered cap.
+    // The small flank columns fit inside the same collision cylinder.
+    loft(15,10,(j,i,a)=>{
+      const h=[-.13,.054,.137,.245,.34,.408,.643,.856,.927,1][j];
+      const width=[1,.98,.95,.84,.78,.87,.68,.53,.29,0][j];
+      const r=width*(.84+.10*Math.sin(19*i+1.1*h)+.09*Math.cos(4*a+3*h));
+      return [Math.cos(a)*r+.16*h,h+.064*Math.cos(3*a+2*h)*width,
+        Math.sin(a)*r-.078*h];
+    });
+    for(const [x,z,r,h] of [[-.57,.37,.27,.64],[.58,.32,.32,.53],[-.38,-.60,.24,.78]]){
+      loft(7,5,(j,i,a)=>{
+        const radius=r*[1,.94,.74,.53,0][j];
+        return [x+radius*Math.cos(a),h*[-.11,.41,.79,.94,1][j],z+radius*Math.sin(a)];
+      });
+    }
   } else if(type==='crystal') {
     for(const [x,z,width,height,lean] of [[0,0,.36,1,.21],[-.41,.15,.28,.72,-.42],
       [.45,.24,.21,.57,.48],[.23,-.48,.26,.64,-.08],[-.1,.54,.2,.4,-.19]]) {
@@ -69,7 +85,7 @@ function shape(type) {
 }
 
 const vertexShader=/*glsl*/`
-  uniform float uRadius,uDescent;
+  uniform float uRadius,uDescent,uReef;
   uniform vec3 uFocus,uHome;
   attribute vec4 iSite,iAxis,iScale;
   varying vec3 vLocal,vNormal,vUp,vView;
@@ -79,7 +95,7 @@ const vertexShader=/*glsl*/`
     vec3 tx=iAxis.xyz,tz=cross(tx,up);
     vec3 extent=vec3(iAxis.w,iScale.xy);
     float d=length(uFocus-up)*uRadius;
-    float amount=(1.-smoothstep(1.58,1.98,d))*uDescent;
+    float amount=(1.-smoothstep(1.58,1.98,d))*(iScale.w>3.5?uReef:uDescent);
     if(iScale.w<0.) {
       amount*=(1.-smoothstep(.51,.74,d))*smoothstep(.016,.035,d)
              *smoothstep(.034,.049,length(uHome-up)*uRadius);
@@ -97,9 +113,17 @@ const vertexShader=/*glsl*/`
       float miss=length(pilot+t*dir);
       float margin=iAxis.w*(iScale.w>1.5?1.32:1.04);
       float block=1.-smoothstep(margin+.004,margin+.026,miss);
+      if(iScale.w>4.5) {
+        // Keep the arch overhead when driving through the opening.
+        block*=smoothstep(.38,.67,abs(dot(pilot,tx))/iAxis.w);
+      }
       amount*=1.-block*smoothstep(.005,.029,t);
     }
     vec3 p=position*extent;
+    if(iScale.w>3.5 && iScale.w<4.5) {
+      p.xz+=extent.xz*position.y*(.26*sin(iSite.w*67.));
+      p.y*=1.+.16*position.x*sin(69.*iSite.w)+.22*position.z*cos(51.*iSite.w);
+    }
     vec3 pos=uRadius*up+tx*p.x+tz*p.z+up*(p.y*amount-(1.-amount)*.006);
     vec4 eye=modelViewMatrix*vec4(pos,1.);
     vLocal=position;
@@ -116,6 +140,21 @@ const fragmentShader=/*glsl*/`
   varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
   const vec3 sun=vec3(.815,.483,-.322);
+  float strataHash(vec3 p) {
+    p=fract(p*.1031);
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+  }
+  float mineral(vec3 p){
+    vec3 cell=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    vec2 v=vec2(1.,0.);
+    return mix(
+      mix(mix(strataHash(cell),strataHash(cell+v.xyy),f.x),
+          mix(strataHash(cell+v.yxy),strataHash(cell+v.xxy),f.x),f.y),
+      mix(mix(strataHash(cell+v.yyx),strataHash(cell+v.xyx),f.x),
+          mix(strataHash(cell+v.yxx),strataHash(cell+v.xxx),f.x),f.y),f.z);
+  }
   void main() {
     vec3 normal=normalize(vNormal), view=normalize(vView);
     float incidence=dot(vUp,sun);
@@ -137,7 +176,19 @@ const fragmentShader=/*glsl*/`
       c=mix(c,vec3(.18,.49,.28),(.08*band+.49*peak)*region);
       c*=.62+.6*day+light*.9+top*.31;
       c+=vec3(.01,.19,.24)*pow(1.-lift,2.);
-      if(kind>.9 && kind<1.1) {
+      if(kind>3.5) {
+        vec3 p=vLocal*vec3(7.,12.,7.)+seed*46.;
+        float rock=.6*mineral(p)+.28*mineral(p*3.9)+.12*mineral(p*12.7);
+        float fissure=abs(sin(.55*strata+4.*rock+seed*60.));
+        vec3 basalt=mix(vec3(.012,.017,.041),vec3(.18,.103,.079),rock*rock);
+        basalt*=1.-.56*(1.-smoothstep(.01,.14,fissure));
+        basalt+=vec3(.19,.10,.056)*smoothstep(.66,.91,rock+.14*layer);
+        float patina=smoothstep(.91,1.2,top*.23+.65*h+.54*rock);
+        c=mix(basalt,vec3(.055,.31,.19),patina)*(.54+.69*day+1.5*light+.35*top);
+        c+=vec3(.015,.41,.52)*exp(-abs(h-.059)*19.)*rock;
+        c+=vec3(.11,.68,.54)*smoothstep(.68,.87,rock)*(.36*patina+.19*edge);
+        c+=vec3(.72,.35,.11)*edge*.24;
+      } else if(kind>.9 && kind<1.1) {
         vec3 tip=mix(vec3(.045,.99,.65),vec3(1.,.144,.054),smoothstep(.27,.54,seed));
         c+=tip*(.19+.79*peak+.24*edge+.05*layer)*(.55+region)*lift;
       } else {
@@ -244,21 +295,22 @@ function batch(root,g,material,capacity,patch=false) {
 
 export function createTerrain() {
   const root=new T.Group();
-  const uniforms={uSea:{value:false},uTime:{value:0},uRadius:{value:1},uDescent:{value:1},
+  const uniforms={uSea:{value:false},uTime:{value:0},uRadius:{value:1},uDescent:{value:1},uReef:{value:1},
     uFocus:{value:new T.Vector3()},uHome:{value:new T.Vector3()}};
   const stone=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader});
   const foam=new T.ShaderMaterial({uniforms,vertexShader:wakeVertex,fragmentShader:wakeFragment,
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
   const ridge=batch(root,shape('ridge'),stone,512);
+  const karst=batch(root,shape('karst'),stone,32);
   const crystal=batch(root,shape('crystal'),stone,1280);
   const fan=batch(root,shape('fan'),stone,512);
   const pebble=batch(root,shape('pebble'),stone,1280);
   const arch=batch(root,shape('arch'),stone,256);
   const patch=batch(root,footprint(),foam,512,true);
-  const batches=[ridge,crystal,fan,pebble,arch,patch];
+  const batches=[ridge,karst,crystal,fan,pebble,arch,patch];
   const center=new T.Vector3(),parked=new T.Vector3();
   const region={},sample=[0,0,0];
-  let last,quality;
+  let last,quality,distant;
   function update(body,normal,home,time,tier,clearance=.04) {
     const R=body.radius, sea=body.id==='blue';
     root.position.fromArray(body.position);
@@ -266,14 +318,17 @@ export function createTerrain() {
     uniforms.uTime.value=time;
     uniforms.uRadius.value=R;
     uniforms.uDescent.value=1-T.MathUtils.smoothstep(clearance,.2,.69);
+    uniforms.uReef.value=1-T.MathUtils.smoothstep(clearance,.8,3.16);
     const focus=uniforms.uFocus.value.fromArray(normal);
     const port=uniforms.uHome.value.fromArray(home??normal);
-    if(last===body.id && quality===tier && center.distanceTo(focus)*R<.042 &&
+    const far=clearance>=.7;
+    if(last===body.id && quality===tier && distant===far && center.distanceTo(focus)*R<.042 &&
        parked.distanceTo(port)*R<.042) return;
-    last=body.id;quality=tier;
+    last=body.id;quality=tier;distant=far;
     center.copy(focus);parked.copy(port);
     for(const b of batches)b.geometry.instanceCount=0;
     function place(x,y,z,r,id,kind,angle,span,tx,ty,tz) {
+      if(far && !(kind===4 || span>.13))return;
       sample[0]=x;sample[1]=y;sample[2]=z;
       const zone=surfaceRegion(body.id,sample,region).value;
       const seed=(Math.imul(id,0x9e3779b9)>>>0)/4294967296;
@@ -281,13 +336,21 @@ export function createTerrain() {
         const s=(kind===2?1:-1)*span/R,c=Math.sqrt(1-s*s);
         const a=(x+s*tx)/c,b=(y+s*ty)/c,d=(z+s*tz)/c;
         const rise=sea?.93+.25*seed:1.38+.72*seed;
-        if(kind===2)arch.put(a,b,d,tx,ty,tz,span,span*rise,span,seed,zone,2);
+        const gate=sea && span>.13;
+        if(kind===2)arch.put(a,b,d,tx,ty,tz,span,span*(gate ? .99 : rise),span,seed,zone,gate?5:2);
         tx=c*tx+s*a;ty=c*ty+s*b;tz=c*tz+s*d;
       } else {
         const h=Math.hypot(x,z),u=Math.cos(angle),v=Math.sin(angle);
         tx=(-z*u-x*y*v)/h;ty=h*v;tz=(x*u-z*y*v)/h;
       }
       if(kind>=0)patch.put(x,y,z,tx,ty,tz,r);
+      if(kind===4 || (span>.13 && sea)){
+        const height=r*(.75+1.61*seed);
+        karst.put(x,y,z,tx,ty,tz,r,height,r,seed,zone,4);
+        // Thin, brightly coloured fans project above the basalt ledges.
+        if(seed>.59)fan.put(x,y,z,tx,ty,tz,r*.42,height+r*.27,r*.44,seed,zone,1);
+        return;
+      }
       const shard=Math.abs(kind)===1;
       let height=kind<0 ? r*(shard?.75:.29) :
         span ? r*1.68 : shard ? r*(2.12+1.82*seed) : r*(.68+1.07*seed);
@@ -299,7 +362,7 @@ export function createTerrain() {
       }
     }
     eachFormation(body,normal,home,2.04,place);
-    eachSite(R,normal,.805,.05,(x,y,z,id)=>{
+    if(!far)eachSite(R,normal,.805,.05,(x,y,z,id)=>{
       if((id&255)>(tier==='low'?65:131))return;
       const k=(id>>>8)&255;
       place(x,y,z,.0024+.011*(k/256)**2,id,k%(sea?8:5)===0?-1:-2,TAU*(id>>>16)/65536);

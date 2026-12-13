@@ -1,5 +1,8 @@
 import {roverConfig as cfg} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
+import {createSurfaceLab} from './surface-lab.mjs';
+import {archCenter,echoBayNormal} from './echo-bay.mjs';
+import {diveConfig,passageTarget} from './dive.mjs';
 
 const $ = id=>document.getElementById(id);
 const axis = n=>Math.max(-1,Math.min(1,n || 0));
@@ -28,7 +31,137 @@ const element = (tag,value)=>{
   return el;
 };
 
-export function createRoverUI(rover,actions,discovery) {
+function fieldConsole(rover,research,tell){
+  const lab=createSurfaceLab(research,tell),panel=document.createElement('div');
+  panel.id='surfaceLab';
+  panel.innerHTML=`
+    <div id="bayNeedle">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15"/>
+        <path d="M16 5 23 24 16 20 9 24Z" fill="currentColor" stroke="none"/></svg>
+      <span></span>
+    </div>
+    <button id="roverEcho" aria-label="回声测绘" title="开启或关闭回声测绘 (G)" aria-pressed="false">
+      <svg class="toolIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12Q12 23 21 12M6 9Q12 17 18 9M9 6Q12 10 15 6M3 21 10 19 15 21 21 19"/></svg>
+      <span>回声测绘</span><kbd>G</kbd>
+      <svg class="depthTrace" viewBox="0 0 100 15" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+    </button>
+    <button id="roverBeacon" aria-label="漂流信标" title="投放或收回信标 (I)" aria-pressed="false">
+      <svg class="toolIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 Q8 17 12 20 T20 20M8 16 11 7H13L16 16ZM7 4Q12 0 17 4"/><circle cx="12" cy="5" r="1"/></svg>
+      <svg class="flowArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3M5 11 12 3 19 11"/></svg>
+      <span>漂流信标</span><kbd>I</kbd><small></small>
+    </button>
+    <div id="trim" hidden>
+      <button id="shallower" aria-label="减小目标深度" title="减小目标深度 ([)">↑<kbd>[</kbd></button>
+      <div><small>目标深度</small><b></b></div>
+      <button id="deeper" aria-label="增大目标深度" title="增大目标深度 (])">↓<kbd>]</kbd></button>
+    </div>
+    <button id="diveMode" hidden title="下潜或上浮 (V)">
+      <svg class="toolIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6q2-2 5 0t5 0 5 0 5 0M12 9v11m-6-6 6 6 6-6"/></svg>
+      <span>下潜</span><kbd>V</kbd>
+    </button>`;
+  $('roverPanel').append(panel);
+  const data=$('hud').dataset, echo=$('roverEcho'), buoy=$('roverBeacon'), needle=$('bayNeedle');
+  const echoName=echo.querySelector('span'), trace=echo.querySelector('.depthTrace path');
+  const buoyName=buoy.querySelector('span'),flow=buoy.querySelector('.flowArrow'),baseline=buoy.querySelector('small');
+  const direction=needle.querySelector('svg'), target=needle.querySelector('span');
+  const diveMode=$('diveMode'),trim=$('trim'),depthTarget=trim.querySelector('b');
+  const depth=document.createElement('div');
+  depth.id='depthGauge';depth.hidden=true;
+  depth.innerHTML='<div><i></i><b></b></div><span></span>';
+  $('roverReading').after(depth);
+  const diveHelp=element('p','浅水潜航　海面按 V 下潜，再按一次上浮。用 [ 和 ] 以 6 m 为一档调整压载目标。近底自动控深，限深 '+diveConfig.limit+' m。J 紧急上浮，Y 和 E 会先脱离岩拱再返航。沿指针穿过水下拱洞，测量两侧的海床深度。');
+  $('roverHelp').append(diveHelp);
+  const help=element('p','已装设备可用 G 切换回声测绘，I 投放或收回信标。横穿流带或冰脊，至少行驶 0.15 u。信标箭头表示流向或风向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
+  $('roverHelp').append(help);
+  const bearing=(s,to)=>{
+    const dot=a=>a[0]*to[0]+a[1]*to[1]+a[2]*to[2];
+    return 'rotate('+Math.atan2(dot(s.right),dot(s.forward))+'rad)';
+  };
+  function key(code){
+    const action={KeyV:'toggle',BracketLeft:'shallower',BracketRight:'deeper',KeyJ:'surface'}[code];
+    if(action&&rover.state?.water&&research.has('V2')){
+      if(rover.dive(action)){
+        const d=rover.state.dive;
+        if(d)tell(d.emergency?'紧急上浮':d.target===0?'正在上浮':code==='KeyV'?'已收起浮筒　·　前往水下岩拱':'目标深度 '+d.target+' m');
+      }
+      return true;
+    }
+    if(rover.state?.dive)return code==='KeyG'||code==='KeyI';
+    if(code!=='KeyG' && code!=='KeyI')return false;
+    return lab.toggle(rover.state,code==='KeyG'?'S1':'V1');
+  }
+  echo.onclick=()=>key('KeyG');buoy.onclick=()=>key('KeyI');
+  diveMode.onclick=()=>key(rover.state?.dive?.target===0?'KeyJ':'KeyV');
+  $('shallower').onclick=()=>key('BracketLeft');$('deeper').onclick=()=>key('BracketRight');
+  let plotted;
+  function update(s){
+    const d=s?.dive;
+    data.dive=d?'active':'off';
+    data.diveDepth=d?.depth??0;data.diveTarget=d?.target??0;
+    data.passage=d?.progress??0;data.diveBlocked=d?.blocked??'';
+    depth.hidden=trim.hidden=!d;
+    diveMode.hidden=diveHelp.hidden=!(s?.water&&research.has('V2'));
+    panel.hidden=s?.phase!=='drive';
+    if(panel.hidden){
+      data.sonar=data.drifter='off';
+      plotted=null;
+      return;
+    }
+    echo.hidden=!!d||!research?.has('S1'); buoy.hidden=!!d||!research?.has('V1');
+    help.hidden=echo.hidden && buoy.hidden;
+    needle.hidden=!s.water;
+    panel.classList.toggle('submersible',!diveMode.hidden);
+    diveMode.setAttribute('aria-pressed',String(!!d));
+    text(diveMode.querySelector('span'),!d?'下潜':d.target?'上浮':d.emergency?'上浮中':'急浮');
+    text(diveMode.querySelector('kbd'),d?.target===0?'J':'V');
+    if(d){
+      const busy=!d.target;
+      $('shallower').disabled=$('deeper').disabled=busy;
+      diveMode.disabled=d.emergency;
+      const destination=d.done?s.home:passageTarget(s);
+      direction.style.transform=bearing(s,destination);
+      text(target,['入口','岩拱','出口','火箭'][d.progress]);
+      text(depthTarget,d.target+' m');
+      depth.querySelector('i').style.width=(100*d.depth/diveConfig.limit)+'%';
+      depth.querySelector('b').style.left=(100*d.target/diveConfig.limit)+'%';
+      const status=d.returning?'脱离后返航':d.emergency?'紧急上浮':d.target===0?'正在上浮':
+        d.blocked==='arch'?(d.depth<=3.5?'驶离岩架再下潜':'拱顶遮挡　调深至 24 m'):d.blocked==='bottom'?'海床限深　沿坡前行':
+        d.done?'已记录浅海通道':d.inArch?'穿越中　保持航向':['接近洞口','对准岩拱','驶向对岸'][d.progress];
+      text(depth.querySelector('span'),status);
+    }else if(s.water){
+      diveMode.disabled=false;
+      // Point at a visible landmark, never at a hidden rock shelf or sample.
+      const near=!!s.feature;
+      direction.style.transform=bearing(s,near?archCenter:echoBayNormal);
+      text(target,near?'海蚀拱门':'弧形礁群');
+    }
+    const {sonar,beacon}=s;
+    data.sonar=!sonar?'off':sonar.done?'done':'active';
+    data.drifter=!beacon?'off':beacon.done?'done':'active';
+    echo.setAttribute('aria-pressed',String(!!sonar));
+    buoy.setAttribute('aria-pressed',String(!!beacon));
+    if(sonar){
+      const last=sonar.trace.at(-1);
+      if(last!==plotted){
+        plotted=last;
+        text(echoName,(s.water?'深 ':'厚 ')+last.value.toFixed(1)+' m');
+        const points=sonar.trace.slice(-25);
+        const y=p=>Math.min(14,1+p.value*(s.water ? .17 : .32)).toFixed(1);
+        const path=points.map((p,i)=>(i?'L':'M')+(100-4*(points.length-i))+' '+y(p)).join('');
+        trace.setAttribute('d',path+'H100');
+      }
+    }else text(echoName,'回声测绘');
+    if(beacon){
+      flow.style.transform=bearing(s,beacon.flow);
+      text(buoyName,(beacon.localSpeed??beacon.initial).toFixed(1)+' m/s');
+      text(baseline,'投放 '+beacon.initial.toFixed(1));
+    }else text(buoyName,s.water?'投放浮标':'布设风标');
+  }
+  return {key,update,step:lab.step};
+}
+
+export function createRoverUI(rover,actions,discovery,research) {
+  const instruments=fieldConsole(rover,research,actions.tell);
   const hud=$('hud'), data=hud.dataset, controls={}, arrow=$('roverCompass').querySelector('path');
   const sample=$('roverScan'), progress=sample.querySelector('i');
   const bay=$('roverBay'), track=$('roverTrack'), dock=$('roverDock');
@@ -59,7 +192,7 @@ export function createRoverUI(rover,actions,discovery) {
       else actions.deploy();
     } else if (code==='KeyY' && rover.state) {
       if (canDrive(rover.state.phase)) actions.recall();
-    } else return false;
+    } else return instruments.key(code);
     return true;
   }
   $('deployRover').onclick=()=>{ if (!rover.state && grounded) actions.deploy(); };
@@ -108,6 +241,7 @@ export function createRoverUI(rover,actions,discovery) {
   function update(state) {
     const s=rover.state;
     grounded=!!state.landed;
+    if(s||active)instruments.update(s);
     if (!!s!==active) mode(!!s);
     // A held launch contact must stay captured until the actual pointerup.
     $('surfaceActions').hidden=active || (!grounded && !$('surfaceLaunch').classList.contains('pressed'));
@@ -139,8 +273,14 @@ export function createRoverUI(rover,actions,discovery) {
       transfer(s);
       return;
     }
-    text($('roverSite'),discovery.name(s.id)+' · '+s.site);
-    if (lastReading!==s.reading) {
+    if(s.dive){
+      const d=s.dive;
+      lastReading=null;
+      text($('roverSite'),'潜深 '+d.depth.toFixed(1)+' m');
+      text(reading[0],'海床 '+d.bottom.toFixed(1)+' m');
+      text(reading[1],d.pressure.toFixed(2)+' MPa');
+    }else text($('roverSite'),s.feature || discovery.name(s.id)+' · '+s.site);
+    if (!s.dive && lastReading!==s.reading) {
       lastReading=s.reading;
       const [temperature,property]=s.reading.split(' · ');
       text(reading[0],temperature);
@@ -155,7 +295,7 @@ export function createRoverUI(rover,actions,discovery) {
     const back=phase==='return';
     const angle=Math.round(Math.abs(s.bearing));
     const contact=s.contact && s.tick-s.contact.tick<flightConfig.stepHz;
-    const hit=contact && (s.contact.kind<0?'火箭':s.contact.kind>1?'拱脚':
+    const hit=contact && (s.contact.kind<0?'火箭':s.contact.kind===4?'礁脊':s.contact.kind>1?'拱脚':
       s.water?(s.contact.kind?'珊瑚':'礁石'):(s.contact.kind?'晶体':'冰山'));
     text($('roverBearing'),back?(s.aligning?'对接中 · 可接管':s.avoiding?'返航中 · 绕行':'返航中 · 可接管'):
       hit?'接触'+hit:angle===180?'正后方':
@@ -178,7 +318,7 @@ export function createRoverUI(rover,actions,discovery) {
     const panel=$('roverSamples'), records=rover.samples;
     $('entries').hidden=!!rover.state && !$('entries').childElementCount;
     panel.replaceChildren();
-    panel.hidden=!records.length && !rover.state;
+    panel.hidden=!records.length && !rover.state && !research?.evidence.some(e=>['S1','V1','V2'].includes(e.tech));
     if (panel.hidden) return;
     panel.append(element('h2','地表样本　'+records.length));
     panel.append(element('p',!rover.persistent?'存储不可用，样本仅在本次飞行保留。':
@@ -191,5 +331,5 @@ export function createRoverUI(rover,actions,discovery) {
       panel.append(row);
     }
   }
-  return {update,book,read,release,key};
+  return {update,book,read,release,key,step:instruments.step};
 }

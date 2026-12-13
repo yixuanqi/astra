@@ -1,3 +1,5 @@
+import {bayReefs,echoBayNormal,archCenter,archSpan,bayRight} from './echo-bay.mjs';
+
 // Static, planet-fixed landmarks. The renderer and the rover query the same
 // spherical cap. Coordinates are unit normals, all distances are flight units.
 const TAU = 2*Math.PI;
@@ -54,9 +56,25 @@ export function eachFormation(body,normal,home,range,visit) {
   const R=body.radius;
   const ice=body.kind==='rogue' || body.id==='drift';
   const reserved=home ? Math.cos(.26/R) : 2;
+  const bay=body.id==='blue' && normal[0]*echoBayNormal[0]+normal[1]*echoBayNormal[1]+normal[2]*echoBayNormal[2]>
+    Math.cos(Math.min(Math.PI,(range+1.4)/R));
+  if(bay) {
+    const cutoff=Math.cos(Math.min(Math.PI,(range+.22)/R));
+    // Both feet share a lintel. Remove the entire arch when a player has
+    // chosen to land on top of either support or underneath the span.
+    const clear=!home || home[0]*archCenter[0]+home[1]*archCenter[1]+home[2]*archCenter[2]<Math.cos((archSpan+.23)/R);
+    for(const reef of bayReefs){
+      const {normal:[x,y,z],id,radius,kind}=reef;
+      if(x*normal[0]+y*normal[1]+z*normal[2]<cutoff)continue;
+      if(kind===4){
+        if(!home || x*home[0]+y*home[1]+z*home[2]<=reserved)visit(x,y,z,radius,id,kind,id*2.4);
+      }else if(clear)visit(x,y,z,radius,id,kind,0,archSpan,...bayRight);
+    }
+  }
   // At 20% cell jitter the nearest latitude bands are >.24 u apart.
   // Near each pole shorten the longest structures to keep lanes open.
   eachSite(R,normal,range+.14,.31,(x,y,z,id)=>{
+    if(bay && x*echoBayNormal[0]+y*echoBayNormal[1]+z*echoBayNormal[2]>Math.cos(1.14/R))return;
     if (home && x*home[0]+y*home[1]+z*home[2]>reserved) return;
     const chance=(id&255)/256;
     if(chance>(ice?.65:.46)) return;

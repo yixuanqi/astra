@@ -85,8 +85,30 @@ export function createBuggy(){
   bar(wheel,ink,0,.045,0,.412,.106,.047);
   const skids=new T.Group(),links=[];
   const strut=new T.BoxGeometry(.172,.158,1);
-  frame.add(skids);
+  const jets=new T.Group(),rotors=[];
+  frame.add(skids,jets);
+  jets.visible=false;
   for(const side of [-1,1]){
+    // Paired floodable pods pivot out of the wheel wells. The aft rings
+    // frame the impellers, the illuminated windows face the seabed.
+    const x=side*1.064;
+    oval(jets,ink,x,.84,0,.326,.34,1.275);
+    oval(jets,enamel,x,.89,-.14,.318,.318,1.13);
+    oval(jets,led,x,.83,-1.207,.19,.19,.091);
+    const fin=bar(jets,coral,side*1.376,.79,.525,.437,.066,.56);
+    fin.rotation.y=.38*side;
+    oval(jets,ink,x,.84,1.17,.248,.248,.105);
+    round(jets,gold,x,.84,1.233,.247,.055);
+    round(jets,led,x,.84,1.243,.18,.017);
+    const fan=new T.Group();
+    jets.add(fan);rotors.push(fan);
+    fan.position.set(x,.84,1.281);
+    for(let j=0;j<3;j++){
+      const a=j*tau/3;
+      const blade=oval(fan,rim,.09*Math.cos(a),.09*Math.sin(a),0,.091,.045,.026);
+      blade.rotation.z=a+.34;
+    }
+    oval(fan,gold,0,0,.04,.057,.057,.034);
     oval(body,led,side*.36,1.47,-1.238,.087,.139,.052);
     oval(body,ink,side*.741,.962,1.06,.198,.147,.12);
     oval(body,lamp,side*.74,.964,1.135,.15,.09,.084);
@@ -152,13 +174,22 @@ export function createBuggy(){
     body.rotation.x=roll*.031*Math.cos(angle)-(motion?s.bump*.14:0)+.042*(rear-front);
     // Opening the side packs precedes lowering the floats. The wheels
     // only retract when the rear axle is clear of the deck.
-    const inflate=water?smoothstep(travel,.063,.083):0;
-    const launch=water?smoothstep(travel,.073,.088):0;
+    const retract=water&&s.dive?smoothstep(Math.max(s.dive.depth/2.6,s.dive.ballast),0,1):0;
+    const inflate=water?smoothstep(travel,.063,.083)*(1-retract):0;
+    const launch=water?smoothstep(travel,.073,.088)*(1-retract):0;
+    frame.position.y=-.011*retract;
+    jets.visible=retract>0;
+    jets.scale.x=lerp(.55,1,retract);
+    jets.scale.y=lerp(.12,1,retract);
+    jets.position.y=.81*(1-jets.scale.y);
+    for(let i=0;i<rotors.length;i++)rotors[i].rotation.z=motion?(i?-1:1)*(angle*2+time*3):0;
     skids.visible=inflate>0;
     skids.scale.set(lerp(.57,1,inflate),lerp(.12,1,launch),lerp(.52,1,inflate));
     skids.position.y=.47*(1-launch);
-    bogies.position.y=water?.146*ground:0;
-    shade.material.opacity=.94*ground*(1-(ride?.bay??0));
+    bogies.position.y=water?.146*ground+.23*retract:0;
+    bogies.scale.x=lerp(1,.52,retract);
+    bogies.visible=retract<1;
+    shade.material.opacity=.94*ground*(1-(ride?.bay??0))*(s.dive?.depth>0?0:1);
     shade.visible=shade.material.opacity>0;
     for(const {mount,tyre,z} of wheels){
       mount.position.y=.45+(lift?.[z+1]??0)/unit;
@@ -173,9 +204,9 @@ export function createBuggy(){
     }
     // The pod telescopes out of its well once the rear bumper has cleared
     // the door. The mast folds aft independently of the optical swivel.
-    const antenna=smoothstep(travel,.042,.075);
+    const antenna=smoothstep(travel,.042,.075)*(1-retract);
     const swivel=motion?pulse(t,.53,.65,.78)-.68*pulse(t,.69,.8,.94):0;
-    column.scale.y=lerp(.34,1,clear);
+    column.scale.y=lerp(.34,1,clear)*(1-.7*retract);
     column.position.y=1.31+.46*column.scale.y;
     head.position.y=1.36+.92*column.scale.y;
     head.rotation.order='YXZ';

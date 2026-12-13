@@ -93,6 +93,11 @@
 #starDismiss {position:absolute;right:5px;top:4px;background:none;border:0;min-height:36px;width:36px;font-size:20px;color:#bfcede}
 #starDock,#chartHint {position:absolute;bottom:max(20px,env(safe-area-inset-bottom));font-size:12px;color:#a6bed1}
 #starDock {left:var(--pad);gap:20px;pointer-events:none}
+#starWaypoint {position:absolute;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 58px);left:var(--pad);
+  border-radius:20px;color:var(--ice);background:var(--glass);font-size:13px;min-height:40px}
+#starWaypoint[aria-pressed=true] {color:#0b192b;background:var(--ice)}
+#starField.plotting :is(canvas,button) {cursor:crosshair}
+#atlas[data-selected] #starWaypoint {display:none}
 #starButtons {border-radius:30px;pointer-events:auto;overflow:hidden}
 #starButtons button {width:45px;min-height:44px;border:0;background:none;border-radius:0;font-size:21px;backdrop-filter:none}
 #starButtons button:hover,#starButtons button:focus-visible {background:#31517066}

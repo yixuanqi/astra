@@ -1,5 +1,7 @@
 import {flightConfig} from './tuning.mjs';
 import {eachFormation} from './landforms.mjs';
+import {bayReading,echoBayNormal} from './echo-bay.mjs';
+import {diveConfig,diveCommand,advanceDive,surfaceForReturn} from './dive.mjs';
 
 // All lengths in u, speeds in u/s. A rover consumes exactly one flight tick
 // per step, independently of the camera, render quality and display rate.
@@ -63,6 +65,7 @@ function geography(radius,axis) {
 }
 // Same polar axes and light source as the planetary surface shaders.
 const geo={blue:geography(10,[.19,1,-.21]),drift:geography(6.5,[.32,1,.24])};
+const localWater={};
 const sun=normalize([.86,.51,-.34]);
 const sea=[
   ['深洋盆地','深层水样','声呐回波微弱，探针下方的水层还在加深。'],
@@ -116,9 +119,11 @@ export function surfaceRegion(id,normal,out={}) {
   out.material=region[1];
   out.detail=region[2];
   if(water) {
-    const temp=Math.max(-1.8,21-22*polar*polar+6*solar+5*(v-.5));
+    const plume=dot(n,echoBayNormal)>.994 ? bayReading(n,localWater).current : 0;
+    const temp=Math.max(-1.8,21-22*polar*polar+6*solar+5*(v-.5)-5.3*plume);
     const salt=27+11*v+3*local;
     out.reading='水温 '+temp.toFixed(1)+' °C · 盐度 '+salt.toFixed(1)+'‰';
+    if(plume>.58)out.detail+=' 这里的上涌流带来了更冷的水。';
     if(polar>.9) {
       out.site='极地浮冰海';
       out.material='融冰水';
@@ -127,6 +132,7 @@ export function surfaceRegion(id,normal,out={}) {
   } else {
     const temp=-82+24*solar-13*polar+8*(v-.5);
     const thickness=4+29*v+8*local;
+    out.thickness=thickness;
     out.reading='冰温 '+temp.toFixed(1)+' °C · 冰厚 '+thickness.toFixed(1)+' m';
     if(Math.abs(polar-.78)<.035) {
       out.site='极光雪带';
@@ -247,16 +253,24 @@ function slide(s,direction,arc,radius) {
   s.wheel+=Math.sign(s.speed)*arc/cfg.wheelRadius;
 }
 
-export function createRover(bodies,storage=()=>localStorage) {
+export function createRover(bodies,storage=()=>localStorage,research) {
   const index=new Map(bodies.filter(b=>(b.id==='blue'||b.id==='drift') && b.radius>0).map(b=>[b.id,b]));
   const specimens=createCollection(index,storage);
   let s=null, radius=0, scanTicks=0, sequence=0;
   let backing=false, obstacle=null, avoidanceSide=0, lastImpact=-Infinity;
   const centre=[0,0,0], tangent=[0,0,0], stage=[], stageForward=[];
+  const current={};
   let transferTick=0, fadeTick=0, held=0, skipDock=false;
   const axisMask=cmd=>(cmd.drive?1:0)|(cmd.turn?2:0)|(cmd.brake?4:0)|(cmd.boost?8:0)|(cmd.scan?16:0);
   function readSite() {
     surfaceRegion(s.id,s.normal,s);
+    // Keep the original sample classification and region IDs across saves.
+    // The local landmark and water motion are additional observations.
+    s.feature='';
+    if(s.water && dot(s.normal,echoBayNormal)>.994){
+      bayReading(s.normal,current);
+      if(current.inBay)s.feature='回声湾 · '+current.label;
+    }
     const existing=specimens.find(s.id,s.normal);
     s.sampled=!!existing;
     s.sampleKey=existing?.key ?? null;
@@ -277,7 +291,7 @@ export function createRover(bodies,storage=()=>localStorage) {
       tick:0,departureTick:ship.tick ?? 0,speed:0,turn:0,wheel:0,distance:0,range:0,bearing:0,
       deployment:0,transfer:0,fade:0,recallProgress:0,aligning:false,
       progress:0,sampled:false,sampleKey:null,sampleSeq:sequence,
-      contact:null,bump:0,avoiding:false};
+      contact:null,bump:0,avoiding:false,dive:null};
     railPose(cfg.rolloutRange,stage,stageForward);
     readSite();
     return true;
@@ -303,6 +317,7 @@ export function createRover(bodies,storage=()=>localStorage) {
   }
   function recall() {
     if(!s || s.phase==='dock' || s.phase==='recall') return false;
+    if(s.dive)return surfaceForReturn(s,'recall');
     if(s.phase==='deploy') {beginDock();return true;}
     if(s.phase==='return') return true;
     obstacle=null;
@@ -316,6 +331,7 @@ export function createRover(bodies,storage=()=>localStorage) {
   }
   function dock() {
     if(!s) return false;
+    if(s.dive)return surfaceForReturn(s,'dock');
     if(s.phase==='dock' || s.phase==='recall') {skipDock=true;return true;}
     if(s.phase==='deploy' || (s.phase==='drive' && s.range<=cfg.quickRange)) return recall();
     fadeTick=0;
@@ -423,7 +439,14 @@ export function createRover(bodies,storage=()=>localStorage) {
   }
   function move(drive,turn,brake,boost) {
     const rate=cfg.turnRate*(1-.4*Math.abs(s.speed)/cfg.boost);
-    let target=drive*(boost?cfg.boost:cfg.speed)*(drive<0?cfg.reverse:1);
+    if(s.feature && s.phase==='drive' && !brake && drive) {
+      // Only a moving float catches the cross-stream. Station keeping, the
+      // launch rail and automated docking actively counter the current.
+      const drift=dot(s.right,current.flow)*current.current*Math.min(1,Math.abs(s.speed)/cfg.speed);
+      turn=clamp(turn+(s.dive?.025:.135)*drift);
+    }
+    const top=s.dive?(boost?diveConfig.boost:diveConfig.cruise):(boost?cfg.boost:cfg.speed);
+    let target=drive*top*(drive<0?cfg.reverse:1);
     if(s.phase==='return') {
       const side=dot(s.right,stage),ahead=dot(s.forward,stage);
       const transverse=Math.hypot(side,ahead);
@@ -465,7 +488,13 @@ export function createRover(bodies,storage=()=>localStorage) {
     if(brake && s.phase==='drive') target=0;
     const impulse=(brake ? cfg.brake : target ? acceleration : drag)*dt;
     s.speed+=Math.max(-impulse,Math.min(impulse,target-s.speed));
-    travel(s.speed*dt);
+    if(s.dive){
+      advanceDive(s,research,travel,s.speed*dt,cfg.footprint);
+      // Retreating from the overhang can translate the hull independently
+      // of its forward axis. Keep the basis tangent for the surface pilot.
+      normalize(cross(s.forward,s.normal,s.right));
+      cross(s.normal,s.right,s.forward);
+    }else travel(s.speed*dt);
   }
   function collect(held) {
     if(!held) {s.progress=scanTicks=0;return;}
@@ -494,15 +523,22 @@ export function createRover(bodies,storage=()=>localStorage) {
         s.phase='drive';
         s.aligning=false;
       }
-      move(drive,turn,brake,boost);
+      const dive=s.dive;
+      if(dive && !dive.target)move(0,0,true,false);
+      else move(drive,turn,brake,boost);
       if(s.phase!=='dock') homeVector(s,radius);
+      if(dive && !s.dive) {
+        held=axisMask(command);
+        if(dive.returning==='recall')recall();
+        if(dive.returning==='dock')dock();
+      }
       readSite();
-      collect(scan && s.phase==='drive');
+      collect(scan && s.phase==='drive' && !dive?.returning);
       return s;
     }
     if(s) readSite();
     return s;
   }
-  return {deploy,step,recall,dock,reset,
+  return {deploy,step,recall,dock,reset,dive:action=>diveCommand(s,action,research),
     get state(){return s;},get samples(){return specimens.samples;},get persistent(){return specimens.persistent;}};
 }

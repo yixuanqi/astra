@@ -33,7 +33,7 @@ function historicalChart(canvas,points) {
   ctx.font='22px sans-serif';ctx.fillText('俯视　−Z ↑　+X →　·　方点为航段起点',18,29);
 }
 
-export function createChart(bodies,journal,sim,select,discovery) {
+export function createChart(bodies,journal,sim,select,discovery,flightLab) {
   const $ = id=>document.getElementById(id);
   const byId = new Map(bodies.map(b=>[b.id,b]));
   const samples = new Float32Array(97*3);
@@ -119,7 +119,7 @@ export function createChart(bodies,journal,sim,select,discovery) {
     for(let i=0;i<count;i++) forecast.push(positions.slice(3*i,3*i+3));
     const hit=sim.forecastContact();
     if(hit) forecast.push(hit.position);
-    atlas.open({s,pin,predict,forecast,trail:journal.trail});
+    atlas.open({s,pin,predict,forecast,trail:journal.trail,flightLab});
   }
   return {course,forecast,book,map,close:atlas.close,dispose(){
     atlas.dispose();geo.dispose();course.material.dispose();

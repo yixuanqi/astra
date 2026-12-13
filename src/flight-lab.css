@@ -1,0 +1,98 @@
+/* Installed in-flight equipment. Only the interactive controls take
+   pointer events. The plot itself still permits steering and panning. */
+#flightLab {
+  --fl-top:max(4vh,18px,env(safe-area-inset-top));
+  position:absolute;top:var(--fl-top);right:var(--gap);font-size:12px;
+  letter-spacing:.025em;font-variant-numeric:tabular-nums;
+}
+#flightLabKey {min-height:38px;border-radius:24px;gap:7px;color:var(--ice);background:#091b30d6}
+#flightLabKey svg {width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
+#flightLabPanel {
+  width:292px;border:1px solid #a0d6ff4d;border-radius:17px;
+  background:linear-gradient(128deg,#10253bf2,#061226ee);backdrop-filter:blur(18px);
+  padding:9px 13px 13px;box-shadow:0 9px 26px #03091352;
+}
+#flightLabTabs,.flRead,.flActions {display:flex;align-items:center;gap:5px}
+#flightLabPanel button {min-height:36px;border-radius:10px;font-size:12px;gap:4px;flex:1;padding:0 8px;white-space:nowrap;backdrop-filter:none}
+#flightLabPanel button:disabled {opacity:.5;cursor:default}
+#flightLabPanel button:focus-visible {outline:2px solid var(--gold)}
+#flightLabPanel #flMark,#flightLabPanel #flExtract {flex:1.5}
+#flightLabTabs button {border:0;background:none;letter-spacing:.07em;color:#c9dae8}
+#flightLabTabs [aria-pressed=true] {background:#92ebef1b;color:var(--ice)}
+#flightLabTabs #labFold {flex:0 0 35px;font-size:21px;padding:0;line-height:1}
+#flightLabPanel button:not(:disabled):hover {background:#284c68}
+#flightLabPanel .flActions button:not(:disabled):is(:last-child,#flTimeRecord,#flTimeTrack:has(+ [hidden])) {background:var(--ice);color:#0b1d32;font-weight:600}
+#flightLabPanel .flActions button:not(:disabled):is(:last-child,#flTimeRecord,#flTimeTrack:has(+ [hidden])):hover {background:#d5fffc}
+#flightLabPanel :is(#flLess,#flMore,#flEarlier,#flLater) {font-size:19px;max-width:48px}
+#flightLab[data-device="P2"] #flTip {text-wrap:pretty}
+#flightLab[data-device="P2"] #flValue {color:var(--ice)}
+#flightLabPanel #flCalibrate {flex:1.5}
+.flRead {margin-top:8px;color:#d2e3f5;justify-content:space-between;line-height:1.6}
+#flValue {color:var(--gold);white-space:nowrap}
+#flTrace {display:block;width:100%;height:52px;margin:5px 0;padding:3px;border-radius:6px;
+  background:repeating-linear-gradient(90deg,#81ccf21a 0 1px,transparent 1px 10%),#05101f}
+#flTip {line-height:1.6;font-size:12px;color:#bed0e2;margin-bottom:8px}
+#hud:has(#align:not([hidden])) #flightLab:has(#flightLabKey[hidden]) {top:calc(var(--fl-top) + 101px)}
+#hud:has(#scanResult:not([hidden])) #flightLab {visibility:hidden}
+#hud[data-paused=true] #flightLab,#hud.roving #flightLab {display:none}
+#hud:has(#flightLabPanel:not([hidden])) :is(#message,#caution):not(:empty) {z-index:2;pointer-events:none}
+@media(pointer:coarse),(max-width:760px),(max-height:590px) {
+  #flightLabKey kbd {display:none}
+  #flightLabKey {padding:0 10px;min-height:40px}
+  #flightLabPanel {width:clamp(201px,calc(100vw - 123px),268px);padding:7px 9px 9px;border-radius:14px}
+  #flightLabPanel button {padding:0 4px;min-height:40px}
+  #flightLabPanel #flMark {flex:1.2}
+  .flRead,#flTip {font-size:11px;line-height:1.45}
+  #flightLabTabs,.flActions {gap:4px}
+  #flTrace {height:42px}
+  .flRead {margin-top:5px}
+  #hud:has(#flightPlan:not([hidden])) #flightLab {top:calc(var(--fl-top) + 167px);left:var(--gap);right:auto}
+  #hud:has(#flightPlan:not([hidden])) #flightLab:has(#flightLabKey[hidden]) {
+    top:auto;bottom:calc(var(--bottom) + 147px);
+  }
+}
+@media(max-width:560px) {
+  #hud:has(#listenStart:not([hidden])) #flightLab {top:calc(var(--fl-top) + 59px)}
+  #hud:has(#flightPlan:not([hidden])) #flightLab:has(#flightLabKey[hidden]) {bottom:calc(var(--bottom) + 188px)}
+}
+@media(max-width:510px) {
+  #flightLabPanel {width:clamp(196px,calc(100vw - 124px),264px)}
+  #hud:not([data-plan=""]) #flightLabPanel {width:calc(100vw - 2*var(--gap))}
+  #hud:has(#flightPlan:not([hidden])) #flightLabKey {padding:0 6px;font-size:11px}
+  #hud:has(#flightPlan:not([hidden])) #flightLabKey svg {width:14px}
+}
+@media(max-width:360px),(max-height:590px) and (max-width:590px) {
+  #flightLabPanel #flightLabTabs button[data-device] {padding:0 2px;letter-spacing:0}
+  #flightLabPanel #flightLabTabs #labFold {flex-basis:30px}
+  #flightLab[data-device="P2"] .flRead {letter-spacing:0;gap:2px}
+}
+@media(max-height:590px) and (min-width:511px) {
+  #hud:has(#flightPlan:not([hidden])):has(#flightLabPanel:not([hidden])) #bearing {visibility:hidden}
+  #flightLab {--fl-top:max(10px,env(safe-area-inset-top))}
+  #flightLabPanel {width:238px;padding:5px 8px 8px}
+  #flightLabPanel button {min-height:34px}
+  #flTrace {height:37px;margin:3px 0}
+  #flTip {margin-bottom:4px}
+  #hud:has(#flightPlan:not([hidden])) #flightLab,
+  #hud:has(#flightPlan:not([hidden])) #flightLab:has(#flightLabKey[hidden]) {
+    top:var(--fl-top);right:calc(var(--gap) + 225px);bottom:auto;left:auto;
+  }
+  #hud:has(#flightPlan:not([hidden])) #flightLabPanel {width:clamp(180px,calc(100vw - 356px),238px)}
+  #hud[data-plan=""]:has(#align:not([hidden])) #flightLab:has(#flightLabKey[hidden]) {
+    top:var(--fl-top);right:calc(var(--gap) + 88px)
+  }
+  #hud:has(#listenStart:not([hidden])) #flightLab {top:calc(var(--fl-top) + 65px)}
+  #hud:has(#flightPlan:not([hidden])) #flightLab {top:var(--fl-top)}
+}
+@media(max-height:395px),(max-width:510px) and (max-height:650px) {
+  #flightLabPanel {padding:4px 7px 7px}
+  #flightLabPanel button {min-height:32px}
+  #flTrace {height:34px;margin:2px 0}
+  #flTip {margin-bottom:3px}
+  .flRead {margin-top:1px}
+}
+@media(max-width:510px) and (max-height:710px) {
+  #hud:has(#flightPlan:not([hidden])) #flightLabPanel {padding:4px 7px 7px}
+  #hud:has(#flightPlan:not([hidden])) #flightLabPanel button {min-height:32px}
+  #hud:has(#flightPlan:not([hidden])) #flTrace {height:32px;margin:2px 0}
+}

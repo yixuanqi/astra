@@ -1,10 +1,13 @@
 import * as T from 'three';
 import {createBay,onRamp} from './bay.mjs';
-import {recoveryConfig} from './tuning.mjs';
+import {flightConfig,recoveryConfig} from './tuning.mjs';
 import {stance} from './rocket.mjs';
 import {surfaceHeading} from './rover.mjs';
 import {createBuggy} from './buggy.mjs';
 import {createTerrain} from './terrain.mjs';
+import {echoBayNormal} from './echo-bay.mjs';
+import {createUnderwater} from './underwater.mjs';
+import {diveConfig} from './dive.mjs';
 
 const V=T.Vector3, Q=T.Quaternion;
 const {lerp,smoothstep,clamp,degToRad}=T.MathUtils;
@@ -54,7 +57,7 @@ function createTracks() {
     cursor=0;prev=-1;mesh.count=0;
   }
   function step(r,body) {
-    if(!r){reset();return;}
+    if(!r || r.dive?.depth>0){reset();return;}
     if(r.phase==='recall' && r.fade===1){reset();return;}
     // Elevated wheels leave no tyre prints beneath the ramp.
     if(onRamp(r) && r.range<.084){prev=-1;return;}
@@ -139,9 +142,72 @@ function landingPrint(){
   return new T.Mesh(new T.PlaneGeometry(4,4).rotateX(-Math.PI/2),material);
 }
 
+// V1 is a floating spar on water, a fixed wind vane on ice. Its axis is
+// always the flow sampled by the instrument, independent of rover heading.
+function createSurveyGear(scene){
+  const pole=new T.Group();
+  const ring=new T.Mesh(new T.RingGeometry(.95,1,80).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({color:0x8ff0ff,transparent:true,depthWrite:false}));
+  const shell=new T.MeshStandardMaterial({color:0xf7eecf,roughness:.65});
+  const signal=new T.MeshStandardMaterial({color:0xff5826,roughness:.4,metalness:.14,emissive:0x4c1007});
+  const rubber=new T.MeshStandardMaterial({color:0x25304b,roughness:.74});
+  const lamp=new T.MeshBasicMaterial({color:0x96fff5});
+  function part(g,m,y,x=0){
+    const node=new T.Mesh(g,m);
+    node.position.set(x,y,0);pole.add(node);return node;
+  }
+  const float=part(new T.CylinderGeometry(.0047,.007,.005,16),signal,.002);
+  const skirt=part(new T.TorusGeometry(.0065,.00095,6,16).rotateX(Math.PI/2),rubber,.00085);
+  const band=part(new T.CylinderGeometry(.00564,.0061,.00084,16),shell,.00265);
+  part(new T.CylinderGeometry(.00064,.00115,.026,7),shell,.013);
+  part(new T.CylinderGeometry(.0013,.00154,.005,8),rubber,.0069);
+  part(new T.CylinderGeometry(.002,.00145,.0034,7),signal,.0236);
+  const light=part(new T.SphereGeometry(.002,8,6),lamp,.026);
+  const vane=part(new T.ConeGeometry(.0034,.014,7).rotateZ(-Math.PI/2),signal,.019,.0085);
+  const up=new V(),axis=new V(),side=new V(),frame=new T.Matrix4(),source=new V();
+  let pulse=null;
+  pole.visible=ring.visible=false;
+  scene.add(pole,ring);
+  function update(r,body,center,normal,motion,show){
+    pole.visible=show && !!r?.beacon;
+    ring.visible=show && motion && !!r?.echoPing;
+    if(pole.visible){
+      const {beacon,water,tick}=r;
+      up.fromArray(beacon.normal);
+      axis.fromArray(beacon.flow).projectOnPlane(up).normalize();
+      side.crossVectors(axis,up);
+      pole.quaternion.setFromRotationMatrix(frame.makeBasis(axis,up,side));
+      const phase=tick*3.4/flightConfig.stepHz;
+      const bob=water && motion ? .00075*Math.sin(phase) : 0;
+      pole.position.copy(center).addScaledVector(up,body.radius+bob);
+      pole.scale.setScalar(smoothstep(body.radius*normal.distanceTo(up),.014,.032));
+      vane.visible=!water;float.visible=skirt.visible=band.visible=water;
+      light.scale.setScalar(motion?1.12+.26*Math.cos(phase):1);
+    }
+    if(ring.visible){
+      if(pulse!==r.echoPing){
+        pulse=r.echoPing;
+        source.copy(normal);
+        ring.quaternion.setFromUnitVectors(Y,source);
+      }
+      const age=clamp((r.tick-r.sonar.ping)/flightConfig.stepHz,0,1);
+      const radius=.014+age*.10;
+      ring.position.copy(center).addScaledVector(source,Math.sqrt(body.radius**2-radius**2)+.0001);
+      ring.scale.setScalar(radius);
+      ring.material.opacity=.62*(1-age)*(1-age);
+    }
+  }
+  function dispose(){
+    for(const p of pole.children)p.geometry.dispose();
+    for(const res of [shell,signal,rubber,lamp,ring.geometry,ring.material])res.dispose();
+  }
+  return {update,dispose};
+}
+
 export function createGroundStage(bodies,rocket,ship){
   const planets=bodies.filter(b=>b.kind==='rogue'||b.kind==='ocean');
   const scene=new T.Scene(),car=createBuggy(),terrain=createTerrain(),tracks=createTracks();
+  const gear=createSurveyGear(scene);
   const sun=new T.DirectionalLight(0xffead2,2.6),rim=new T.DirectionalLight(0x95d9ff,1.62);
   const fill=new T.HemisphereLight(0xfffaff,0x7f94bd,1.6);
   scene.add(terrain.root,tracks.mesh,car.root,sun,rim,fill);
@@ -150,7 +216,7 @@ export function createGroundStage(bodies,rocket,ship){
   const root=rocket.root, normal=new V(),up=new V(),home=new V(),center=new V();
   const right=new V(),back=new V(),dir=new V(),look=new V(),offset=new V(),tmp=new V();
   const base=new Q(),view=new Q(),q=new Q(),m=new T.Matrix4(),h=[],n=[],homeN=[];
-  let active=false,shared=false;
+  let active=false,shared=false,water;
   function surfaceFrame(normal,heading,out) {
     back.fromArray(heading).negate();
     right.crossVectors(normal,back).normalize();
@@ -158,6 +224,8 @@ export function createGroundStage(bodies,rocket,ship){
   }
   function reset(){
     tracks.reset();bay.hide();
+    water?.hide();
+    terrain.root.visible=true;
     if(shared){
       ship.add(root);
       root.position.set(0,0,0);root.scale.setScalar(1);root.quaternion.identity();root.visible=true;
@@ -166,10 +234,18 @@ export function createGroundStage(bodies,rocket,ship){
   }
   function update(s,rig,r,tier,motion,photo,show){
     const camera=rig.camera;
-    let body=null,alt=.7;
+    let body=null,alt=3.2;
     for(const b of planets) {
       const gap=tmp.fromArray(s.position).distanceTo(center.fromArray(b.position))-b.radius;
-      if(gap<alt){body=b;alt=gap;}
+      if(gap>=alt)continue;
+      if(gap>=.7){
+        // Keep the same arch visible on approach while the nearby detail
+        // meshes elsewhere remain culled above the cloud layer.
+        if(b.id!=='blue')continue;
+        tmp.sub(center).normalize();
+        if(tmp.dot(dir.fromArray(echoBayNormal))<.958)continue;
+      }
+      body=b;alt=gap;
     }
     s.groundWeight=0;
     if(!body){
@@ -182,8 +258,15 @@ export function createGroundStage(bodies,rocket,ship){
     home.subVectors(root.position,center).normalize();
     normal.copy(home);
     if(r)normal.fromArray(r.normal);
-    terrain.update(body,normal.toArray(n),home.toArray(homeN),s.time,tier,alt);
+    const submerged=body.id==='blue' && r?.dive?.depth>0;
+    terrain.root.visible=!submerged;
+    home.toArray(homeN);
+    if(!submerged){
+      water?.hide();
+      terrain.update(body,normal.toArray(n),homeN,s.time,tier,alt);
+    }
     tracks.draw(r,body);
+    gear.update(r,body,center,normal,motion,show && !submerged);
     const weight=1-smoothstep(alt,.08,.62);
     const external=!rig.cockpit || photo || r;
     if(!weight || !external){
@@ -210,7 +293,7 @@ export function createGroundStage(bodies,rocket,ship){
     const d=rig.chase.position.length()*scale*Math.tan(degToRad(19.5))/tangent;
     const shift=-rig.chase.projectionMatrix.elements[9];
     const sea=body.kind==='ocean';
-    imprint.visible=(!!s.landed || !!s.sliding) && show;
+    imprint.visible=(!!s.landed || !!s.sliding) && show && !submerged;
     if(imprint.visible){
       imprint.scale.setScalar(scale);
       imprint.position.copy(center).addScaledVector(home,body.radius+.00018);
@@ -222,11 +305,14 @@ export function createGroundStage(bodies,rocket,ship){
     car.root.visible=!!r && show;
     bay.root.position.copy(center).addScaledVector(home,body.radius);
     bay.root.quaternion.copy(base);
-    const ride=bay.update(r,body.radius,s.landed,show);
+    const ride=bay.update(r,body.radius,s.landed,show && !submerged);
     if(r) {
       surfaceFrame(normal,r.forward,car.root.quaternion);
       car.root.position.copy(center).addScaledVector(normal,body.radius);
-      if(ride) {
+      if(submerged){
+        car.root.position.addScaledVector(normal,-r.dive.depth*diveConfig.scale);
+        car.root.rotateX(r.dive.pitch);
+      }else if(ride) {
         car.root.position.addScaledVector(home,ride.up);
         car.root.rotateX(ride.pitch);
       }
@@ -242,10 +328,11 @@ export function createGroundStage(bodies,rocket,ship){
     const travel=loading?r.deployment:0;
     const close=r?1-smoothstep(r.range,.102,.20):0;
     const side=motion?lerp(2.29,1.954,travel):1.64;
-    const yaw=rig.yaw+lerp(lerp(.36,side,reveal),1.31*close,chase);
-    const down=clamp(lerp(lerp(.245,.268,reveal),.311,chase)-rig.pitch,.055,1.35);
+    const yaw=rig.yaw+(submerged?0:lerp(lerp(.36,side,reveal),1.31*close,chase));
+    const down=submerged?clamp(.16-rig.pitch-.28*r.dive.pitch,-1.38,1.38):
+      clamp(lerp(lerp(.245,.268,reveal),.311,chase)-rig.pitch,.055,1.35);
     const wide=.131+.082*narrow+.025*travel;
-    const cameraRange=lerp(lerp(.237,wide,reveal),.108+.019*narrow+.044*close,pan);
+    const cameraRange=submerged?.089+.018*narrow:lerp(lerp(.237,wide,reveal),.108+.019*narrow+.044*close,pan);
     const fov=lerp(camera.fov,(53+15*narrow)*Math.max(.66,rig.zoom),weight);
     view.copy(base);
     if(r) {
@@ -259,8 +346,8 @@ export function createGroundStage(bodies,rocket,ship){
       tmp.copy(bay.root.position).addScaledVector(home,lerp(.029,.024,travel))
         .addScaledVector(dir.fromArray(r.bay),lerp(.026,.053-.009*narrow,travel));
       look.lerp(tmp,reveal);
-      look.lerp(tmp.copy(car.root.position).addScaledVector(normal,.022),pan);
-      look.addScaledVector(dir,-.017*close*pan);
+      look.lerp(tmp.copy(car.root.position).addScaledVector(normal,submerged?.01:.022),pan);
+      if(!submerged)look.addScaledVector(dir,-.017*close*pan);
     }
     if(weight<1){
       // Interpolate around the hull, never through it on a steep descent.
@@ -271,9 +358,13 @@ export function createGroundStage(bodies,rocket,ship){
     camera.fov=fov;
     camera.near=lerp(camera.near,.0018,weight);
     camera.updateProjectionMatrix();
+    if(submerged){
+      water??=createUnderwater(scene);
+      water.update(body,r,car.root,camera,look,normal,s.time,motion,show,tier);
+    }
     // A player looking back through the launcher should still see the car.
     // Only cut away the nearby fuselage when it would mask that sight line.
-    if(r && !loading && r.range<.18){
+    if(r && !loading && !submerged && r.range<.18){
       dir.subVectors(camera.position,car.root.position);
       tmp.subVectors(root.position,car.root.position);
       const t=clamp(tmp.dot(dir)/dir.lengthSq(),0,1);
@@ -286,12 +377,14 @@ export function createGroundStage(bodies,rocket,ship){
     rim.position.copy(up).addScaledVector(right,1.4).addScaledVector(tmp,-1.2);
     fill.position.copy(up);
     fill.intensity=sea?1.49:1.82;
+    sun.color.set(submerged?0x8aecff:0xffead2);
+    rim.color.set(submerged?0xa2f8ec:0x95d9ff);
   }
   function dispose(){
-    reset();bay.dispose();car.dispose();tracks.dispose();terrain.dispose();
+    reset();bay.dispose();car.dispose();tracks.dispose();terrain.dispose();gear.dispose();water?.dispose();
     for(const r of [imprint.geometry,imprint.material,sun,rim,fill])r.dispose();
     scene.clear();
   }
   return {update,reset,dispose,scene,step(r){tracks.step(r,planets.find(b=>b.id===r?.id));},
-    get active(){return active;},get shared(){return shared;}};
+    get active(){return active;},get shared(){return shared;},get submerged(){return water?.active??false;}};
 }

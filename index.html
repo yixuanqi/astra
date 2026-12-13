@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="./src/style.css">
   <link rel="stylesheet" href="./src/atlas.css">
   <link rel="stylesheet" href="./src/discovery-hud.css">
+  <link rel="stylesheet" href="./src/research.css">
+  <link rel="stylesheet" href="./src/surface-lab.css">
+  <link rel="stylesheet" href="./src/flight-lab.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -179,11 +182,31 @@
   </section>
   <dialog id="panel" aria-label="ASTRA">
     <button id="close" aria-label="继续飞行">×</button>
+    <section id="research" hidden>
+      <canvas id="labSky" aria-hidden="true" width="1440" height="900"></canvas>
+      <header id="labHeader">
+        <div><h1>科研舱</h1><span>ASTRA　/　LAB</span></div>
+        <nav id="labTabs" aria-label="科研舱">
+          <button data-tab="tree">科技树</button>
+          <button data-tab="archive">科学档案</button>
+          <button data-tab="gear">设备管理</button>
+          <button data-tab="ledger">研究记录</button>
+        </nav>
+        <div id="labWallet"><i></i><b id="labBalance">0</b> TP</div>
+      </header>
+      <div id="labPage"></div>
+      <footer id="labFooter">
+        <span id="labStatus" role="status"></span>
+        <button id="labExit">返回驾驶</button>
+      </footer>
+    </section>
     <section id="book">
       <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
+      <button id="bookLab" class="labDoor">进入科研舱 <kbd>K</kbd></button>
+      <p id="bookLabHint" hidden></p>
       <details id="science">
         <summary>科学发现 <span id="tpTotal"></span></summary>
-        <p>首次扫描、着陆、区域采样与环境观测会积累科技点。研究功能尚未开放。</p>
+        <p id="labSummary">首次扫描、着陆、区域采样与环境观测会积累科技点。</p>
         <div id="tpHistory"></div>
       </details>
       <p id="storage"></p>
@@ -275,6 +298,8 @@
     </section>
     <section id="guide">
       <small>ASTRA　/　飞行设置</small><h1>飞行已暂停</h1>
+      <button id="guideLab" class="labDoor">科研舱 <span id="guideTP"></span><kbd>K</kbd></button>
+      <p id="guideLabHint" hidden></p>
       <nav id="flightTools" aria-label="探索工具">
         <button id="view" title="切换视角 (V)" aria-label="切换视角" aria-keyshortcuts="V" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M2 13Q12-3 22 13Q12 27 2 13Z"/><circle cx="12" cy="12.5" r="3.5"/></svg><span>视角</span>
@@ -311,6 +336,7 @@
             <dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
             <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>M / T</dt><dd>星图 / 预测</dd>
             <dt>按住 F</dt><dd>扫描船首或着陆点</dd><dt>L</dt><dd>观测日志与科技点</dd>
+            <dt>K</dt><dd>科研舱</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
             <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
             <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
           </dl>
@@ -322,11 +348,13 @@
             <dt>W / S</dt><dd>前进 / 倒车</dd><dt>A / D</dt><dd>转向</dd>
             <dt>Shift</dt><dd>加速</dd><dt>X</dt><dd>制动</dd>
             <dt>按住 F</dt><dd>采集样本</dd><dt>L</dt><dd>观测日志</dd>
+            <dt>G</dt><dd>回声测绘</dd><dt>I</dt><dd>投放或收回信标</dd>
+            <dt>V / J</dt><dd>潜浮 / 紧急上浮</dd><dt>[ / ]</dt><dd>调浅 / 调深</dd>
             <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>
             <dt>P</dt><dd>摄影</dd><dt>C</dt><dd>回正视角</dd>
           </dl>
           <p class="touchHelp">方向键和摇杆也能驾驶。拖动环视，滚轮或双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
-          <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。</p>
+          <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。回声测绘和信标需先回舱按 K 研究安装。</p>
         </div>
         <p>按 Esc 或点齿轮打开设置。按 H 隐藏或显示仪表，双击画面也能恢复。摄影时可拖动环视，按 P 返回。</p>
         <p>第一次驾驶或点击星空时会自动开声。飞行时按 U 开关声音，静音选择会保留。菜单和摄影模式会暂停播放，返回飞行后继续。</p>

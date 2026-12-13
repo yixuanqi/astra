@@ -2,6 +2,7 @@ import {capability} from './catalog.mjs';
 import {profile} from './discovery.mjs';
 import {contactRadius} from './recovery.mjs';
 import {chartArt,starfield} from './stellar-art.mjs';
+import {nearestLeg} from './flight-lab.mjs';
 
 const $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -21,6 +22,20 @@ export function createAtlas(bodies,d,mark) {
     groups.get(b.group).push(b);
   }
   const art=chartArt(),buttons=new Map(),touches=new Map();
+  const plot=document.createElement('button');
+  plot.id='starWaypoint';plot.hidden=true;
+  panel.append(plot);
+  let plotting=false;
+  function waypointMode(enabled,message=''){
+    plotting=enabled;
+    plot.hidden=!view?.flightLab?.mapped;
+    plot.setAttribute('aria-pressed',String(enabled));
+    plot.textContent=message||(enabled?'选取青色航迹 · 取消':'◇  标定航点');
+    field.classList.toggle('plotting',enabled);
+  }
+  plot.onclick=()=>{
+    clearSelection();closeSearch();waypointMode(!plotting);paint();
+  };
   let sky,view,selected,detail=false,group=null,lastTap,dragged=false;
   let w,h,cx,cz,scale,base,ox,oy,dirty=false,revision=-1;
   const X=p=>w/2+(p[0]-cx)*scale,Z=p=>h/2+(p[2]-cz)*scale;
@@ -122,6 +137,7 @@ export function createAtlas(bodies,d,mark) {
     card.scrollTop=0;
   }
   function pick(b,expanded=false){
+    waypointMode(false);
     closeSearch();hideHint();selected=b;detail=expanded;d.see(b.id);displayCard();
     const x=X(b.position),y=Z(b.position),r=card.getBoundingClientRect();
     if(x<28||y<80||x>w-28||y>h-72||(x>r.left-20&&y>r.top-20&&y<r.bottom+20)){
@@ -256,6 +272,17 @@ export function createAtlas(bodies,d,mark) {
     if(!touches.delete(e.pointerId))return;
     if(!touches.size)field.classList.remove('dragging');
     if(dragged||e.type!=='pointerup')return;
+    if(plotting){
+      const lab=view.flightLab;
+      const x=cx+(e.clientX-w/2)/scale,z=cz+(e.clientY-h/2)/scale;
+      const near=lab.waypoints.points.find(p=>Math.hypot(X(p.position)-e.clientX,Z(p.position)-e.clientY)<10);
+      const leg=nearestLeg(view.trail,x,z,20/scale);
+      if(near)lab.waypoints.select(near);
+      const point=near||(leg&&lab.mark(leg.position,leg.heading));
+      if(point)waypointMode(false,'◇ 航点 '+point.number+' · 仪器内对准');
+      else waypointMode(true,'请点击青线 · 取消');
+      paint();return;
+    }
     const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-body]');
     if(el && nodes.contains(el))choose(el.dataset.body,e.timeStamp);
     else {clearSelection();paint()}
@@ -434,6 +461,17 @@ export function createAtlas(bodies,d,mark) {
     const list=contacts(),s=view.s;
     const x=X(s.position),y=Z(s.position);
     layout(list,x,y);
+    if(view.flightLab?.mapped){
+      if(plotting)arcPath(view.trail,'#7fffe9');
+      const {points,current}=view.flightLab.waypoints;
+      for(const p of points){
+        const u=X(p.position),v=Z(p.position);
+        ctx.save();ctx.translate(u,v);ctx.rotate(Math.PI/4);
+        ctx.lineWidth=3;ctx.strokeStyle='#061425';ctx.strokeRect(-6,-6,12,12);
+        ctx.lineWidth=1.8;ctx.strokeStyle=p===current?'#ffe09c':'#83e5ee';ctx.strokeRect(-6,-6,12,12);
+        ctx.restore();
+      }
+    }
     const off=x<0||x>w||y<0||y>h;
     if(!off){
       ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(s.forward[0],-s.forward[2]));
@@ -472,10 +510,12 @@ export function createAtlas(bodies,d,mark) {
   window.addEventListener('storage',refresh);
   function close(){
     view=null;touches.clear();lastTap=null;field.classList.remove('dragging');
+    waypointMode(false);
     closeSearch();clearSelection();
   }
   function open(data){
     view=data;filter.value='all';dirty=true;
+    waypointMode(false);
     sky??=starfield();
     resize();
   }
