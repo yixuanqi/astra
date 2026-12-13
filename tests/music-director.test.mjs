@@ -15,7 +15,8 @@ function follow(id,kind,hz) {
   const pilot=(_,s)=>{track(s,command);return command;};
   const state=sim.snapshot(), phases=[], events={};
   rig.resize(hz===60?390:1440,hz===60?844:900);
-  for (let i=0;i<=45*hz;i++) {
+  const seconds=id==='ochre'?102:45;
+  for (let i=0;i<=seconds*hz;i++) {
     if (i) sim.advance(1/hz,pilot);
     sim.snapshot(state);
     rig.update(state,1/hz,true);
@@ -33,7 +34,7 @@ function follow(id,kind,hz) {
   return events.reveal;
 }
 test('B1 powered landings and ring insertion include a single reveal at 30/60/120 Hz',()=>{
-  for (const id of ['blue','drift','rings']) {
+  for (const id of ['blue','drift','rings','ochre']) {
     const times=[30,60,120].map(hz=>follow(id,id==='rings'?'orbit':'land',hz));
     assert.ok(Math.max(...times)-Math.min(...times)<.6,JSON.stringify({id,times}));
   }

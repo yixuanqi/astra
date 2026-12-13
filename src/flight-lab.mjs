@@ -382,20 +382,7 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
   const timing=createTiming();
   let fixed,firstPass,pass,profile,showFirst=false,interruption='';
   let open=false,device,available='',enabled=false,dock,trace,lastDraw=-1,revision=-1;
-  const channels=new Set();
-  function ping(freq){
-    const bus=sound?.scienceBus;
-    if(!bus||bus.context.state!=='running')return;
-    const ctx=bus.context,at=ctx.currentTime;
-    const osc=ctx.createOscillator(),gain=ctx.createGain();
-    osc.frequency.value=freq;gain.gain.setValueAtTime(.0001,at);
-    gain.gain.linearRampToValueAtTime(.085,at+.009);
-    gain.gain.exponentialRampToValueAtTime(.0001,at+.24);
-    osc.connect(gain).connect(bus);
-    channels.add(osc);
-    osc.onended=()=>{osc.disconnect();gain.disconnect();channels.delete(osc)};
-    osc.start(at);osc.stop(at+.25);
-  }
+  const ping=freq=>sound?.sciencePulse(freq);
   function report(tech,result,title){
     if(!result)return;
     const gain=research.complete(tech,result);
@@ -599,12 +586,13 @@ export function createFlightLab({bodies,discovery,research,state,journal,ui,soun
     activate('N2');
   }
   return {update,mark,waypoints,prepareFlyby,noteInterruption,get mapped(){return research.has('N1')},
+    // The receiver is still measuring during the silence between peaks.
+    get listening(){return enabled && (timing.active || (open && device==='P1' && meter.signal));},
     key(code){
       if(code!=='KeyI'||!enabled||!dock)return false;
       toggle();return true;
     },
     dispose(){
-      for(const osc of channels)osc.stop();
       dock?.remove();
     }};
 }

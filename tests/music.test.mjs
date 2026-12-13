@@ -7,8 +7,8 @@ import {createMusic} from '../src/music.mjs';
 import {createVolumes} from '../src/audio.mjs';
 import {musicFiles,scores,sections,phrases,soundtrackFiles,prologue} from '../src/music-score.mjs';
 
-test('all 24 MP3s are stereo, paired and have headroom for their cuts',()=>{
-  assert.equal(new Set(musicFiles).size,24);
+test('all 30 planetary MP3s are stereo, paired and have headroom for their cuts',()=>{
+  assert.equal(new Set(musicFiles).size,30);
   let total=0;
   for (const [id,score] of Object.entries(scores)) {
     assert.ok(score.crest<score.second && score.second<score.settle && score.settle<score.coda);
@@ -89,7 +89,11 @@ function rig() {
       this.end=when+len;
       srcs.add(this);
     },stop(t){this.end=t??ctx.currentTime;}})};
-  const bank={load:()=>({buffers:[{duration:82},{duration:82}]}),clear(){},dispose(){}};
+  const bank={load(id,part){
+    if (id==='title') return {buffers:[{duration:prologue.seconds}]};
+    const [start,end]=sections(id)[part];
+    return {buffers:[{duration:end-start},{duration:end-start}]};
+  },clear(){},dispose(){}};
   const director={update:s=>s,reset(){}};
   const m=createMusic(ctx,[],{},n=>{nodes.add(n);return n;},n=>nodes.delete(n),bank,director);
   function advance(now) {
@@ -98,7 +102,7 @@ function rig() {
   }
   function run(now,phase,id='blue',props={}) {
     advance(now);
-    m.update({phase,id,approach:0,coverage:.4,recoveries:0,...props});
+    m.update({phase,id,approach:0,coverage:.4,recoveries:0,...props},null,null,props.measuring);
     assert.ok(nodes.size<=12 && srcs.size<=4);
     return m.metrics;
   }
@@ -258,7 +262,7 @@ test('the stereo prologue is shipped beside, and distinct from, all planetary st
     return readFileSync(new URL('../'+path,import.meta.url));
   });
   assert.deepEqual(soundtrackFiles,[...musicFiles,prologue.file]);
-  assert.equal(new Set(soundtrackFiles).size,25);
+  assert.equal(new Set(soundtrackFiles).size,31);
   const item=bank.load('title','title');
   await item.ready;
   assert.deepEqual(calls,[prologue.file]);
@@ -275,7 +279,7 @@ test('time spent watching or replaying the title cannot consume a first encounte
   const loaded=[],load=bank.load;
   bank.load=(id,part)=>{
     loaded.push([id,part]);
-    return id==='title'?{buffers:[{duration:prologue.seconds}]}:load();
+    return load(id,part);
   };
   for(let i=0;i<800;i++)m.preview();
   assert.deepEqual(loaded,[['title','title']]);
@@ -324,7 +328,7 @@ test('the lens opens on the organ without repeating the ocean piano, then restor
 test('late acceleration uses a bridge and open space cannot replay the ocean intro',()=>{
   const {m,run,bank}=rig(),loaded=[];
   const load=bank.load;
-  bank.load=(id,part)=>{loaded.push([id,part]);return load();};
+  bank.load=(id,part)=>{loaded.push([id,part]);return load(id,part);};
   run(0,'distant');
   run(12,'distant');
   assert.equal(run(18,'distant').musicVoices,0);
@@ -335,5 +339,114 @@ test('late acceleration uses a bridge and open space cannot replay the ocean int
   assert.equal(run(40,'space',null).musicCue,'space');
   assert.notEqual(loaded.at(-1)[0],'blue');
   assert.equal(loaded.at(-1)[1],'rest');
+  m.dispose();
+});
+
+test('the short Ochre master preserves its piano for approach and leaves the landing room to breathe',()=>{
+  const {run,m,srcs,starts,nodes}=rig();
+  assert.deepEqual(sections('ochre'),{opening:[0,11],panorama:[8,28],rest:[25,38]});
+  assert.equal(run(0,'distant','ochre').musicTrack,'ochre');
+  const [bed,lead]=[...srcs];
+  assert.ok(bed.level.value>0);
+  assert.equal(lead.level.value,0);
+  assert.equal(run(1,'approach','ochre').musicStarts,1);
+  assert.ok(lead.level.value>0);
+  assert.equal(run(5,'reveal','ochre').musicCue,'reveal');
+  assert.equal(run(10.5,'near','ochre').musicStarts,2);
+  assert.equal(run(13,'surface','ochre').musicVoices,2);
+  const first=starts.at(-1);
+  assert.ok(first.offset+first.len<=13 && first.len>9);
+  assert.equal(run(18,'surface','ochre').musicVoices,1);
+  assert.ok([...srcs].at(-1).level.value>0);
+  assert.equal(run(38,'surface','ochre').musicVoices,0);
+  assert.equal(run(82,'surface','ochre').musicCue,'surface');
+  assert.equal([...srcs].at(-1).level.value,0);
+  assert.equal(run(150,'surface','ochre').musicCue,'surface');
+  assert.ok([...srcs].at(-1).level.value>0);
+  assert.ok(starts.at(-1).len<first.len);
+  m.dispose();
+  assert.equal(nodes.size,0);
+});
+
+test('a distant Ochre encounter can go quiet before the first piano, and revisits retain cooldown',()=>{
+  const {run,srcs,starts,m}=rig();
+  run(0,'distant','ochre');
+  run(6,'distant','ochre');
+  assert.equal(run(14,'distant','ochre').musicVoices,0);
+  assert.equal(run(21,'approach','ochre').musicCue,'approach');
+  assert.ok([...srcs].at(-1).level.value>0);
+  assert.equal(run(29,'reveal','ochre').musicCue,'reveal');
+  const first=starts.at(-1);
+  run(30,'space',null);
+  assert.equal(run(39,'reveal','ochre',{revisit:true}).musicCue,'near');
+  run(50,'space',null);
+  assert.equal(run(129,'reveal','ochre',{revisit:true}).musicCue,'reveal');
+  assert.ok(starts.at(-1).offset>first.offset);
+  m.dispose();
+});
+
+test('open space rotates short instrumental beds with silence for half an hour and releases nodes',()=>{
+  const {run,m,srcs,starts,nodes}=rig();
+  const ids=new Set();
+  let prior=null,serial=0,end;
+  for(let t=0;t<=1800;t+=.25){
+    const s=run(t,'space',null);
+    if(!s.musicTrack) assert.equal(nodes.size,0);
+    if(s.musicStarts===serial) continue;
+    serial=s.musicStarts;
+    assert.equal(s.musicCue,'space');
+    assert.notEqual(s.musicTrack,prior);
+    assert.equal([...srcs].at(-1).level.value,0);
+    const {len,when}=starts.at(-1);
+    assert.ok(len>=6 && len<=12);
+    if(prior) assert.ok(when-end>=30 && when-end<=55);
+    ids.add(s.musicTrack);
+    prior=s.musicTrack;
+    end=when+len;
+  }
+  assert.deepEqual(ids,new Set(['rings','ochre','drift']));
+  assert.ok(serial>25 && serial<50);
+  m.dispose();
+  assert.equal(nodes.size,0);
+});
+
+test('instrument readings suppress late space decodes and release drones without suppressing planet music',()=>{
+  const {run,m,bank,nodes}=rig();
+  const ready=bank.load;
+  bank.load=()=>({buffers:null});
+  run(0,'space',null);
+  bank.load=ready;
+  assert.equal(run(1,'space',null,{measuring:true}).musicStarts,0);
+  assert.equal(run(2,'space',null).musicStarts,0);
+  const first=run(6,'space',null);
+  assert.equal(first.musicCue,'space');
+  assert.equal(run(7,'space',null,{measuring:true}).musicTrack,'');
+  assert.equal(run(8,'space',null).musicVoices,0);
+  assert.equal(nodes.size,0);
+  const next=run(8.1,'approach',first.musicTrack,{measuring:true});
+  assert.equal(next.musicCue,'approach');
+  assert.equal(next.musicStarts,2);
+  m.dispose();
+});
+
+test('an unavailable ambient pair is skipped without repeating the last bed',()=>{
+  const {run,m,bank}=rig();
+  const ready=bank.load;
+  const first=run(0,'space',null).musicTrack;
+  const missing=new Set();
+  bank.load=(id,part)=>{
+    if(!missing.size) missing.add(id);
+    return missing.has(id)?null:ready(id,part);
+  };
+  let last=first,changes=0;
+  for(let t=12;t<=300;t++){
+    const s=run(t,'space',null);
+    if(s.musicStarts<=changes+1) continue;
+    assert.notEqual(s.musicTrack,last);
+    assert.ok(!missing.has(s.musicTrack));
+    last=s.musicTrack;
+    changes++;
+  }
+  assert.ok(changes>=4);
   m.dispose();
 });

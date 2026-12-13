@@ -1,4 +1,5 @@
 import {sr,N,sin,arr,tau,freq,rand,sym,clamp,ease,halls,finish} from './hall.mjs'
+import {scores} from '../../src/music-score.mjs'
 import {saveStems} from './output.mjs'
 import {main,send,swell,chord,felt,lead,leadSend} from './voices.mjs'
 export {sr,N,sin,arr,tau,freq,rand,sym,clamp,ease,main,send,swell,chord,felt}
@@ -68,10 +69,12 @@ export function pipes(t,n,d,v,attack,rel,p=0,shine=.58,shift=0) {
 
 export function render(id,points,params,options={}) {
   const {limit=4.3,level=.857,out=73.5,cut=24,process}=options
+  const end=scores[id].seconds
+  if (!(out<end) || points.at(-1)[0]!==end) throw Error('Invalid score length for '+id)
   halls(main,send,lead,leadSend,params)
   for (const bus of [main,lead]) {
     process?.(bus)
-    finish(bus,out,cut)
+    finish(bus,out,cut,end)
   }
   const originalBlue=id==='blue'
   let peak=0
@@ -94,5 +97,5 @@ export function render(id,points,params,options={}) {
   if (!originalBlue) {
     for (const x of [...main,...lead])for (let i=0;i<N;i++)x[i]*=scale
   }
-  saveStems(id,main,lead,originalBlue?scale:1)
+  saveStems(id,main,lead,originalBlue?scale:1,end*sr)
 }

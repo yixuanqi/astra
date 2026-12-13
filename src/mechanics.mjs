@@ -3,10 +3,31 @@ import {createMechanicalMotion} from './mechanical-motion.mjs';
 
 const voiceLimit=8;
 
-export function createMechanics(ctx,destination,track,release) {
+// Indexed by surfaceField.zone. The motor follows axle/propeller speed,
+// while the contact layer follows the material under the vehicle.
+// [material, buffer, relative level, relative playback rate]
+const surfaces={
+  ochre:[
+    ['basalt','gravel',.54,1.18],['ridge','sediment',.84,1.23],
+    ['gravel','gravel',1.58,1.02],['river','sediment',1.13,.82],
+    ['rock','gravel',.67,1.24],['sand','sediment',.93,1.42],
+  ],
+  drift:[
+    ['ice','ice',1.01,1.08],['crack','ice',1.28,.77],
+    ['snow','sediment',.81,.79],['crystal','ice',1.2,1.34],['snow','sediment',.96,.62],
+  ],
+  blue:[
+    ['sea','water',.79,.87],['sea','water',1.18,.94],
+    ['sea','water',.93,1.01],['foam','water',1.12,1.18],['foam','water',1.28,1.36],
+  ],
+};
+const submerged=['sub','water',.56,.57];
+const contactLoops=['gravel','sediment','ice','water'];
+
+export function createMechanics(ctx,destination,track,release,onCue=()=>{}) {
   const bank=new Map(),loops=new Map(),voices=new Set();
   const motion=createMechanicalMotion(play);
-  let lastStroke=-Infinity,disposed=false,count=0,last='',recovery,worker;
+  let groundName='',lastStroke=-Infinity,disposed=false,count=0,last='',recovery,worker;
   function cache(name,channels) {
     if(!bank.has(name)) {
       const sample=ctx.createBuffer(2,channels[0].length,sampleRate);
@@ -61,6 +82,7 @@ export function createMechanics(ctx,destination,track,release) {
     voices.add(make(name,level,rate,pan));
     last=name;
     count++;
+    onCue(name);
   }
   function texture(name,level,rate) {
     let v=loops.get(name);
@@ -101,12 +123,21 @@ export function createMechanics(ctx,destination,track,release) {
     texture('sleeve',1.8*gear,.82+.31*gear);
     texture('carriage',1.13*lid+1.37*rail,.84+.27*lid+.62*rail);
     const drive=Math.max(roll,.25*Math.abs(turn));
-    texture('wheel',drive*(transfer?2.35:.89),.54+.73*drive);
+    const afloat=water && !transfer;
+    const vertical=Math.min(1,Math.abs(rover?.dive?.vertical??0)/12);
+    const prop=Math.max(drive,vertical);
+    texture('wheel',afloat?0:drive*(transfer?2.35:.89),.54+.73*drive);
+    texture('propeller',afloat?prop:0,.73+.58*prop);
     const ground=transfer?0:roll*(.94+.19*Math.abs(turn));
-    const rock=rover?.id==='ochre';
-    texture('ice',water||rock?0:ground,.64+.65*roll);
-    texture('gravel',rock?ground:0,.59+.82*roll);
-    texture('water',water?ground:0,.76+.36*roll);
+    const material=rover?.dive ? submerged : surfaces[rover?.id]?.[rover?.zone];
+    groundName=material && ground>.005 ? material[0] : '';
+    // setTargetAtTime reaches 95% in ~80 ms. The short slope on the
+    // high road only lasts 0.35 s and can be traversed in reverse.
+    for(const name of contactLoops) {
+      if(material && name===material[1]) {
+        texture(name,ground*material[2],(.63+.71*roll)*material[3]);
+      } else texture(name,0,1);
+    }
     texture('receiver',scan>0?1.05+.28*Math.sin(scan*Math.PI*4):0,1+.5*scan);
     // The sampling head reaches the surface at 1/9 of its stroke.
     const contact=Math.max(0,Math.min(1,(sample*9-1)*2));
@@ -117,6 +148,7 @@ export function createMechanics(ctx,destination,track,release) {
     return ctx.currentTime-lastStroke<1.95 ? .46 : 0;
   }
   function reset() {
+    groundName='';
     lastStroke=-Infinity;
     motion.reset();
     for(const v of [...voices,...loops.values()]) {
@@ -127,7 +159,7 @@ export function createMechanics(ctx,destination,track,release) {
   }
   return {
     update,warm,reset,
-    get metrics(){return {mechCue:last,mechCount:count,mechVoices:voices.size,mechLoops:loops.size,mechBuffers:bank.size};},
+    get metrics(){return {mechCue:last,mechGround:groundName,mechCount:count,mechVoices:voices.size,mechLoops:loops.size,mechBuffers:bank.size};},
     dispose(){
       disposed=true;
       worker?.terminate();

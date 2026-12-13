@@ -37,10 +37,10 @@ function session(id='blue',stride=1) {
 }
 
 test('both directions follow hatch, full rail travel and the actual axle contacts at 10–120 Hz',()=>{
-  for(const id of ['blue','drift']) for(const stride of [1,2,4,12]) {
+  for(const id of ['blue','drift','ochre']) for(const stride of [1,2,4,12]) {
     const {run,events,car,motion,max}=session(id,stride);
     run(duration);
-    assert.deepEqual(events,['hatchOpen','railOut',id==='blue'?'waterTouch':'iceTouch','axle','axle','railIn','hatchLock']);
+    assert.deepEqual(events,['hatchOpen','railOut',id==='blue'?'waterTouch':id==='ochre'?'rockTouch':'iceTouch','axle','axle','railIn','hatchLock']);
     assert.deepEqual(motion,{...silent,water:id==='blue'});
     assert.ok(max.lid>.8 && max.rail>.8 && max.roll>.25);
     events.length=0;

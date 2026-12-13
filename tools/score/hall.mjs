@@ -1,4 +1,7 @@
-export const sr=32000, seconds=82, N=sr*seconds, tau=2*Math.PI, arr=(n=N)=>new Float32Array(n)
+import {scores} from '../../src/music-score.mjs'
+
+// Shared buffers fit the longest score. Each piece has its own fade and export length.
+export const sr=32000, seconds=Math.max(...Object.values(scores).map(s=>s.seconds)), N=sr*seconds, tau=2*Math.PI, arr=(n=N)=>new Float32Array(n)
 export const audio=()=>[arr(),arr()], freq=n=>440*2**((n-69)/12)
 export const clamp=x=>Math.max(0, Math.min(1,x)), ease=x=>(x=clamp(x), x*x*(3-2*x))
 let rng=0xABC57AB
@@ -72,9 +75,9 @@ function hall(input,out,{rt=9,level=.65,early=.21,pre=.052,low=100,damp=.36}={})
   }
 }
 
-export function finish(a,startOut=72,low=26) {
+export function finish(a,startOut=72,low=26,end=seconds) {
   for (let x of a) {
     hp(x,low);hp(x,low)
-    for (let i=0;i<N;i++)x[i]*=ease(i/sr/.06)*ease((seconds-i/sr)/(seconds-startOut))
+    for (let i=0;i<N;i++)x[i]*=ease(i/sr/.06)*ease((end-i/sr)/(end-startOut))
   }
 }

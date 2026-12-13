@@ -1,10 +1,14 @@
-# ASTRA · 星海漫游　v0.9.0「星海律动」
+# ASTRA · 星海漫游　v0.10.0「听见星海」
 
 **[在线游玩 ASTRA](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。七组、十个观测对象共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## 听见星海
+
+按 **M** 标记 **ASTR-010**，按 **O** 选择它尝试降落，引导模式下按住 **G**。沿途听离子云、冰晶、暗尘和星风的变化。抵达后按 **E** 放车，试着从谷底开上高脊，再停稳听风。沧蓝星的水流和岩拱、静夜流浪星的冰层与雪脊也有各自的声音。[试听路线与混音说明](docs/29-soundscapes.md)
 
 ## 星海律动
 
@@ -54,7 +58,7 @@
 
 ## 听见星球
 
-在片头点「开启声音」，可以听到独立序曲《初航》。玻璃琴和合唱掠过地平线，停在主菜单时只演奏一次。点「重播片头」会从头播放画面和序曲，沿用当前的静音和音量设置。出发后，沧蓝星用钢琴回应，暮光黑洞从低音管风琴开始，靠近才展开管弦乐。静夜流浪星和织环星分别保留《永夜微光》和《众神之环》。
+在片头点「开启声音」，可以听到独立序曲《初航》。玻璃琴和合唱掠过地平线，停在主菜单时只演奏一次。点「重播片头」会从头播放画面和序曲，沿用当前的静音和音量设置。出发后，沧蓝星用钢琴回应，暮光黑洞从低音管风琴开始，靠近才展开管弦乐。静夜流浪星和织环星分别保留《永夜微光》和《众神之环》。赭岩星的新主题《风过古河床》由钢琴、弦乐和圆号演奏。
 
 选择出发方式也会启用声音。直接驾驶时，第一次推进、点火或轻点星空也会开启声音。按 **U** 随时切换静音，或按 **Esc**、点齿轮进入设置。退出菜单后恢复播放。也可直接打开[实飞录音](https://yixuanqi.github.io/astra/listen/)分段试听。「音量」可单独调节音乐、环境音和机械音。主动选择静音后，下次进入仍保持静音。三项都为零时可点「恢复音量」。靠近、环绕和着陆会改变旋律与伴奏。短暂环视时音乐继续，飞离时主旋律先淡去，伴奏随后收尾。长时间停留会自然留白。
 
@@ -116,7 +120,7 @@ npx playwright install chromium
 npm run verify
 ```
 
-`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。`npm run test:atlas`、`npm run test:persistence` 和 `npm run test:rover` 分别验证星图与扫描、旧档恢复、盲降与采样。`npm run test:research` 验证科研舱、回声湾潜航、两站授时、赭岩星调查、双弧掠行和触屏接管。`npm run test:music` 验证四条航线及实际音频输出。`npm run test:mechanical` 在海面和冰面检查动作同步、独立混音与静音。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。在有显卡的本机，可设置环境变量 `ASTRA_RENDERER=hardware` 后执行相同的完整回归。执行 `npm run test:navigation-cost` 检查飞行和掠行预测的主线程占用。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
+`npm test` 运行源码、快照、物理与单元测试。`npm run check` 运行构建与原始浏览器回归。`npm run test:atlas`、`npm run test:persistence` 和 `npm run test:rover` 分别验证星图与扫描、旧档恢复、盲降与采样。`npm run test:research` 验证科研舱、回声湾潜航、两站授时、赭岩星调查、双弧掠行和触屏接管。`npm run test:music` 验证五条航线及实际音频输出。`npm run test:mechanical` 在海面和冰面检查动作同步、独立混音与静音。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。在有显卡的本机，可设置环境变量 `ASTRA_RENDERER=hardware` 后执行相同的完整回归。执行 `npm run test:navigation-cost` 检查飞行和掠行预测的主线程占用。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
 
 [GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十三组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
 

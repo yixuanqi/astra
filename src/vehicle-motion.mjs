@@ -36,7 +36,7 @@ export function createVehicleMotion(emit) {
       if(rail && !extension) emit('railIn',1,-.05);
       // Front axle descending or rear axle backing onto the incline.
       // Match the spring compression peaks in buggy.mjs.
-      if(range<.064 && travel>=.064) emit(s.water?'waterTouch':'iceTouch',1,.14);
+      if(range<.064 && travel>=.064) emit(s.water?'waterTouch':s.id==='ochre'?'rockTouch':'iceTouch',1,.14);
       if(range<.074 && travel>=.074) emit('axle',.81,-.16,1.15);
       if(range<.084 && travel>=.084) emit('axle',.96,.15,.93);
       if(range>.084 && travel<=.084) emit('board',1,.12);

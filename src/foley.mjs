@@ -8,7 +8,8 @@ const smooth=x=>x*x*(3-2*x);
 
 export const textures=Object.freeze({
   exhaust:2.37, jets:1.49, sleeve:1.12, carriage:.89, wheel:1.31,
-  ice:2.08, gravel:1.63, water:2.29, receiver:.86, pump:1.23, drill:1.13,
+  ice:2.08, gravel:1.63, sediment:1.52, water:2.29, propeller:1.68,
+  receiver:.86, pump:1.23, drill:1.13,
 });
 
 export function renderFoley(name) {
@@ -118,12 +119,14 @@ export function renderFoley(name) {
       wheel:[[114,2,.72],[268,3.1,.32],[646,2.4,.26],[1530,2.7,.092]],
       water:[[184,1.3,.72],[545,1.8,.57],[1260,1.2,.38],[3750,1,.094]],
       gravel:[[161,2,.63],[421,1.6,.48],[1080,1.3,.28],[2260,2,.13]],
+      sediment:[[133,1.6,.72],[315,1.9,.48],[681,1.3,.21],[1498,2,.09]],
+      propeller:[[96,1.3,.81],[238,2,.41],[529,1.6,.19],[1227,2,.056]],
       ice:[[292,1.8,.65],[905,1.6,.28],[1780,2.2,.3],[3860,1.8,.18]],
       receiver:[[327,5,.19],[658,7,.13],[1330,5,.077],[3110,1.6,.03]],
       pump:[[117,2,.43],[317,4,.36],[849,2.1,.29],[2600,1.8,.12]],
       drill:[[183,3,.44],[511,3,.32],[1309,3,.27],[3020,1,.13]],
     };
-    const motor={carriage:138,sleeve:159,wheel:96,receiver:329.628,pump:147,drill:223}[name];
+    const motor={carriage:138,sleeve:159,wheel:96,propeller:72,receiver:329.628,pump:147,drill:223}[name];
     const duration=length/sr;
     for(const pan of [-.61,.61]) {
       for(const [hz,q,a] of layers[name]) {
@@ -140,6 +143,13 @@ export function renderFoley(name) {
         });
       }
     }
+    if(name==='sediment') {
+      // Repeated compression under the tread with no hard, ringing grit.
+      for(let x=.02;x<duration-.21;x+=.068+.067*random()) {
+        puff(x,335+random()*385,1.7,.19,.019,random()-.5,.019);
+      }
+    }
+    if(name==='propeller') grains(0,duration-.12,94,.012,true);
     if(name==='gravel') grains(0,duration-.12,120,.019,false);
     if(name==='ice' || name==='drill') grains(0,duration-.12,330,.012,false);
     if(name==='water' || name==='pump') grains(0,duration-.12,480,.01,true);
@@ -253,6 +263,11 @@ export function renderFoley(name) {
       puff(.004,637,2,.13,.017,.12,.003);
       snap(.013,1.31,.013,-.1);
       break;
+    case 'rockTouch':
+      mode(0,111,.23,.05,.06,42,.004);
+      puff(.008,322,1.5,.24,.023,.17,.008);
+      grains(.019,.28,31,.019,false);
+      break;
     case 'iceTouch':
       mode(.005,209,.29,.038,.1,71,.008);
       grains(0,.46,88,.026,false);
@@ -333,7 +348,7 @@ export const foleyURL=import.meta.url;
 export const cues=Object.freeze([
   'ignite','launch','jet','cutoff','gearOpen','gearLock','gearUp','gearStow',
   'waterLand','iceLand','rockLand','settle','hatchOpen','hatchLock','railOut','railIn',
-  'board','axle','iceTouch','waterTouch','roverStop','bump','scan','discovery',
+  'board','axle','rockTouch','iceTouch','waterTouch','roverStop','bump','scan','discovery',
   'probe','waterSample','iceSample','rockSample','retract',
 ]);
 

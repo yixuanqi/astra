@@ -200,3 +200,60 @@ test('a burst of scan requests reuses buffers, caps voices and releases active s
   assert.equal(running.size,0);
   assert.equal(sound.metrics.mechBuffers,0);
 });
+
+test('pressed and released wheels follow local gravel, sand, frozen snow and water at equal speed',()=>{
+  const live=new Set(),running=new Set(),fired=[];
+  const param=()=>({value:0,setTargetAtTime(v,at,tau){
+    assert.ok(Number.isFinite(v) && tau>0);
+    this.value=v;
+  }});
+  const node=()=>({
+    gain:param(),playbackRate:param(),pan:param(),connect(n){this.out=n;return n;},
+    start(){running.add(this);},stop(){running.delete(this);},
+  });
+  const ctx={createGain:node,createBufferSource:node,createStereoPanner:node,currentTime:0,
+    createBuffer(channels,frames){return {frames,copyToChannel(){}};}};
+  const sound=createMechanics(ctx,node(),n=>{live.add(n);return n;},n=>live.delete(n),cue=>fired.push(cue));
+  const shape=name=>[...running].find(src=>src.loop && src.buffer.frames===Math.round(textures[name]*sampleRate));
+  for(const [id,tags] of [
+    ['ochre',['basalt','ridge','gravel','river','rock','sand']],
+    ['drift',['ice','crack','snow','crystal','snow']],
+    ['blue',['sea','sea','sea','foam','foam']],
+  ]) {
+    const s={...silent(),landed:id};
+    const car={id,phase:'drive',speed:.21,turn:0,tick:0,water:id==='blue',departureTick:0,sampleSeq:0};
+    function draw(zone,dt=.1){
+      car.zone=zone;
+      car.tick+=12;
+      s.tick+=12;
+      ctx.currentTime+=dt;
+      sound.update(s,car);
+      return sound.metrics.mechGround;
+    }
+    for(let i=0;i<tags.length;i++)assert.equal(draw(i),tags[i]);
+    assert.ok(shape(car.water?'propeller':'wheel'));
+    if(id==='ochre'){
+      draw(3);
+      assert.ok(shape('sediment').out.gain.value>0 && shape('gravel').out.gain.value===0);
+      car.speed=-.21;
+      assert.equal(draw(2),'gravel');
+      assert.ok(shape('gravel').out.gain.value>0 && shape('sediment').out.gain.value===0);
+      draw(2,.4);
+      assert.equal(shape('sediment'),undefined);
+    } else if(id==='blue'){
+      const spray=shape('water').playbackRate.value;
+      car.dive={depth:24,vertical:0};
+      assert.equal(draw(4),'sub');
+      assert.ok(shape('water').playbackRate.value<spray*.6 && !shape('wheel'));
+    }
+    car.speed=0;
+    assert.equal(draw(1),'');
+    draw(1,.5);
+    assert.equal(sound.metrics.mechLoops,0);
+    assert.deepEqual(fired,['roverStop']);
+    fired.length=0;
+    sound.reset();
+    assert.equal(live.size+running.size,0);
+  }
+  sound.dispose();
+});

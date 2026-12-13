@@ -546,9 +546,9 @@ function start() {
     if (!photo) {
       ui.update(state,rover.state?parked:command,nose,navigation.safeBody);
       roverUI.update(state,command);
-      sound.update(state,rig.camera,rover.state);
     }
     flightLab.update(!rover.state && !photo && !clean && !paused && !lost && !opening?.active);
+    if (!photo) sound.update(state,rig.camera,rover.state,flightLab.listening);
     if (hud.dataset.tp!==String(research.balance)) hud.dataset.tp=research.balance;
     if (metrics) {
       hud.dataset.groundedView=ground.shared;

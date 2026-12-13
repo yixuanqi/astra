@@ -114,6 +114,30 @@ const ridges = [
   ['dawn',  507, -48, -48, 195, 63,-.44, .68, 'wind'],
   ['dawn',  945,  58,  28, 155, 29, .39, .31, 'ice'],
 ];
+
+// Keep the same cloud-to-world transform for the sky and the receiver.
+// Each observer makes its own frames once, even without a WebGL context.
+export function createLaneFrames(bodies) {
+  const frames = [];
+  const skyUp = new V(0,1,0);
+  for (const [id,distance,x,y,length,width,roll,slant,key] of ridges) {
+    const body = bodies.find(b=>b.id===id);
+    if (!body) continue;
+    const forward = new V().fromArray(body.position).normalize();
+    const right = new V().crossVectors(forward,skyUp).normalize();
+    const up = new V().crossVectors(right,forward);
+    const center = forward.clone().multiplyScalar(distance).addScaledVector(right,x).addScaledVector(up,y);
+    const axis = right.clone().multiplyScalar(Math.cos(roll)).addScaledVector(up,Math.sin(roll))
+      .addScaledVector(forward,slant).normalize();
+    const vertical = up.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right,-Math.sin(roll));
+    const depth = new V().crossVectors(axis,vertical);
+    const frame = new T.Matrix4().makeBasis(axis,vertical,depth)
+      .scale(new V(length,width,width*.82)).setPosition(center);
+    frames.push({key,center,frame});
+  }
+  return frames;
+}
+
 // Emission in display values; the fourth channel is the dust extinction.
 const palette = {
   ion:    [.19,.74,1.,.30],
@@ -192,22 +216,10 @@ function clouds(scene,bodies,field,random) {
       }
     `,
   });
-  const mesh = new T.InstancedMesh(geometry,material,ridges.length);
+  const frames = createLaneFrames(bodies);
+  const mesh = new T.InstancedMesh(geometry,material,frames.length);
   const colors = [], knots = [], points = [], glints = [];
-  const skyUp = new V(0,1,0);
-  for (const [id,distance,x,y,length,width,roll,slant,key] of ridges) {
-    const body = bodies.find(b=>b.id===id);
-    if (!body) continue;
-    const forward = new V().fromArray(body.position).normalize();
-    const right = new V().crossVectors(forward,skyUp).normalize();
-    const up = new V().crossVectors(right,forward);
-    const center = forward.clone().multiplyScalar(distance).addScaledVector(right,x).addScaledVector(up,y);
-    const axis = right.clone().multiplyScalar(Math.cos(roll)).addScaledVector(up,Math.sin(roll))
-      .addScaledVector(forward,slant).normalize();
-    const vertical = up.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right,-Math.sin(roll));
-    const depth = new V().crossVectors(axis,vertical);
-    const frame = new T.Matrix4().makeBasis(axis,vertical,depth)
-      .scale(new V(length,width,width*.82)).setPosition(center);
+  for (const {key,center,frame} of frames) {
     mesh.setMatrixAt(colors.length/4,frame);
     const hue = palette[key];
     colors.push(...hue);

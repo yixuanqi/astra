@@ -29,6 +29,7 @@ await replay('timing',{
     assert.ok(await q('button[data-device="P2"]').isHidden());
     await hit('#flExtract');await step(45);
     await step(310,'Shift');await step(50,'x');await step(110);
+    assert.equal((await state()).listening,'false','muted flight leaves the music director alone');
     for(let i=0;i<6;i++)await hit('#flMore');
     await step(2);await hit('#flExtract');await step(2);
     assert.equal((await state()).tp,'24');
@@ -37,7 +38,17 @@ await replay('timing',{
     await hit('button[data-device="P2"]');await step(2);
     assert.equal((await state()).tp,'0');
     assert.doesNotMatch(await q('#flightLabPanel').innerText(),/弦音|绯纱/);
-    await hit('#flTimeRecord');await step(101,'x');
+    // Listen to both peaks with the instrument open. A fresh deep-space
+    // phrase must not restart during the 4.8 second gap.
+    if((await state()).sound!=='true')await key('u');
+    await step(2);
+    await hit('#flTimeRecord');await step(12,'x');
+    assert.equal((await state()).listening,'true');
+    await step(30,'x');
+    assert.equal((await state()).listening,'true');
+    assert.notEqual((await state()).musicCue,'space');
+    await step(59,'x');
+    assert.equal((await state()).listening,'false');
     const a=await shot('station-a');
     assert.match(await q('#flTitle').innerText(),/A 到达/);
     assert.ok(await q('#flTimeRecord').isDisabled());

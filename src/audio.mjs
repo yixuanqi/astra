@@ -2,6 +2,9 @@ import {flightConfig} from './tuning.mjs';
 import {Vector3} from 'three';
 import {createMechanics} from './mechanics.mjs';
 import {createMusic} from './music.mjs';
+import {createLaneAudio} from './lane-audio.mjs';
+import {createSurfaceAudio} from './surface-audio.mjs';
+import {createSoundFocus} from './audio-focus.mjs';
 import {retarget} from './envelope.mjs';
 
 export const levels=Object.freeze({music:.84,environment:.5,mechanical:.54});
@@ -29,8 +32,10 @@ export function createVolumes(storage=()=>localStorage) {
 // Loading a preference must never start a context or download a score.
 export function createAudio(bodies) {
   const mix=createVolumes(),buses={},live=new Set();
-  let ctx,master,music,cabin,mechanics,air,filter,drift,source,pan;
-  let focus=1,onGround=false,enabled=false,paused=false,disposed=false,freezeAtEnd;
+  let ctx,master,music,cabin,mechanics,air,source,pan,lanes,surface,focus;
+  let gearLevel=1,enabled=false,paused=false,disposed=false,freezeAtEnd;
+  let lastTick=-1,recoveries,lastPing,nextPing=0,listening=false;
+  const pulses=new Map();
   let notify=()=>{};
   const relative=new Vector3(),right=new Vector3();
   function track(node) { live.add(node); return node; }
@@ -55,27 +60,32 @@ export function createAudio(bodies) {
       bus.gain.value=value;
       bus.connect(master);
     }
+    const bed=track(ctx.createGain()),score=track(ctx.createGain());
+    bed.connect(buses.environment);
+    score.connect(buses.music);
+    focus=createSoundFocus(ctx,score,bed,mix.values);
     cabin=track(ctx.createGain());
-    cabin.connect(buses.music);
+    cabin.connect(score);
     music=createMusic(ctx,bodies,cabin,track,release);
     pan=track(ctx.createStereoPanner());
-    pan.connect(buses.environment);
+    pan.connect(bed);
     source=tone(220,'sine',pan);
-    mechanics=createMechanics(ctx,buses.mechanical,track,release);
+    mechanics=createMechanics(ctx,buses.mechanical,track,release,foregroundCue);
     if (mix.values.mechanical>0) mechanics.warm();
     const buffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
     const noise=buffer.getChannelData(0);
     for (let i=0;i<noise.length;i++) noise[i]=Math.random()*2-1;
     const loop=track(ctx.createBufferSource());
-    filter=track(ctx.createBiquadFilter());
+    lanes=createLaneAudio(ctx,bodies,bed,track,release,buffer);
+    surface=createSurfaceAudio(ctx,bodies,bed,track,release,buffer);
+    const filter=track(ctx.createBiquadFilter());
     loop.buffer=buffer;
     loop.loop=true;
     filter.frequency.value=650;
     loop.connect(filter);
     air=track(ctx.createGain());
     air.gain.value=0;
-    drift=track(ctx.createStereoPanner());
-    filter.connect(air).connect(drift).connect(buses.environment);
+    filter.connect(air).connect(bed);
     loop.start();
   }
   function setVolume(name,value) {
@@ -84,6 +94,10 @@ export function createAudio(bodies) {
     if (!ctx || disposed) return;
     buses[name].gain.setTargetAtTime(mix.values[name],ctx.currentTime,.028);
     if (name==='music' && value<=0) music.reset();
+    if (value<=0 && name!=='music') {
+      clearPulses(name);
+      if(name==='environment') resetEnvironment();
+    }
     if (name==='mechanical') {
       if (value>0) mechanics.warm();
       else mechanics.reset();
@@ -128,10 +142,61 @@ export function createAudio(bodies) {
     // sees a running engine on its first frame and misses the ignition.
     if (on && !enabled && mix.values.mechanical>0 && Number.isFinite(state.gear)) mechanics.update(state,rover);
     enabled=on;
-    if (!enabled) {music.reset();mechanics.reset();}
+    if (!enabled) {
+      music.reset();mechanics.reset();
+      clearPulses();resetEnvironment();
+    }
     gate(on);
   }
-  let lastPing, nextPing=0;
+  function resetEnvironment() {
+    lanes.reset();
+    surface.reset();
+    air.gain.setTargetAtTime(0,ctx.currentTime,.025);
+    source.level.setTargetAtTime(0,ctx.currentTime,.025);
+  }
+  function foregroundCue(name) {
+    switch(name) {
+      case 'discovery': case 'waterSample': case 'iceSample': case 'rockSample':
+        focus.hold('mechanical',.76);
+        break;
+      case 'rockLand': case 'waterLand': case 'iceLand': case 'bump':
+      case 'scan': case 'probe':
+        focus.hold('mechanical',.36);
+    }
+  }
+  function clearPulses(bus) {
+    if(!ctx)return;
+    for(const [osc,voice] of pulses){
+      if(bus && voice.bus!==bus)continue;
+      osc.stop();
+      voice.close();
+    }
+    if(bus!=='environment')nextPing=0;
+    focus.clear(bus);
+  }
+  // Both instrument families use the same lifecycle. A return still in
+  // flight must not sound on the next world, or after a mute/pause.
+  function pulse(bus,hz,at,peak,attack,decay) {
+    const osc=track(ctx.createOscillator()),env=track(ctx.createGain());
+    osc.frequency.value=hz;
+    env.gain.setValueAtTime(0,at);
+    env.gain.linearRampToValueAtTime(peak,at+attack);
+    env.gain.exponentialRampToValueAtTime(.0001,at+decay);
+    osc.connect(env).connect(buses[bus]);
+    function close() {
+      osc.onended=null;
+      pulses.delete(osc);
+      release(osc);release(env);
+    }
+    pulses.set(osc,{bus,close});
+    osc.onended=close;
+    osc.start(at);osc.stop(at+.25);
+  }
+  function sciencePulse(hz) {
+    if(!enabled || paused || disposed || !mix.values.environment || ctx.state!=='running')return;
+    focus.hold('environment',.36);
+    pulse('environment',hz,ctx.currentTime,.085,.009,.24);
+  }
   function echoPulse(ping) {
     const now=ctx.currentTime;
     if(now<nextPing || !mix.values.mechanical)return;
@@ -139,31 +204,38 @@ export function createAudio(bodies) {
     // Sonify the round trip with a stretched delay. The displayed depths
     // are read from the terrain, independent of audio timing or mute state.
     const delay=.085+Math.min(.32,ping.depth*(ping.water ? .004 : .006));
-    for(const offset of [0,delay]){
-      const at=now+offset,osc=track(ctx.createOscillator()),env=track(ctx.createGain());
-      osc.frequency.value=(ping.water?880:658)*(offset ? .75 : 1);
-      env.gain.setValueAtTime(0,at);
-      env.gain.linearRampToValueAtTime(offset ? .052 : .072,at+.006);
-      env.gain.exponentialRampToValueAtTime(.0001,at+(offset ? .23 : .105));
-      osc.connect(env).connect(buses.mechanical);
-      osc.onended=()=>{release(osc);release(env);};
-      osc.start(at);osc.stop(at+.25);
-    }
+    focus.hold('mechanical',delay+.23);
+    const hz=ping.water?880:658;
+    pulse('mechanical',hz,now,.072,.006,.105);
+    pulse('mechanical',hz*.75,now+delay,.052,.006,.23);
   }
-  function update(state,camera,rover) {
+  function update(state,camera,rover,receiving=false) {
+    listening=!!(enabled && !paused && receiving && mix.values.environment);
     const ping=rover?.echoPing, fresh=ping && ping!==lastPing;
     lastPing=ping;
     if (!enabled || paused || disposed || ctx.state!=='running') return;
-    if(fresh)echoPulse(ping);
-    if (mix.values.music>0) music.update(state,camera,rover);
-    const foreground=mix.values.mechanical>0 ? mechanics.update(state,rover) : 0;
-    // Give the struts room under the crescendo without changing the score
-    // or the player's volume. A music-only mix bypasses this entirely.
-    const targetLevel=1-foreground*Math.min(1,mix.values.mechanical/.54);
-    if (targetLevel!==focus) {
-      cabin.gain.setTargetAtTime(targetLevel,ctx.currentTime,targetLevel<focus ? .48 : .82);
-      focus=targetLevel;
+    if(lastTick>=0 && (state.tick<lastTick || recoveries!==state.recoveries)){
+      clearPulses();
+      resetEnvironment();
     }
+    lastTick=state.tick;
+    recoveries=state.recoveries;
+    if(fresh)echoPulse(ping);
+    const foreground=mix.values.mechanical>0 ? mechanics.update(state,rover) : 0;
+    const scanning=state.scan && state.focusId && state.scanProgress<1;
+    const sampling=rover?.phase==='drive' && rover.progress>0 && rover.progress<1 && !rover.sampled;
+    if((scanning || sampling) && !focus.active) focus.hold('mechanical',.26);
+    // Do not start a new ambient phrase in the gap between two P1/P2
+    // pulses. Only the audible peaks themselves duck an existing theme.
+    if(mix.values.music>0) music.update(state,camera,rover,focus.active || listening);
+    const targetLevel=1-foreground*Math.min(1,mix.values.mechanical/.54);
+    if (targetLevel!==gearLevel) {
+      cabin.gain.setTargetAtTime(targetLevel,ctx.currentTime,targetLevel<gearLevel ? .48 : .82);
+      gearLevel=targetLevel;
+    }
+    if(!mix.values.environment)return;
+    lanes.update(state,camera);
+    surface.update(state,rover);
     const t=ctx.currentTime;
     const speed=Math.hypot(...state.velocity),e=state.environment;
     const friction=state.sliding ? Math.min(1,speed/2) : 0;
@@ -172,20 +244,7 @@ export function createAudio(bodies) {
     const splash=contact && !['manual','land','skim'].includes(contact.kind) ? Math.exp(-age*5) : 0;
     const noise=.065*e.atmosphere*Math.min(1,speed)+.15*e.cloud+.19*state.peaks.ring+
       .1*state.peaks.pressure+.07*e.belt+.11*e.stream+.12*friction;
-    // Let the shore breathe through the rests in the score. Reuse the
-    // existing air path. No engine or wheel loops run on a parked vehicle.
-    const sea=state.landed==='blue',ice=state.landed==='drift',desert=state.landed==='ochre';
-    const swell=.5+.5*Math.sin(1.12*t+.79*Math.sin(.41*t));
-    const dive=rover?.dive;
-    const wash=dive ? .075+.025*swell+.009*Math.abs(dive.vertical) :
-      sea ? .019+.071*swell**2 : ice ? .009+.019*(.5+.5*Math.sin(.61*t)) : desert ? .013+.016*swell : 0;
-    if (wash || onGround) {
-      filter.frequency.setTargetAtTime(dive ? 155+150*Math.exp(-dive.depth/9)+9*Math.abs(dive.vertical) :
-        sea ? 480+1130*swell : ice ? 1050-420*swell : desert ? 440+450*swell : 650,t,.32);
-      drift.pan.setTargetAtTime(wash ? .39*Math.sin(.67*t) : 0,t,.43);
-    }
-    onGround=!!wash;
-    air.gain.setTargetAtTime(noise+.28*splash+wash,t,.05);
+    air.gain.setTargetAtTime(noise+.28*splash,t,.05);
     let best=0,target;
     for (const b of bodies) {
       if (!(b.audioRange || b.scanRange)) continue;
@@ -227,14 +286,21 @@ export function createAudio(bodies) {
     set onChange(listener){notify=listener;},
     get paused(){return paused;},
     get enabled(){return enabled;},
-    get scienceBus(){return enabled && !paused && !disposed ? buses.environment : null;},
+    sciencePulse,
     get running(){return enabled && ctx.state==='running';},
     get nodes(){return live.size;},
-    get metrics(){return {...music?.metrics,...mechanics?.metrics};},
-    pause(value){paused=value;gate();notify();},
+    get metrics(){return {...music?.metrics,...mechanics?.metrics,...lanes?.metrics,...surface?.metrics,
+      backgroundGain:focus?.gain??1,instrumentVoices:pulses.size,listening};},
+    pause(value){
+      if(value && !paused)clearPulses();
+      paused=value;gate();notify();
+    },
     dispose(){
       disposed=true;
       cancelFreeze();
+      clearPulses();
+      lanes?.dispose();
+      surface?.dispose();
       music?.dispose();
       mechanics?.dispose();
       for (const node of live) release(node);

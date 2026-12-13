@@ -1,5 +1,6 @@
 import {Quaternion,Vector3} from 'three';
 import {firstContact} from './recovery.mjs';
+import {scores} from './music-score.mjs';
 import {flightConfig} from './tuning.mjs';
 
 // Decisions use simulation seconds and radii. The listener may look around,
@@ -10,7 +11,7 @@ const settings = Object.freeze({
 const space = Object.freeze({id:null,phase:'space',coverage:0,approach:0,revisit:false});
 
 export function createMusicDirector(bodies) {
-  const themes = bodies.filter(b=>['blue','hole','drift','rings'].includes(b.id)).map(body=>({body,visited:false,rearmRange:0}));
+  const themes = bodies.filter(b=>Object.hasOwn(scores,b.id)).map(body=>({body,visited:false,rearmRange:0}));
   const eye = [], lens = new Quaternion(), v = new Vector3();
   let active, pending, pendingSince, failedAt, revealed, revisit, phase, recoveries, last, departed;
 

@@ -50,7 +50,11 @@ await replay('dive',{
     await page.setViewportSize({width:1100,height:660});await step(2);
     await down('w');await step(53);await shot('shelf');
     await until(s=>s.passage==='1',60,1);await shot('entrance');
-    await until(s=>s.passage==='2',45,1);await shot('arch');
+    await until(s=>s.passage==='2',45,1);const arch=await shot('arch');
+    assert.equal(arch.surfaceId,'blue');
+    assert.equal(arch.surfaceArch,'1');
+    assert.ok(+arch.surfaceDepth>8 && +arch.surfaceEcho>.4);
+    assert.equal(arch.mechGround,'sub');
     await until(s=>s.passage==='3',45,1);await up('w');await step(5,'x');
     const exit=await shot('far-side');
     assert.equal(+exit.tp,paid+24);
