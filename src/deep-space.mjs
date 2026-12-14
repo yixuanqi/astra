@@ -109,7 +109,7 @@ export function createReceiverAlerts(deep,tell){
     if(s.tick<next)return;
     next=s.tick+flightConfig.stepHz/2;
     if(deep.fix){
-      if(!nearby&&!deep.visited&&length(diff(s.position,source))<=20){
+      if(!nearby&&!deep.visited&&deep.nearby(s)){
         nearby=true;tell('进入回声源近场 · 按 M 在深空星图复测射电');
       }
       return;
@@ -125,24 +125,60 @@ export function createReceiverAlerts(deep,tell){
   };
 }
 
-export function createDeepSpace({installed,record,read,write,archive,changed,prefix,observable=()=>true}){
+export function createDeepSpace({installed,record,read,write,archive,changed,prefix,refresh,retire,observable=()=>true}){
   const root=prefix+'deep:'+layoutId+':',scans=new Map();
-  let first=null,close=null,hypothesis=false,selected='';
-  const fix=()=>record('P3');
+  let first=null,close=null,hypothesis=false,selected='',cached=null;
+  const fix=()=>record('P3')??null;
+  const bearings=()=>!installed('P3')?[]:fix()?[fix().a,fix().b]:first?[first]:[];
   const collected=(id,band)=>scans.has(id+':'+band)&&(band==='visible'||installed('S3'));
   const ready=()=>!!fix()&&collected('blue','radio')&&collected('drift','radio');
   const near=r=>!!snapshot(r)&&length(diff(r.position,source))<=20;
+  const nearby=s=>!!fix()&&!s?.recoveryFailed&&near(s);
   const response=(ok,message,points=0)=>({ok,message,points});
-  function restore(){
+  const update=()=>{cached=null;changed()};
+  function restore(reset=false){
+    if(reset){
+      scans.clear();first=close=null;hypothesis=false;update();
+    }
     for(const target of skyTargets)for(const band of bands){
       const k=target.id+':'+band.id;
       if(scans.has(k))continue;
       const sample=read(root+k,r=>!!snapshot(r));
-      if(sample){scans.set(k,snapshot(sample));changed()}
+      if(sample){scans.set(k,snapshot(sample));update()}
     }
+    const wasFirst=first,wasClose=close,wasSolved=hypothesis;
     if(!first)first=bearing(read(root+'bearing',r=>!!bearing(r)));
     if(!close)close=snapshot(read(root+'near',near));
     if(!hypothesis)hypothesis=read(root+'case',v=>v==='remote')==='remote';
+    if(first!==wasFirst||close!==wasClose||hypothesis!==wasSolved)update();
+  }
+  // A verdict whose evidence has gone missing must not become true just by
+  // filling the gap. Do this only at a player's repair, never during replay.
+  function retireOrphans(){
+    if(hypothesis&&!ready()){retire(root+'case');hypothesis=false;update()}
+    if(close&&!fix()){retire(root+'near');close=null;update()}
+  }
+  function trace(id,sample,local=false){
+    if(!sample||!installed('S3'))return null;
+    const {strength,period,values}=spectrum(id,'radio',sample);
+    return frozen({id,band:'radio',...sample,strength,period,values:frozen(values),
+      ...(local?{distance:length(diff(sample.position,source))}:{})});
+  }
+  // Only replay the original poses when the dossier is requested and the
+  // underlying evidence has changed. Flight and passive alerts need no plots.
+  function caseFile(){
+    const hasS3=installed('S3'),hasP3=installed('P3'),multispectral=!!record('S3');
+    if(cached&&cached.fix===fix()&&cached.hasS3===hasS3&&cached.hasP3===hasP3&&
+        cached.multispectral===multispectral)return cached;
+    const traces=frozen(Object.fromEntries(['signal','blue','drift'].map(id=>[id,trace(id,scans.get(id+':radio'))])));
+    const infrared=collected('signal','ir'),stations=frozen(bearings());
+    const present={S3:hasS3,ir:infrared,signal:traces.signal,P3:hasP3,
+      first:stations[0],second:stations[1],blue:traces.blue,drift:traces.drift};
+    const missing=frozen(Object.keys(present).filter(k=>!present[k]));
+    const near=fix()?trace('signal',close,true):null;
+    cached=frozen({traces,near,fix:fix(),bearings:stations,missing,ready:ready(),
+      solved:ready()&&hypothesis,visited:!!near,infrared,hasS3,hasP3,multispectral});
+    return cached;
   }
   function measurement(tech,r){
     if(r?.id!=='space'||!validTime(r.tick))return null;
@@ -154,63 +190,81 @@ export function createDeepSpace({installed,record,read,write,archive,changed,pre
     if(tech==='P3'){
       const result=triangulate(first,r.b);
       if(!result||r.tick!==result.b.tick)return null;
+      // Older records may omit the duplicate first station. If supplied,
+      // it must agree with the independent log, even after a clock reset.
+      if(r.a!==undefined&&(!snapshot(r.a)||r.a.tick!==first.tick||
+          r.a.position.some((n,i)=>n!==first.position[i])))return null;
       return {tech,id:'space',tick:r.tick,...result};
     }
     return null;
   }
   function observe(id,band,s){
+    refresh();
     if(!observable(id))return response(false,'当前设备尚未探测到这处信号');
     const pose=snapshot(s),signal=pose&&spectrum(id,band,pose);
     if(!signal||s.recoveryFailed)return response(false,'接收器未就绪');
     if(band!=='visible'&&!installed('S3'))return response(false,'请先在科研舱安装 S3 多谱成像');
-    // Another tab can have committed the other band before a storage event.
-    restore();
     const key=id+':'+band;
     const repeat=scans.has(key);
-    if(!repeat){scans.set(key,pose);write(root+key,pose);changed()}
-    const sample=id==='signal'&&band==='radio'&&near(s)&&fix();
-    if(sample&&!close){close=pose;write(root+'near',pose);changed()}
+    const measuring=id==='signal'&&band!=='visible'&&!record('S3');
+    if((measuring&&(!repeat||scans.has('signal:ir')&&scans.has('signal:radio')))||
+        (!repeat&&band==='radio'&&(id==='blue'||id==='drift')))retireOrphans();
+    if(!repeat){scans.set(key,pose);write(root+key,pose);update()}
+    const sample=id==='signal'&&band==='radio'&&nearby(s);
+    if(sample&&!close){close=pose;write(root+'near',pose);update()}
     let points=0,completed=false;
-    if(id==='signal'&&installed('S3')&&!record('S3')){
+    if(measuring){
       const r=measurement('S3',{id:'space',tick:s.tick});
-      if(r){points=archive(r);completed=true}
+      // Repair can re-enable an existing, funded P3 in the same save.
+      if(r){points=archive(r);completed=true;refresh()}
     }
     const note=sample?'近场复测已归档 · 按 K 查看科学档案':completed?'波段差异图已归档 · 按 K 查看深空研究':
       (repeat?'已有记录':'已记录')+(signal.period?' · 周期 '+signal.period.toFixed(1)+' 秒':' · 相对强度 '+signal.strength);
     return response(true,note,points);
   }
   function locate(s){
+    refresh();
     if(!installed('P3'))return response(false,'请先安装 P3 双站测向');
-    restore();
     if(fix())return response(true,'已定位 · 可标记回声源');
     if(s?.landed||s?.sliding||s?.warning||s?.recoveryFailed)return response(false,'请在安全的太空航段测向');
     const station=bearing(s);
     if(!station)return response(false,'当前位置无法测向');
     if(!first){
-      first=station;write(root+'bearing',snapshot(first));changed();
+      retireOrphans();
+      first=station;write(root+'bearing',snapshot(first));update();
+      refresh();
+      if(fix())return response(true,'首站与原测向记录一致，双站交点已恢复');
       return response(true,'第一站已记录 · 横向飞离至少 48 u 后再测');
     }
     const r=measurement('P3',{id:'space',tick:s.tick,b:station});
     if(!r)return response(false,length(diff(first.position,s.position))<48?
       '基线不足 48 u · 飞远后再测':'两条测向线过于接近 · 请侧向飞行');
+    retireOrphans();
     const points=archive(r);
     return response(true,'双站已定位 · 可前往回声源或在 K 对照冰海信号',points);
   }
   function verify(id){
-    restore();
+    refresh();
     if(!ready())return response(false,'还需双站定位与冰、海两份射电记录');
-    if(id!=='remote')return response(false,'所选周期与 7.2 秒不符，请再核对测向交点');
-    if(!hypothesis){hypothesis=true;write(root+'case','remote');changed()}
+    if(id==='ice'||id==='ocean'){
+      const period=id==='ice'?periods.drift:periods.blue;
+      return response(false,(id==='ice'?'冰层':'海洋')+'背景周期为 '+period+' 秒，与信号的 '+periods.signal+
+        ' 秒不符。双站交点也在这处背景之外。');
+    }
+    if(id!=='remote')return response(false,'请先选择一种解释');
+    if(!hypothesis){hypothesis=true;write(root+'case','remote');update()}
     return response(true,'方位和节律均指向独立的远处信号，成因尚不明确。');
   }
-  return {restore,measurement,preview:spectrum,observe,locate,verify,has:collected,
-    get bearings(){return !installed('P3')?[]:fix()?[fix().a,fix().b]:first?[first]:[]},
-    get fix(){return fix()??null},
+  return {restore,measurement,preview:spectrum,observe,locate,verify,has:collected,nearby,retireOrphans,
+    get caseFile(){return caseFile()},
+    get bearings(){return bearings()},
+    get fix(){return fix()},
     get solved(){return ready()&&hypothesis},
     get visited(){return !!(fix()&&close)},
     get destinations(){return fix()?cruiseStops:cruiseStops.slice(0,2)},
     get target(){return selected},
     select(id){
+      if(id==='signal')refresh();
       if(id!==''&&!this.destinations.some(d=>d.id===id))return false;
       if(id===selected)return true;
       selected=id;changed();return true;

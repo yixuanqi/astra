@@ -40,10 +40,11 @@ export function createAtlas(bodies,d,mark) {
   let angularBaseline=null;
   let sky,view,selected,detail=false,group=null,lastTap,dragged=false;
   const deep=createDeepAtlas(panel,bodies,d);
-  $('deepSky').onclick=()=>{
+  function observe(target){
     closeSearch();hideHint();waypointMode(false);
-    deep.open(view,sky);
-  };
+    deep.open(view,sky,target);
+  }
+  $('deepSky').onclick=()=>observe();
   let w,h,cx,cz,scale,base,ox,oy,dirty=false,revision=-1;
   const X=p=>w/2+(p[0]-cx)*scale,Z=p=>h/2+(p[2]-cz)*scale;
   const gap=b=>Math.round(distance(view.s.position,b.position))+' u';
@@ -558,6 +559,7 @@ export function createAtlas(bodies,d,mark) {
   function resize(){
     if(!view || !map.clientWidth || !map.clientHeight)return;
     if(w===map.clientWidth&&h===map.clientHeight&&!dirty)return;
+    touches.clear();lastTap=null;field.classList.remove('dragging');
     const first=dirty;
     dirty=false;w=map.clientWidth;h=map.clientHeight;
     const dpi=clamp(window.devicePixelRatio||1,1.5,2);
@@ -589,7 +591,7 @@ export function createAtlas(bodies,d,mark) {
     sky??=starfield();
     resize();
   }
-  return {open,close,dispose(){
+  return {open,observe,close,dispose(){
     deep.dispose();
     observer.disconnect();window.removeEventListener('storage',refresh);
   }};

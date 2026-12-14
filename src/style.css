@@ -1,4 +1,12 @@
 *{box-sizing:border-box}
+:root {
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+  --safe-width:calc(100vw - var(--safe-left) - var(--safe-right));
+  --safe-height:calc(100dvh - var(--safe-top) - var(--safe-bottom));
+}
 #listenStart{position:absolute;z-index:8;display:flex;align-items:center;justify-content:center;left:50%;top:max(14px,3.5vh,env(safe-area-inset-top));transform:translateX(-50%);padding:4px;background:#071426ed;box-shadow:0 4px 28px #02091a6b;border:1px solid #9ecae555;border-radius:30px;white-space:nowrap;pointer-events:auto}
 #listenStart:not([hidden])+#bearing{visibility:hidden}
 #hud[data-paused=true] #listenStart,#hud.roving #listenStart,#hud:has(#flightPlan:not([hidden])) #listenStart{display:none}
@@ -16,6 +24,7 @@
 body{margin:0;background:#050914;color:#f5faff;font:14px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;overscroll-behavior:none;user-select:none;overflow:hidden;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 #space,#hud{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#space,#hud,#opening{height:100dvh}
 #space{cursor:grab}#space:active{cursor:grabbing}
 #hud{pointer-events:none;background:linear-gradient(#01051273,transparent 19%,transparent 74%,#010610c4);text-shadow:0 1px 7px #030d21}
 /* A lost WebGL canvas can become an opaque white surface. */
@@ -55,6 +64,19 @@ kbd{font:12px/1.6 ui-monospace,Consolas,monospace;display:inline-block;text-alig
 #touch{display:none}
 dialog{border:1px solid var(--line);padding:32px;width:min(500px,94vw);background:linear-gradient(140deg,#15283bea,#080f1af7);color:white;border-radius:22px;backdrop-filter:blur(24px);max-height:91dvh}
 dialog::backdrop{background:#01061474}
+#panel:is([data-section=guide],[data-section=planner],[data-section=book]):modal {
+  inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  max-width:calc(var(--safe-width) - 12px);
+  max-height:min(96dvh,calc(var(--safe-height) - 8px));
+  overscroll-behavior:contain;
+}
+/* Put the whole split pane (including both independently scrolling columns)
+   inside the cutout. The local atlas keeps its screen-space origin at 0,0. */
+#panel:is([data-section=galactic],[data-section=outposts],[data-section=routes]):modal {
+  inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  width:var(--safe-width);height:var(--safe-height);
+  --pad:clamp(12px,2vw,24px);
+}
 dialog h1{font-size:24px;letter-spacing:.1em;font-weight:500;margin:8px 0 14px}
 dialog p{line-height:1.85;color:#bfd2e2;font-size:14px}
 dialog small{color:var(--gold)}#close{position:absolute;right:14px;top:14px;width:42px;font-size:23px;border:0;background:transparent}
@@ -93,10 +115,13 @@ article small{letter-spacing:.04em}
   dl{font-size:11px;gap:6px}
 }
 @media(max-height:500px){
-  :root{--bottom:12px}
+  :root{--bottom:max(12px,var(--safe-bottom) + 4px)}
   #scan{left:auto;transform:none;right:calc(100px + var(--gap))}
   #stick{width:88px;height:88px}
   #message{top:20%}#caution{top:28%}
+}
+@media(max-width:560px),(max-height:450px){
+  #listenStart {right:max(8px,var(--safe-right))}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 /* The mode indicator is also the entry to settings on keyboard-free devices. */
@@ -274,12 +299,18 @@ dialog button{touch-action:manipulation}
 /* The paused menu hosts the tools. Flight and ground controls share one guide. */
 #panel[data-section=guide] {width:min(534px,94vw);padding:22px 25px;overscroll-behavior:contain}
 #guide h1 {font-size:21px;margin:3px 0 14px}
+#guide > small {letter-spacing:.1em}
 #flightTools {display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
 #flightTools button {min-width:0;padding:9px 0;gap:5px;flex-direction:column;font-size:12px;
   background:#0b1c307d;border-radius:13px;letter-spacing:.04em}
 #flightTools button:hover,#flightTools button:focus-visible {background:#17344b}
 #flightTools button[aria-pressed=true] {background:#18495568}
 #flightTools #plan[aria-pressed=true] {background:#65491e69}
+#guideLinks {display:flex;gap:7px;margin-top:8px;grid-column:1/-1}
+#guideLinks button {min-width:0;flex:1;padding:0 2px;font-size:13px;min-height:38px;color:#cce6ff}
+#guideLinks button:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--ice);background:#123947}
+#guide #screenNotice {grid-column:1/-1;margin:5px 0 0;text-align:center;color:var(--gold);font-size:12px}
+#screenNotice:empty {display:none}
 #panel.roving #flightTools {grid-template-columns:repeat(5,1fr)}
 #instructions {margin:12px 0 14px;padding:0 12px;border-block:1px solid #b3d9ff29}
 #instructions summary {display:flex;align-items:center;gap:8px;min-height:44px;
@@ -316,6 +347,7 @@ dialog button{touch-action:manipulation}
   #mixer {gap:12px;padding:7px 9px 0;font-size:12px}
 }
 @media(max-width:360px) {
+  #guide > small {font-size:10px;letter-spacing:0}
   #mixer {gap:9px;padding-inline:7px;font-size:11px}
 }
 #mixer input:focus-visible {outline:1px solid var(--ice);outline-offset:2px}
@@ -345,6 +377,8 @@ dialog button{touch-action:manipulation}
   #flightTools button {padding-block:6px;gap:3px}
   #instructions {margin:7px 0}
   #instructions summary {min-height:40px}
+  #guideLinks {margin-top:6px;gap:5px}
+  #guideLinks button {min-height:36px;font-size:12px}
 }
 @media(max-width:510px) and (max-height:720px) {
   #panel[data-section=guide] {padding:10px 11px}
@@ -358,10 +392,12 @@ dialog button{touch-action:manipulation}
   #panel[data-section=guide] {width:min(94vw,812px);padding:10px 18px}
   #panel[data-section=guide] #close {top:9px}
   #guide {display:grid;grid-template-columns:1fr 1fr;column-gap:18px;
-    grid-template-areas:"label label" "title title" "tools modes" "tools help" "manual options" "return options";
+    grid-template-areas:"label label" "title title" "tools modes" "tools help" "manual options" "return options" "links links" "status status";
     align-items:start}
   #guide > small {grid-area:label}
   #guide h1 {grid-area:title}
+  #guideLinks {grid-area:links}
+  #guide #screenNotice {grid-area:status}
   #flightTools {grid-area:tools;grid-template-columns:repeat(4,1fr);gap:6px}
   #panel:not(.roving) #flightTools #hide {grid-column:span 2}
   #flightTools button {flex-direction:row;gap:6px}
@@ -378,15 +414,16 @@ dialog button{touch-action:manipulation}
   #mixer {padding-top:4px}
   #mixer input {height:32px}
   #guide dl {grid-template-columns:auto 1fr}
-  #panel.roving #guide {grid-template-areas:"label label" "title title" "tools options" "manual options" "return options"}
+  #panel.roving #guide {grid-template-areas:"label label" "title title" "tools options" "manual options" "return options" "links links" "status status"}
 }
-@media(min-width:720px) and (max-height:380px) {
-  #panel[data-section=guide] {padding-block:6px;max-height:98dvh}
+@media(min-width:720px) and (max-height:410px) {
+  #guide > small {position:absolute;top:14px;left:148px;letter-spacing:.07em}
+  #guide:has(#screenNotice:not(:empty)) > small {visibility:hidden}
+  #guide #screenNotice {position:absolute;grid-area:auto;left:148px;top:10px;margin:0}
+  #guide h1 {line-height:32px}
   #panel[data-section=guide] #close {top:1px}
+  #panel[data-section=guide] {padding-block:6px}
   #guide #modeHelp {margin:3px 0;padding:3px 8px}
-}
-@media(min-width:720px) and (max-height:360px) {
-  #guide > small {display:none}
 }
 @media(pointer:coarse),(max-width:760px) {
   #burn kbd {display:none}
@@ -724,7 +761,7 @@ dialog button{touch-action:manipulation}
   #openingSlate{bottom:65px}
   #titleNav button{min-height:44px}
 }
-@media(max-height:360px){#openingSlate{bottom:6vh}#opening h1{margin-bottom:3vh}#titleNav button{min-height:36px}}
+@media(max-height:360px){#openingSlate{bottom:max(6dvh,var(--safe-bottom))}#opening h1{margin-bottom:3dvh}#titleNav button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){#titleNav button{transition:none}}
 
 /* N2 compares only the selected encounter. Keep the mode switch and back action reachable. */

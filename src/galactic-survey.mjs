@@ -4,7 +4,7 @@ import {snapshot} from './deep-space.mjs';
 const channels=[450,550,680,940];
 const stars=new Map(sector.bodies.filter(b=>b.kind==='star').map(b=>[b.id,b]));
 const gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-const reception=system=>system.index<3?'':system.index<6?'S3':'S4';
+export const reception=system=>system.index<3?'':system.index<6?'S3':'S4';
 
 // Four synthetic colour bands. The blue/red ratio cancels the size of
 // the star and our distance. Their absolute scale then gives the range.

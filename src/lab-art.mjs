@@ -168,6 +168,7 @@ export function plate(k){
 }
 
 const grains=[[32,28],[66,26],[23,54],[51,50],[75,59],[44,78]];
+export function grainPosition(i){return {x:grains[i][0],y:grains[i][1]}}
 export function grain(sample,i) {
   const ice=sample.id==='drift'||sample.id==='prism';
   const shape=(i+Number(sample.key.split(':').at(-1)))%3;
@@ -183,14 +184,14 @@ export function grain(sample,i) {
     const facets=['M14 10 21 24 33 5M21 24 36 46M6 29 21 24 48 23',
       'M9 22 30 21 45 16M5 28 30 26 46 22M7 34 32 32 48 28',
       'M15 13 25 19 36 8M25 19 29 39 40 40M17 41 29 39 31 50'][shape];
-    return {x:grains[i][0],y:grains[i][1],label,
+    return {...grainPosition(i),label,
       svg:'<svg viewBox="0 0 54 54" aria-hidden="true" style="transform:rotate('+(31*i+7)+'deg)">'+
         '<path d="'+outline+'" fill="currentColor" fill-opacity=".27"/><path d="'+facets+'"/></svg>'};
   }
   const n=ice?[6,12,8][shape]:[36,14,5][shape];
   const radius=j=>ice?13+(shape===1?j%2*11:2):16+Math.cos(j*2.6)*3;
   const body=polyline(n+1,(_,j)=>[27+radius(j%n)*Math.cos(j*tau/n),27+radius(j%n)*Math.sin(j*tau/n)*(shape===1?.6:1)]);
-  return {x:grains[i][0],y:grains[i][1],label:(ice?['六角晶片','放射状晶簇','多面冰晶']:['环形颗粒','梭形薄片','棱状晶粒'])[shape],
+  return {...grainPosition(i),label:(ice?['六角晶片','放射状晶簇','多面冰晶']:['环形颗粒','梭形薄片','棱状晶粒'])[shape],
     svg:'<svg viewBox="0 0 54 54" aria-hidden="true" style="transform:rotate('+(31*i+7)+'deg)"><polygon points="'+body+'" fill="currentColor" fill-opacity=".18"/><circle cx="24" cy="28" r="4"/><path d="M16 20l8-6 9 3M29 39l6-4"/></svg>'};
 }
 

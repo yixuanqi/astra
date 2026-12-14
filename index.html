@@ -19,6 +19,10 @@
   <link rel="stylesheet" href="./src/voyage.css">
   <link rel="stylesheet" href="./src/outpost.css">
   <link rel="stylesheet" href="./src/galactic.css">
+  <link rel="stylesheet" href="./src/welcome.css">
+  <link rel="stylesheet" href="./src/strata.css">
+  <link rel="stylesheet" href="./src/micro.css">
+  <link rel="stylesheet" href="./src/ice.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -75,6 +79,11 @@
       <span id="soundHint" role="status">驾驶时自动开启</span>
     </div>
     <div id="bearing"><span id="heading">000°</span><div class="scale"></div></div>
+    <aside id="coach" hidden aria-label="新手引导">
+      <div aria-live="polite"><b id="coachTitle"></b><span id="coachTip"></span></div>
+      <button id="coachTry"></button>
+      <button id="skipGuide" aria-label="跳过新手引导">跳过</button>
+    </aside>
     <div id="aim" class="reticle" aria-hidden="true"><i></i></div>
     <div id="drift" hidden></div>
     <div id="sight" hidden></div>
@@ -217,6 +226,12 @@
         <button id="bookOutposts" class="labDoor" aria-keyshortcuts="1">星际前哨 <kbd>1</kbd></button>
       </div>
       <p id="bookLabHint" hidden></p>
+      <button id="logCase"><b>冰海回声</b><span></span><i aria-hidden="true">↗</i></button>
+      <button id="bookStrata" aria-controls="strataDesk" aria-expanded="false"></button>
+      <button id="logMicro"><b>生命微光</b><span></span><i aria-hidden="true">↗</i></button>
+      <button id="bookIce" aria-controls="iceDesk" aria-expanded="false"></button>
+      <section id="iceDesk" aria-label="冰下世界" hidden></section>
+      <section id="strataDesk" aria-label="时间的痕迹" hidden></section>
       <details id="science">
         <summary>科学发现 <span id="tpTotal"></span></summary>
         <p id="labSummary">首次扫描、着陆、区域采样与环境观测会积累科技点。</p>
@@ -324,7 +339,7 @@
       </div>
     </section>
     <section id="guide">
-      <small>ASTRA　/　飞行设置</small><h1>飞行已暂停</h1>
+      <small>ASTRA　/　<span data-version></span></small><h1>飞行已暂停</h1>
       <button id="guideLab" class="labDoor">科研舱 <span id="guideTP"></span><kbd>K</kbd></button>
       <p id="guideLabHint" hidden></p>
       <nav id="flightTools" aria-label="探索工具">
@@ -350,6 +365,13 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H3v5m13-5h5v5M3 15v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="1.5"/></svg><span>隐藏仪表</span>
         </button>
       </nav>
+      <nav id="guideLinks" aria-label="航行辅助">
+        <button id="replayGuide">新手引导</button>
+        <button id="openSave">存档备份</button>
+        <button id="openFeedback">玩家反馈</button>
+        <button id="fullscreen" aria-pressed="false">全屏</button>
+      </nav>
+      <p id="screenNotice" role="status"></p>
       <details id="instructions">
         <summary>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.2-1.5 2.4M12 16.7v.1"/></svg>
@@ -366,7 +388,7 @@
             <dt>飞行中 Y</dt><dd>星际航线与返航</dd><dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
             <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>T</dt><dd>预测航迹</dd>
             <dt>按住 F</dt><dd>扫描船首或着陆点</dd><dt>L</dt><dd>观测日志与科技点</dd>
-            <dt>K</dt><dd>科研舱、星际精炼与冰海回声档案</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
+            <dt>K</dt><dd>科研舱、星际精炼及科学档案 → 冰海回声</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
             <dt>M</dt><dd>星图 → 深空，切换波段与双站测向</dd>
             <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
             <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
@@ -432,6 +454,39 @@
       </div>
     </section>
     <button id="resume">继续飞行</button>
+  </dialog>
+  <dialog id="saveDesk" class="desk" aria-labelledby="saveTitle">
+    <header><h1 id="saveTitle">存档备份</h1><small data-version></small><button id="closeSave">返回</button></header>
+    <p>进度只保存在当前浏览器、当前站点。更换设备、切换站点或清除数据前，请下载一份备份。</p>
+    <p>包含安全航迹、观测、样本、科研、前哨和在途补给。继续航行会回到安全点，驾驶偏好和音量留在本机。</p>
+    <div class="deskButtons">
+      <button id="exportSave" class="primary">导出进度</button>
+      <button id="chooseSave">选择备份文件</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+    <p id="saveNotice" role="status"></p>
+    <section id="savePreview" aria-label="导入预览" hidden>
+      <h2>导入预览</h2>
+      <p id="saveSummary"></p>
+      <p>确认后将替换本站当前进度并重新加载。请先导出原进度，关闭其他版本的游戏页面。</p>
+      <div class="deskButtons">
+        <button id="cancelImport">取消导入</button><button id="confirmImport">确认替换并重载</button>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="feedbackDesk" class="desk" aria-labelledby="feedbackTitle">
+    <header><h1 id="feedbackTitle">玩家反馈</h1><small data-version></small><button id="closeFeedback">取消</button></header>
+    <p>哪一步让你困惑？写下当时的操作和预期。复制后可贴到试玩页评论或发给开发者，本页不会自动发送。</p>
+    <label for="feedbackInput">复现步骤与感受</label>
+    <textarea id="feedbackInput" rows="3" maxlength="2400" placeholder="我在……按了……希望……实际看到……"></textarea>
+    <div class="optIn">
+      <label><input id="includeDevice" type="checkbox">附浏览器和画面设置</label>
+      <label><input id="includeLog" type="checkbox">附探索摘要</label>
+    </div>
+    <label for="feedbackPreview">复制预览</label>
+    <textarea id="feedbackPreview" rows="4" readonly></textarea>
+    <div class="deskButtons"><button id="copyFeedback" class="primary">复制反馈</button></div>
+    <p id="feedbackNotice" role="status"></p>
   </dialog>
   <noscript>请启用 JavaScript 与 WebGL 2 来驾驶小火箭。</noscript>
   <script type="module" src="./src/main.mjs"></script>

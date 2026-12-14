@@ -1,3 +1,4 @@
+import {echoSummary} from './echo-case.mjs';
 import {skyTargets,bands} from './deep-space.mjs';
 import {systems} from './catalog.mjs';
 import {stageNames} from './survey.mjs';
@@ -6,6 +7,12 @@ import {dustLane} from './stellar-art.mjs';
 
 const $=id=>document.getElementById(id);
 const distance=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
+// Do not round a point just outside the near field down to "20.0 u".
+function radioRange(range,inside){
+  if(Math.abs(range-20)>.05)return range.toFixed(1)+' u';
+  const value=range.toFixed(3);
+  return !inside&&value==='20.000'?'> 20 u':value+' u';
+}
 const clamp=(n,l,h)=>Math.min(h,Math.max(l,n));
 const tau=2*Math.PI;
 const bearing=n=>Math.round(Math.atan2(n[0],-n[2])*360/tau+360)%360;
@@ -190,6 +197,7 @@ function markup(){
   return `<header id="deepHead">
     <button id="deepBack">${icon('M14 5l-7 7 7 7')}星图</button>
     <h2>深空观测</h2><span>ASTRA　/　DEEP SKY</span>
+    <button id="skyCase">冰海回声 ↗</button>
   </header>
   <div id="deepBody">
     <div id="deepField" role="group" aria-label="深空目标">
@@ -232,15 +240,18 @@ function guidance(r,deep,id,radio,discovery){
   if(!r.has('S3'))return '红外和射电需 S3。按 K 安装 S1，再凭一次扫描或地标配对研究 S3。';
   if(!deep.has('signal','ir')||!deep.has('signal','radio'))
     return '选择未知信号，分别记录红外、射电读数，再按 K 研究 P3。';
+  if(!deep.caseFile.multispectral)return '波段差异图缺失，选择未知信号，复测一次红外或射电。';
   if(!r.has('P3'))return '多谱成像已完成。按 K 研究 P3，在太空中对未知信号做两站测向。';
   if(!deep.fix){
     if(id!=='signal'||!radio)return '选择未知信号的射电波段，用 P3 进行测向。';
     return deep.bearings.length?'横向飞离首站至少 48 u 后再次测向。可选另一测站。':'在太空记录第一站测向，再横向飞离至少 48 u。';
   }
-  const missing=['blue','drift'].filter(k=>!deep.has(k,'radio'));
+  const file=deep.caseFile;
+  const missing=['blue','drift'].filter(k=>!file.traces[k]);
   if(missing.length)return '补测 '+missing.map(k=>discovery.name(k)).join('、')+' 的射电背景，回科研舱对比周期。';
-  if(!deep.solved)return '按 K 进入科学档案，在「冰海回声」中验证假说。';
-  return deep.visited?'近场射电已归档，可回科研舱查看。':'选回声源，飞到 20 u 内再做一次射电观测。';
+  const next=file.ready&&!file.solved?'在「冰海回声」中检验你的解释。':
+    file.visited?'在档案中对照两次射电。':'在距源不超过 20 u 处再记录一次射电。';
+  return echoSummary(file)+'。'+next;
 }
 
 export function createDeepAtlas(panel,bodies,discovery){
@@ -284,6 +295,9 @@ export function createDeepAtlas(panel,bodies,discovery){
   };
 
   function routes(deep,s){
+    for(const [id,b] of stops)if(!deep.destinations.some(d=>d.id===id)){
+      b.remove();stops.delete(id);
+    }
     for(const t of deep.destinations){
       if(!stops.has(t.id)){
         const b=document.createElement('button');
@@ -297,7 +311,8 @@ export function createDeepAtlas(panel,bodies,discovery){
       tag(stops.get(t.id),deep.target===t.id);
     }
     const dst=deep.destinations.find(t=>t.id===deep.target);
-    $('deepDistance').textContent=dst?'相距 '+distance(s.position,dst.position).toFixed(1)+' u':'';
+    const range=dst&&distance(s.position,dst.position);
+    $('deepDistance').textContent=dst?'相距 '+(dst.id==='signal'?radioRange(range,deep.nearby(s)):range.toFixed(1)+' u'):'';
     $('deepPilot').textContent=dst?(view.research.has('N3')?'返回驾驶按 O 规划巡航，或按 B 对准后自行推进。':'返回驾驶按 B 或点「对准」，Shift 推进，X 制动。'):
       '选择测站可辅助测向，也可自行选择观测地点。';
   }
@@ -322,7 +337,8 @@ export function createDeepAtlas(panel,bodies,discovery){
     const target=skyTargets.find(t=>t.id===id);
     const position=source?fix?.position:planet&&!known?null:target.position;
     const range=position?distance(s.position,position):null;
-    const near=source&&fix&&range<=20;
+    // Use the survey's exact radius, not a rounded intersection or label.
+    const near=source&&deep.nearby(s);
     page.style.setProperty('--band',band.color);
     for(const t of skyTargets){
       const pin=pins.get(t.id),remote=worldsOf.has(t.id);
@@ -345,7 +361,8 @@ export function createDeepAtlas(panel,bodies,discovery){
     $('deepStage').hidden=!planet;
     $('deepStage').textContent=stageNames[stage]??'';
     $('deepName').textContent=pins.get(id).firstElementChild.textContent;
-    $('deepRange').textContent='方位 '+bearing(sample.direction)+'° · '+(position?range.toFixed(1)+' u':'距离未知');
+    const rangeLabel=source&&fix?radioRange(range,near):position?range.toFixed(1)+' u':'距离未知';
+    $('deepRange').textContent='方位 '+bearing(sample.direction)+'° · '+rangeLabel;
     for(const b of bandButtons){
       const key=b.dataset.band;
       tag(b,key===band.id);
@@ -361,7 +378,10 @@ export function createDeepAtlas(panel,bodies,discovery){
     else power.textContent=($('deepImage').hidden?'':'模拟图 · ')+'强度 '+sample.strength+' / 100';
     $('deepPeriod').textContent=sample.period?'周期 '+sample.period+' s':'未检出周期';
     $('deepHint').textContent=dust&&thermal?'最亮的光斑是恒星。周围的三个热源已分离。':
-      source&&radio&&fix&&!near?'重复窄脉冲已定位。可选择回声源，接近至 20 u 内复测。':sample.hint;
+      source&&radio&&!fix?'重复窄脉冲。先用双站测向确定来向与距离。':
+      source&&radio&&deep.visited?'近场读数已归档。可在冰海回声中比较初测与复测。':
+      source&&radio&&!near?'已定位。进入距源不超过 20 u 的近场后再测射电。':
+      source&&radio&&near&&!deep.visited?'已在近场，选择「近场记录」保存这一段射电读数。':sample.hint;
     observe.textContent=near&&radio&&!deep.visited?'近场记录':(deep.has(id,band.id)?'再测':'记录')+band.name;
     locate.hidden=source?!radio||!!fix:id!=='frost'||stage!=='candidate';
     locate.disabled=locate.hidden||!r.has('P3');
@@ -405,8 +425,12 @@ export function createDeepAtlas(panel,bodies,discovery){
   const observer=new ResizeObserver(paint);
   observer.observe(canvas);observer.observe(spectrum);
   return {
-    open(data,background){
+    open(data,background,review){
       view=data;sky=background;
+      if(review){
+        id=review==='blue'||review==='drift'?review:'signal';
+        band=bands.find(b=>b.id===(review==='ir'?'ir':'radio'));
+      }
       page.hidden=false;panel.classList.add('observing');trigger.setAttribute('aria-expanded','true');
       refresh();
       $('deepBody').scrollTop=$('deepDesk').scrollTop=0;

@@ -224,7 +224,9 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
           const next=!paired?'按住采集 '+site.resource:
             !research.outposts?.stations.some(p=>p.key===site.key)?'按 1 建站':
             research.voyage?.stock(site.key)==='raw'?'回舱按 K → 星际科研':'回舱按 K 查看科学档案';
-          const message=reading||site.name+' 已测 · '+next;
+          const message=paired&&site.id==='ochre'?(reading||site.name+' 已配对')+' · 按 L 复查岩层':
+            paired&&site.key==='drift:4'?'层冰台已配对 · 停稳按 L 分层取芯':
+            reading||site.name+' 已测 · '+next;
           actions.tell(message+(points?'　+'+points+' TP':''));
         } else actions.tell(entry.title+' · 高差 '+(entry.high-entry.low).toFixed(3)+' u　按 L 查看剖面');
       }
@@ -359,7 +361,8 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     text($('roverCoords'),coords(s));
     text($('roverSpeed'),(s.speed<-.001?'倒车 ':'')+Math.abs(s.speed).toFixed(2)+' u/s');
     text($('roverDistance'),'行程 '+s.distance.toFixed(2)+' u');
-    text($('roverLog').querySelector('span'),'样本　'+(rover.samples.length+resourceCount()));
+    text($('roverLog').querySelector('span'),field?.id==='ochre'&&status.paired?'样本 · 地层':
+      field?.key==='drift:4'&&status.paired?'样本 · 取芯':'样本　'+(rover.samples.length+resourceCount()));
     arrow.style.transform='rotate('+s.bearing+'deg)';
     text($('roverRange'),'距火箭 '+s.range.toFixed(2)+' u');
     const back=phase==='return';

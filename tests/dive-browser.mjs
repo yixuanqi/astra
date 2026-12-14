@@ -47,7 +47,19 @@ await replay('dive',{
     await page.setViewportSize({width:568,height:320});await step(2);
     await shot('landscape');await hit('#deeper');await step(2);
     await key('[');await step(2);assert.equal((await state()).diveTarget,'24');
+    // Advancing page.clock does not flush native resize notifications.
+    // Both resize handlers intentionally release all held inputs. Finish
+    // the rotation before pressing W, keeping the same simulation steps.
+    const resized=await page.evaluateHandle(()=>{
+      const seen={layout:false,visual:!window.visualViewport};
+      window.addEventListener('resize',()=>{seen.layout=true},{once:true});
+      window.visualViewport?.addEventListener('resize',()=>{seen.visual=true},{once:true});
+      return seen;
+    });
     await page.setViewportSize({width:1100,height:660});await step(2);
+    await page.waitForFunction(s=>s.layout&&s.visual&&innerWidth===1100&&innerHeight===660,
+      resized,{timeout:6000});
+    await resized.dispose();
     await down('w');await step(53);await shot('shelf');
     await until(s=>s.passage==='1',60,1);await shot('entrance');
     await until(s=>s.passage==='2',45,1);const arch=await shot('arch');

@@ -1,0 +1,93 @@
+#bookIce,#research #openIce{
+  width:100%;margin:0 0 12px;padding:9px 13px;min-height:46px;justify-content:space-between;text-align:left;
+  background:linear-gradient(112deg,#163c5b,#152739 80%);color:#b7ebff;border-color:#79d6ff66;font-size:13px
+}
+#bookIce b,#openIce b{font-weight:500;white-space:nowrap}
+#bookIce span,#openIce span{margin-left:auto;text-align:right}
+#bookIce i{font-style:normal}
+#panel.readingIce[data-section=book]{
+  width:min(980px,96vw);padding:0;container:ice / inline-size;overflow:hidden;
+  background:radial-gradient(ellipse at 23% 0,#164463,#10253d 51%,#091626 90%)
+}
+.readingIce #book{max-height:min(calc(96dvh - 4px),calc(var(--safe-height) - 12px));display:flex;flex-direction:column}
+.readingIce #book>:not(#bookIce,#iceDesk),.readingIce #resume{display:none}
+#panel.readingIce #close{z-index:3;top:4px;right:6px}
+.readingIce #bookIce{flex:none;margin:0;border:0;border-radius:0;min-height:50px;
+  padding:6px 64px 6px 20px;background:#101f32;border-bottom:1px solid #9cc9ed33}
+#iceDesk{overflow:auto;overscroll-behavior:contain;scrollbar-color:#57718a #071528;
+  padding:15px 22px 24px;line-height:1.55;font-variant-numeric:tabular-nums;color:#e3f3ff;font-size:14px}
+#iceDesk :is(h2,h3,p,figure){margin:0}
+#iceDesk :is(h2,h3,b,strong){font-weight:500}
+#iceDesk h2{font-size:22px;letter-spacing:.06em}
+#iceDesk h3{font-size:16px;letter-spacing:.04em}
+#iceDesk p{font-size:13px;color:#cbdeec;line-height:1.65}
+#iceDesk small,#iceDesk figcaption{font-size:12px;letter-spacing:.02em;color:#a9cce1}
+#iceDesk button{min-height:42px;padding:6px 12px;font-size:13px;line-height:1.4;touch-action:manipulation;backdrop-filter:none}
+#iceDesk button[aria-pressed=true],#iceDesk :is(#iceTake,#iceRead):enabled{color:#b5fff4;background:#124058;border-color:#74ede4}
+#iceDesk :focus-visible,#bookIce:focus-visible{outline:2px solid var(--ice);outline-offset:-3px}
+#iceDesk :is(#icePeak,#iceHypothesis,#iceFeedback){outline:none}
+#iceDesk .iceIntro{max-width:415px;margin:2em auto;display:grid;gap:16px}
+.iceLine,.iceRefs,.iceLights{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#iceDesk .iceRoute{margin:4px 0 12px}
+.iceColumns{display:grid;grid-template-columns:1.05fr 1fr;gap:12px}
+.iceCard,.iceCross{background:#061629a6;padding:14px;border:1px solid #85d9ff36;border-radius:12px;min-width:0}
+.iceCard{display:flex;flex-direction:column;gap:12px}
+.iceLog{display:grid;grid-template-columns:minmax(0,1fr) minmax(228px,1.33fr);gap:10px;align-items:center}
+.iceBore{width:100%;height:auto;stroke:none;border-radius:9px;max-height:258px}
+.iceBore text{stroke:#0c314c;paint-order:stroke;stroke-width:3.5}
+#iceDesk button:disabled{color:#98aec1;background:#112339;border-color:#284058;cursor:default}
+.iceCuts{display:grid;gap:4px}
+#iceDesk .iceCuts>*{width:100%;display:grid;grid-template-columns:1.34fr 1.3fr .54fr 1fr;
+  text-align:center;align-items:center;font-size:12px;color:#b0ccdf;padding:0 6px;gap:0}
+#iceDesk .iceCuts button{font-size:14px;letter-spacing:0;color:#e4f4ff;border-radius:7px}
+.iceCuts b{text-align:left;white-space:nowrap}
+.iceCuts em{font-style:normal;color:#ffcf8a;margin-right:2px}
+.iceCuts strong{font-size:16px;color:#a5fdf0}
+#iceOrigin{color:#9bc3dc;font-size:13px}
+#iceOrigin summary{cursor:pointer;min-height:36px}
+.iceScope{display:grid;align-items:center;grid-template-columns:1.2fr 1fr;gap:12px;flex:1}
+.iceLights{flex-wrap:nowrap;gap:4px}
+#iceDesk .iceLights button{padding-inline:5px;flex:1}
+#iceDesk .iceScope p{margin:9px 0;min-height:42px}
+#iceInstall,#iceRead{width:100%}
+#iceInstall{margin-bottom:8px}
+#iceView{width:100%;max-width:228px;margin:auto;display:grid;place-items:center;aspect-ratio:1;
+  color:#58849d;background:radial-gradient(#183b51,#0a1a2d);border:3px solid #275071;border-radius:50%;
+  overflow:hidden;font-size:28px;box-shadow:0 0 0 3px #061324,0 0 28px #8de5ff18,inset 0 0 18px #00173480}
+#iceView[data-mode=light]{background:radial-gradient(#efffff,#9fcfdb);color:#205674}
+#iceView[data-mode=dark]{background:radial-gradient(#10395a,#031229);color:#98fff2}
+#iceView svg{width:100%;height:auto}
+#iceView [data-group]{filter:drop-shadow(0 0 3px currentColor)}
+#iceDesk #iceFeedback:not(:empty){margin-top:10px;color:var(--gold)}
+#icePeak,#iceHypothesis{padding:10px 14px;margin-top:12px;background:#1d515b77;border-left:3px solid var(--ice);color:#9cfff1}
+.iceCross{margin-top:12px}
+.iceRefs{justify-content:center;gap:3%}
+.iceRefs figure{width:17%;max-width:140px;text-align:center}
+.iceRefs .microLens{width:88%;margin:14px auto 7px}
+.iceIdeas{display:grid;gap:6px;grid-template-columns:repeat(4,1fr);margin:8px 0}
+#iceDesk .iceRefs+h3{margin-top:16px}
+.iceRefs .iceInset{box-shadow:0 0 0 2px #63bcd3}
+#iceDesk .iceRefs .iceInset+figcaption{color:#a7f8ff}
+@container ice (width < 825px){
+  #iceDesk{padding:10px 12px 16px}
+  .iceColumns{grid-template-columns:minmax(0,1fr)}
+  .iceCard,.iceCross{padding:10px;gap:8px}
+  .iceIdeas{grid-template-columns:1fr 1fr}
+  .iceBore{max-height:242px}
+}
+@container ice (width < 450px){
+  .iceLog{grid-template-columns:minmax(0,1fr) minmax(176px,1.65fr);gap:5px}
+  #iceDesk .iceCuts button{padding:2px;font-size:12px}
+  #iceDesk .iceCuts>div{padding-inline:2px;letter-spacing:0}
+  #iceDesk h2 small{display:block}
+  #iceDesk button{padding-inline:6px}
+  .iceRefs{row-gap:10px}
+  .iceRefs figure{width:46%}
+}
+@media(max-height:460px){
+  .readingIce #bookIce{min-height:42px}
+  #panel.readingIce #close{top:0}
+  #iceView{max-width:169px}
+  #iceDesk .iceCuts button{min-height:36px}
+  #iceDesk .iceBore{max-height:202px}
+}

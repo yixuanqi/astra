@@ -121,7 +121,7 @@ export function createChart(bodies,journal,sim,select,discovery,flightLab,resear
     if(hit) forecast.push(hit.position);
     atlas.open({s,pin,predict,forecast,trail:journal.trail,flightLab,research});
   }
-  return {course,forecast,book,map,close:atlas.close,dispose(){
+  return {course,forecast,book,map,observe:atlas.observe,close:atlas.close,dispose(){
     atlas.dispose();geo.dispose();course.material.dispose();
   }};
 }

@@ -64,7 +64,7 @@
 #deepCase summary small {color:var(--gold);letter-spacing:.05em;font-size:13px;margin-left:auto}
 #deepCase[data-solved=true] summary small {color:var(--glow)}
 #deepCase summary:after {content:"";width:7px;height:7px;border:solid var(--steel);border-width:0 1px 1px 0;transform:rotate(45deg)}
-#deepCase[open] summary:after {transform:rotate(225deg)}
+#deepCase[open]>summary:after,#caseSources[open]>summary:after {transform:rotate(225deg)}
 #deepCase summary:focus-visible {outline:1px solid var(--glow)}
 .caseBody {padding-bottom:18px}
 #deepCase p {color:#d0dfec;margin:0;line-height:1.65;font-size:14px}
@@ -132,4 +132,101 @@
   #deepNetwork {height:auto}
   #deepNetwork button {min-height:38px;padding:2px 6px}
   #skyProgress button{padding:6px 8px}
+}
+
+/* Recorded traces use the same time grid, independent of label width. */
+#logCase {
+  width:100%;margin:0 0 12px;padding:9px 13px;justify-content:space-between;
+  text-align:left;background:#102039;color:#d2ebf9;font-size:13px;
+}
+#logCase b {font-weight:500;white-space:nowrap}
+#logCase span {margin-left:auto;color:var(--ice);text-align:right}
+#logCase i {color:var(--ice);font-style:normal}
+#logCase:disabled,#skyCase:disabled {opacity:.65;cursor:default}
+#deepCase {font-variant-numeric:tabular-nums}
+#deepCase>summary small {text-align:right;line-height:1.3}
+#deepCase>summary span {white-space:nowrap}
+#deepCase>summary:after {flex:none}
+.caseTraces {
+  --axis:88px minmax(0,1fr) 60px 86px;--space:13px;
+  padding:11px 14px 12px;background:linear-gradient(108deg,#061529,#071427);
+}
+.caseTraces .signalTrace,.caseScale {display:grid;grid-template-columns:var(--axis);gap:var(--space);align-items:center}
+.caseScale {color:var(--steel);font-size:11px;line-height:18px}
+.caseScale span:nth-child(n+2):nth-child(-n+4){grid-row:1;grid-column:2}
+.caseScale span:nth-child(3){justify-self:center}
+.caseScale span:nth-child(4){justify-self:end}
+.caseScale span:last-child{grid-row:1;grid-column:3;text-align:right}
+.caseTraces .signalTrace {min-height:51px;border-bottom:1px solid #99c7ec1b}
+.caseTraces .signalTrace b {text-align:left;line-height:1.4}
+.caseTraces .signalTrace small {display:block;margin:0;font-size:11px}
+.caseTraces .signalTrace b small {text-align:left;letter-spacing:.035em}
+.caseTraces>small {display:block}
+.caseTraces .signalTrace svg {height:36px;background:repeating-linear-gradient(to right,#6fa8bc27 0 1px,transparent 1px 8.3333%)}
+.signalTrace svg path {fill:none;stroke:currentColor;stroke-width:1.5}
+.signalTrace[data-clue=near] {--tone:#ffc2a4}
+.signalTrace[data-found=false] {--tone:var(--steel)}
+#deepCase :is([data-review],[data-inspect],#caseMark) {
+  min-height:38px;padding:0 9px;font-size:13px;white-space:nowrap;
+  color:var(--glow);background:#113046aa;border:1px solid #89d5e84d;
+}
+#deepCase :is(button:hover,button:focus-visible,#caseMark[aria-pressed=true]){
+  border-color:var(--glow);background:#194a58;
+}
+#deepCase[data-choice=ocean] [data-clue=blue],
+#deepCase[data-choice=ice] [data-clue=drift],
+#deepCase[data-choice] [data-clue=signal] {
+  background:linear-gradient(90deg,transparent,#69befb19,transparent);
+  border-bottom-color:var(--tone);
+}
+#deepCase #caseSources>summary {
+  min-height:40px;width:fit-content;color:var(--glow);font-size:13px;letter-spacing:.04em
+}
+#caseSources>div {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 10px;
+  font-size:13px;margin-bottom:6px;line-height:1.6}
+#caseSources>div b {font-weight:500;color:#c7e6f6}
+#caseSources small,#caseBearings small {color:var(--steel);line-height:1.65;font-size:12px}
+#caseSources>div span {overflow-wrap:anywhere;color:var(--steel)}
+#caseBearings,#caseMissing {display:flex;align-items:center;flex-wrap:wrap;margin-top:11px;gap:8px 20px}
+#caseBearings {padding:10px 14px;background:#1a395170;border-radius:10px}
+#caseBearings>div {display:grid;flex:1 1 260px;line-height:1.65;font-size:13px;overflow-wrap:anywhere}
+#caseBearings b {color:var(--gold);font-weight:500}
+#caseMissing p {flex:1 1 280px}
+#deepCase #caseUnknown {margin-top:6px;color:#f5d39e}
+#caseChoices button[aria-pressed=true]{border-color:var(--glow);color:var(--glow)}
+#caseChoices #verifyHypothesis:enabled {background:var(--ice);color:#05192c}
+#caseFeedback:focus {outline:none}
+#deepCase button,#caseFeedback {scroll-margin-block:8px}
+@media(max-width:700px),(max-height:470px){
+  .caseTraces {--axis:74px minmax(0,1fr) 52px 66px;--space:8px;padding:8px}
+  .caseTraces .signalTrace {min-height:45px}
+  #deepCase :is([data-review],[data-inspect],#caseMark){padding-inline:6px;font-size:12px;min-height:36px}
+  #caseBearings{padding:8px 10px}
+  #deepCase>summary{min-height:46px;gap:8px}
+  #deepCase>summary span{font-size:16px}
+  #deepCase>summary small{font-size:12px}
+}
+@media(max-width:470px){
+  .caseTraces{--axis:57px minmax(0,1fr) 43px 58px;--space:5px;padding-inline:5px}
+  .caseTraces .signalTrace b small,.caseScale {font-size:10px}
+  #deepCase :is([data-review],[data-inspect]){padding-inline:2px}
+  #deepCase {padding-inline:9px}
+  .caseTraces .signalTrace span {font-size:11px}
+  #caseBearings [data-review],#caseMissing button {padding-inline:10px}
+}
+
+.signalTrace line,.signalTrace output {display:none}
+#deepCase:has(#caseSources[open]) .signalTrace line {display:block;stroke:#effbff;stroke-width:1.5}
+#deepCase:has(#caseSources[open]) .signalTrace output {display:block;font-size:11px;line-height:1.4}
+.sampleRuler {display:flex;gap:12px;align-items:center;color:var(--glow);font-size:13px}
+.sampleRuler input{min-width:0;flex:1;height:34px;accent-color:var(--glow);touch-action:pan-y;cursor:ew-resize}
+.sampleRuler output {min-width:5em;text-align:right}
+#caseSources .sampleRuler+small{display:block;margin:1px 0 9px}
+@media(max-height:475px) {
+  .labList:has(#deepCase[open]) {padding-top:6px}
+  .labList:has(#deepCase[open])>h2:first-child {display:none}
+  #deepCase[open]{margin-top:0}
+  #deepCase>summary{min-height:38px}
+  .caseTraces{margin-top:6px;padding-block:4px}
+  #caseBearings {gap:6px}
 }

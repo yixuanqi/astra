@@ -161,7 +161,9 @@
   #searchBox {padding:0 8px}
   #starSearch {width:min(32vw,190px)}
   #starFilter {padding:0 6px;font-size:12px}
-  #starCard {max-height:calc(100dvh - 74px);top:60px;transform:none;width:min(274px,48vw)}
+  #starCard {top:calc(max(9px,var(--safe-top)) + 51px);
+    max-height:calc(100dvh - max(9px,var(--safe-top)) - 51px - max(14px,var(--safe-bottom)));
+    transform:none;width:min(274px,48vw)}
   #starReadout {display:none}
   #starActions button {min-width:0;padding:0 8px;font-size:13px}
   #starActions {position:sticky;bottom:0;background:#0b192c}

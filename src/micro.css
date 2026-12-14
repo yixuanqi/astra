@@ -1,0 +1,129 @@
+/* The ship's microscope and the paired light/dark notebook. */
+#logMicro,#research #openMicro{
+  width:100%;min-height:46px;margin:0 0 12px;padding:9px 13px;justify-content:space-between;
+  background:linear-gradient(105deg,#103942,#152636 80%);text-align:left;
+  color:#a2f3d9;border-color:#57dbc255;font-size:13px
+}
+#logMicro b,#openMicro b{font-weight:500;white-space:nowrap}
+#logMicro i{font-style:normal}
+#logMicro span,#openMicro span{margin-left:auto;text-align:right}
+#logMicro:disabled{color:#afc1cf;background:#132538}
+#labScopeControls{min-width:0}
+#labScopeControls button[aria-pressed=true],#microDesk button[aria-pressed=true]{
+  color:#c0fff1;background:#114247;border-color:#6bdecb
+}
+#labOptics #labSlide button{display:grid;place-items:center}
+#labSlide button svg{position:absolute;inset:0}
+#labSlide button span{
+  font:11px/16px ui-monospace,monospace;position:absolute;top:93%;white-space:nowrap;
+  color:#c4fcff;background:#122d42eb;min-width:21px;padding:0 4px;border-radius:5px
+}
+#labSlide button[data-seen=true] span{background:#00554e;color:#c8ffe5}
+#labSlide button[aria-pressed=true] span{background:#ffd790;color:#24283d}
+#labScope[data-key=control] #labSlide button{width:45%}
+#labScope #labObservation{font-size:14px;line-height:1.6;margin-top:14px;min-height:5em}
+#labObservation small,#labScopeControls .microFirst{display:block;color:#b6cadd;font-size:13px;margin:6px 0}
+#labScopeControls #toMicro{margin-top:9px;width:100%;color:#acffe8;background:#113738}
+#microDesk{margin:auto;max-width:1260px;padding:10px 0 22px;line-height:1.6;color:#d5e4f1;font-size:14px}
+#microDesk header,.microToolbar,.microToolbar>div,.microShelf>div,.microEntry{display:flex;align-items:center;gap:8px}
+#microDesk header{gap:16px;padding:8px 0 16px}
+#microDesk header h2{margin:0;color:#ecffff}
+#microDesk header span{font-size:13px;letter-spacing:.14em;color:#73dcc9}
+#microDesk header button{margin-left:auto}
+#microDesk button,#microDesk select{min-height:40px;padding-inline:12px;font-size:14px;line-height:1.45}
+#microDesk select{color:var(--ice);background:#0e2335;border:1px solid var(--edge);border-radius:8px;max-width:100%}
+.microGrid{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(300px,1fr);gap:clamp(16px,2vw,32px)}
+.microGrid>div{min-width:0}
+.microCompare,.microShelf,.microIntro,#microConclusion,#microCatalog{
+  background:linear-gradient(135deg,#10263deb,#071527f2);border:1px solid var(--edge);
+  border-radius:16px;padding:clamp(13px,1.25vw,24px)
+}
+.microToolbar{justify-content:space-between;flex-wrap:wrap}
+.microToolbar b{font-weight:500;color:var(--ice)}
+.microPlates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:19px}
+.microPlate{display:flex;flex-direction:column;text-align:center;align-items:center;gap:8px}
+.microPlate strong{font-family:inherit;font-size:14px;line-height:1.5;white-space:nowrap}
+.microPlate b,.microPlate strong{font-weight:500;color:#aeefea}
+.microPlate:nth-child(3) :is(b,strong){color:var(--gold)}
+.microPlate>span:last-child{font-size:13px;color:#bfd2e4}
+.microLens{position:relative;width:92%;max-width:172px;aspect-ratio:1;display:grid;place-items:center;
+  color:#194e65;border-radius:50%;border:2px solid #698b9f;
+  background:radial-gradient(#dcfffa,#88b9c8);box-shadow:0 0 0 3px #061324,inset 0 0 18px #00173480}
+.microLens[data-mode=dark]{color:#a1ffef;background:radial-gradient(#12435a,#041124);border-color:#33617a}
+.microLens[data-material=stone]{color:#7b3c1e;background:radial-gradient(#fce2af,#d9aa82)}
+.microLens[data-mode=dark][data-material=stone]{color:#ffdda3;background:radial-gradient(#5a302b,#241120);border-color:#955636}
+.microLens svg{position:absolute;inset:0;width:100%;height:100%;stroke-width:1.15}
+.microLens[data-mode=dark] svg{filter:drop-shadow(0 0 3px currentColor)}
+.microLens:has(i){color:#7190a7;background:#071624;border:1px dashed #44657b;box-shadow:none}
+.microLens i{font-size:24px}
+#microDesk p{font-size:14px;color:#c4d6e8;margin:12px 0;line-height:1.7}
+#microDesk .microCompare p{font-size:13px;color:#9ebcd2;padding-top:12px;border-top:1px solid var(--edge);margin-bottom:0}
+#microDesk :is(.microShelf,.microIntro,#microConclusion) h3{margin:0 0 8px}
+.microShelf>div{padding:14px 0;border-top:1px solid var(--edge);justify-content:space-between}
+.microShelf button{flex-shrink:0}
+.microShelf small,.microEntry small{display:block;color:var(--steel);font-size:12px}
+.microIntro{max-width:660px}
+.microIntro button{margin:5px 10px 0 0}
+#microStrata{color:var(--gold);width:100%}
+.microIntro #microStrata{width:auto}
+#microConclusion,#microCatalog{margin-top:14px}
+#microConclusion{border-color:#71e5cd5e;background:linear-gradient(120deg,#0e3338,#092237)}
+#microDesk #microConclusion p:last-child{color:#f6d59e;margin-bottom:0}
+#microCatalog summary{cursor:pointer;color:var(--ice);padding-block:5px}
+.microEntry{padding:12px 0;border-top:1px solid var(--edge);gap:6px}
+.microEntry b{display:block;font-weight:500;color:#aff4eb}
+.microEntry .microLens{width:14%;flex-shrink:0}
+.microEntry>span:not(.microLens){padding-left:5px;font-size:12px}
+.microEntry button{margin-left:auto;flex-shrink:0}
+#microDesk .microEntry button{padding-inline:7px}
+.microJudge>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.microJudge>div button{text-align:left;justify-content:start}
+#microDesk #verifyMicro{margin-top:12px}
+#microDesk #verifyMicro:enabled{background:#8ce7d4;color:#07232d}
+#microDesk #microFeedback{color:var(--gold)}
+#microFeedback:empty{display:none}
+@media(max-width:1090px){
+  .microGrid{grid-template-columns:minmax(0,1fr)}
+  .microGrid>div:first-child{display:contents}
+  .microGrid :is(.microJudge,#microConclusion){order:2}
+  .microPlates{gap:10px}
+  .microShelf>div{padding:8px 0}
+  .microEntry .microLens{width:min(16%,76px)}
+}
+@media(max-width:580px){
+  .microPlates{grid-template-columns:1fr 1fr}
+  .microJudge>div{grid-template-columns:1fr}
+  #microDesk header span{display:none}
+  #microDesk button,#microDesk select{font-size:13px;padding-inline:8px}
+}
+@media(min-width:510px) and (max-height:475px){
+  #panel[data-section=research]{--labPad:max(14px,var(--safe-left),var(--safe-right))}
+  #labScope #labObservation{margin-top:7px;font-size:13px}
+  #labScopeControls .labActions{margin-top:7px}
+  #labScopeControls button,#labSpecimen{min-height:38px;font-size:13px;padding-inline:7px}
+  #labSlide button span{font-size:10px;line-height:13px;min-width:15px;top:84%;padding:0 3px}
+  #microDesk header{padding:0 0 6px}
+  #microDesk{padding-top:6px}
+  #microDesk button,#microDesk select{min-height:36px;font-size:13px;padding-inline:8px}
+  .microPlates{margin-top:8px}
+  .microPlate .microLens{max-width:95px}
+  .microPlate{font-size:13px;gap:4px}
+}
+
+#microStack{border-top:1px solid var(--edge);padding-top:10px;margin-top:12px}
+#microStack summary{cursor:pointer;color:#ace7ef;line-height:2.3}
+.microOverlay{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,1.2fr);align-items:center;gap:18px;margin-block:16px}
+.microTray{position:relative;margin:auto;width:min(100%,255px);aspect-ratio:1;color:#82fff3;
+  background:radial-gradient(#0b3843,#041224);border-radius:50%;outline:2px solid #365569}
+.microTray>span,.microTray svg{position:absolute;inset:0;width:100%;height:100%;stroke-width:1}
+.microTray>span,.microRotate span{color:#ffbd79}
+.microTray>span{mix-blend-mode:screen}
+.microRotate label{display:block;color:#ace7ef;margin-bottom:6px}
+.microRotate select{display:block;width:100%;margin:6px 0 12px}
+#microAngle{display:block;width:100%;accent-color:#ffc380;height:32px;cursor:ew-resize;margin:0;touch-action:pan-y}
+.microRotate .labActions button{flex:none}
+#microDesk #microMatch{border:0;margin:0;color:#c4d6e8;min-height:4.4em}
+@media(max-width:580px){
+  .microOverlay{grid-template-columns:1fr}
+  .microTray{width:min(80%,220px)}
+}

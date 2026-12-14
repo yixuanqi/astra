@@ -167,6 +167,8 @@
   #galaxySpectrum{max-width:212px}
   #galaxyStatus{top:5px}
   #galaxyTools{bottom:5px}
+  #galaxyTools>div{flex-shrink:0}
+  #galaxyPicker{min-width:0}
   #galaxyTitle{font-size:18px}
 }
 @media(max-height:440px) and (max-width:570px){

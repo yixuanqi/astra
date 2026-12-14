@@ -7,6 +7,9 @@ import {cruiseMeasurement} from './cruise.mjs';
 import {createDeepSpace,cruiseStops} from './deep-space.mjs';
 import {voyageCodes,voyageTech,createVoyage} from './voyage.mjs';
 import {createSurvey} from './survey.mjs';
+import {createIce,icePrefix} from './ice-core.mjs';
+import {createMicro,microPrefix} from './micro.mjs';
+import {createStrata,strataPrefix} from './strata.mjs';
 import {branches,fieldSites,allFieldSites,fieldSample,fieldSection,fieldMeasurement,analyzeField,pairReward} from './field-research.mjs';
 
 // Evidence is reusable. Only a confirmed installation consumes TP.
@@ -107,9 +110,11 @@ for(const id of surfaces){
   slots.push('S1:'+id,'V1:'+id);
   for(let i=0;i<6;i++)slots.push('B1:sample:'+id+':'+i);
 }
+export const researchSlots=Object.freeze(slots);
 
 export function createResearch(discovery,storage=()=>localStorage,events=globalThis,locks=globalThis.navigator?.locks,legacy={}) {
   const installed=new Set(),records=new Map(),awarded=new Set();
+  const proofs=new Map(),unretired=new Set();
   let persistent=true,revision=0,latest=null;
   const empty=Object.freeze({sample:null,section:null,paired:false});
   const fields=new Map();
@@ -118,11 +123,17 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   const has=tech=>installed.has(tech);
   const outposts=createOutposts({field,storage,locks,refreshFields:restoreFields,changed:()=>revision++});
   const voyage=createVoyage({field,has,reported:k=>awarded.has(k),prefix:researchPrefix,read,write,changed:()=>revision++});
-  const deep=createDeepSpace({installed:has,record:k=>records.get(k+':space'),read,write,archive,
+  const deep=createDeepSpace({installed:has,record:k=>records.get(k+':space'),read,write,archive,retire,refresh:reload,
     observable:id=>!['frost','gloam'].includes(id)||sky.status(id)!=='hidden',
     prefix:researchPrefix,changed:()=>revision++});
   const sky=createSurvey({discovery,field,deep,has,record:k=>records.get(k),read,write,storage,archive,
     prefix:researchPrefix,changed:()=>revision++});
+  const strata=createStrata({field,read,write:writeStratum,retire,refresh:reload,persistent:()=>persistent,changed:()=>revision++});
+  const micro=createMicro({discovery,installed:()=>has('B1'),first:key=>records.get('B1:'+key),
+    bed:()=>strata.book.file.readings.bed,read,write:store,retire,complete,refresh:reload,observed:()=>ice.repair(true),
+    persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
+  const ice=createIce({field,installed:()=>has('B1'),micro,read,write:store,retire,refresh:reload,
+    persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
   const earned=()=>discovery.points+fieldPoints+sky.points+outposts.points+[...awarded].reduce((sum,k)=>sum+reward(k),0);
   const spent=()=>[...installed].reduce((sum,k)=>sum+cost(k),0);
   const balance=()=>Math.max(0,earned()-spent());
@@ -156,20 +167,68 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   }
   const visible=k=>instruments[k].fieldTech||instruments[k].deepTech||!instruments[k].parent||requirements(k).some(r=>r.met);
   const available=k=>codes.includes(k)&&!has(k)&&balance()>=cost(k)&&requirements(k).every(r=>r.met);
+  // Keep the accepted bytes of these prerequisites. Other tabs may repair
+  // or remove them before their storage events reach this page.
+  function rememberProof(key,raw){
+    if(key===purchaseKey||key===researchPrefix+'S3:space'||key===researchPrefix+'P3:space'||
+        key.startsWith(researchPrefix+'deep:')||key.startsWith(researchPrefix+'field:ochre:')||
+        key.startsWith(researchPrefix+'field:drift:4:')||key.startsWith(icePrefix)||
+        key.startsWith(strataPrefix)||key.startsWith(microPrefix)||key.startsWith(researchPrefix+'B1:'))proofs.set(key,raw);
+  }
+  function proofChanged(){
+    if(!persistent||!proofs.size)return false;
+    try{
+      const db=storage();
+      for(const [key,raw] of proofs)if(db.getItem(key)!==raw)return true;
+    }catch{persistent=false}
+    return false;
+  }
+  function quarantine(db,key,raw){
+    const copy=key+':damaged';
+    if(db.getItem(copy)!==raw)db.setItem(copy,raw);
+  }
   function read(key,valid) {
+    if(unretired.has(key))return;
     try{
       const db=storage(),raw=db.getItem(key);
       if(raw==null)return;
       try{
         const value=JSON.parse(raw);
-        if(valid(value))return value;
+        if(valid(value)){rememberProof(key,raw);return value}
       }catch{ /* keep a copy of damaged data */ }
-      db.setItem(key+':damaged',raw);
+      quarantine(db,key,raw);
     }catch{persistent=false}
   }
+  function store(key,record){
+    // If an orphan could not be isolated, don't persist new evidence
+    // underneath it. The current session can still proceed in memory.
+    if(unretired.size)return false;
+    try{
+      const raw=JSON.stringify(record);
+      storage().setItem(key,raw);rememberProof(key,raw);
+      return true;
+    }catch{return false}
+  }
   function write(key,record){
-    try{storage().setItem(key,JSON.stringify(record))}
-    catch{persistent=false}
+    if(!store(key,record))persistent=false;
+  }
+  function writeStratum(key,record){
+    // The sand images cite this exact exposure. Repairing the same pose
+    // can recover images, but cannot answer the question for the player.
+    const wall=key===strataPrefix+'bed';
+    if(wall){micro.repair();ice.repair(true)}
+    write(key,record);
+    if(wall)micro.restore(false);
+  }
+  function retire(key,damaged=true){
+    try{
+      const db=storage(),raw=db.getItem(key);
+      if(raw!=null){
+        if(damaged)quarantine(db,key,raw);
+        db.removeItem(key);
+      }
+      proofs.delete(key);
+    }catch{persistent=false;unretired.add(key)}
   }
   // Keep the two halves in independent slots, including after the rover
   // sample list or the field guide rolls over. No stored labels or TP.
@@ -202,19 +261,30 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       }
     }
   }
+  function acquire(data,type){
+    if(!data)return null;
+    const {site}=data,rock=site.id==='ochre',platform=site.key==='drift:4';
+    if((rock||platform)&&proofChanged())reload();
+    else if(!field(site.key)[type])restoreFields();
+    if(field(site.key)[type])return null;
+    if(rock)strata.repair();
+    if(site.key==='ochre:2'){micro.repair();ice.repair(true)}
+    if(platform)ice.repair();
+    const result=remember(data,type,true);
+    // An exact repair may support a preserved reading and M2 funding again.
+    // Revisit the dependencies immediately, including in the writing tab.
+    if((rock||platform)&&result.paired)reload();
+    return result;
+  }
   function collectField(s){
     if(s?.phase!=='drive'||s.dive)return null;
-    const data=fieldSample(s);
-    if(!data)return null;
-    restoreFields();
-    return remember(data,'sample',true);
+    return acquire(fieldSample(s),'sample');
   }
   function surveyField(entry,tick){
     const data=fieldSection(entry);
     if(!data||!instant(tick))return null;
     const {site}=data;
-    if(!field(site.key).section)restoreFields();
-    const first=remember(data,'section',true);
+    const first=acquire(data,'section');
     let points=first?.points??0,reading='';
     if(has(site.code)){
       const result=analyzeField(data,tick);
@@ -237,11 +307,22 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     revision++;
     return points;
   }
+  let sampleRevision=0;
   function reload(){
+    const current=discovery.refreshSamples?.()??0;
+    const reset=proofChanged()||current!==sampleRevision;
+    sampleRevision=current;
+    if(reset){
+      // Replay purchases and rewards together. A withdrawn field pair
+      // can change funding, M2 availability and the strata it supports.
+      fields.clear();fieldPoints=0;
+      installed.clear();records.clear();awarded.clear();proofs.clear();latest=null;
+    }
     restoreFields();
+    strata.restore(reset);
     outposts.restore();
     voyage.restore();
-    deep.restore();
+    deep.restore(reset);
     sky.restore();
     const orders=read(purchaseKey,Array.isArray)??[];
     const pending=[];
@@ -266,6 +347,12 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       // An S4 image can depend on a P3 fix even if S4 was installed first.
       for(const r of pending)if(has(r.tech))accept(r);
     }
+    micro.restore(reset);
+    ice.restore(reset);
+    if(reset){
+      if(!deep.fix&&deep.target==='signal')deep.select('');
+      restoreComparison();
+    }
   }
   // Keep the first funded measurement in the normal ledger forever. The
   // latest comparison is a separate, optional slot that cannot award TP.
@@ -285,6 +372,8 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   function purchase(tech,stillHere){
     reload();
     if(!stillHere()||!available(tech))return false;
+    if(tech==='S3'||tech==='P3')deep.retireOrphans();
+    if(tech==='B1'){micro.repair();ice.repair()}
     installed.add(tech);revision++;
     write(purchaseKey,[...installed]);
     return true;
@@ -326,6 +415,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     return gain;
   }
   function onStorage(e){
+    if(e.key===null){reload();return}
     if(!e.key||e.key.endsWith(':damaged'))return;
     if(e.key===outpostKey||e.key.startsWith(researchPrefix)||e.key.startsWith('astra:discovery:1:')||e.key.startsWith('astra:arrivals:1:')){
       const hadFirst=records.has(flybyKey);
@@ -348,7 +438,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   }
   reload();restoreComparison();
   events.addEventListener?.('storage',onStorage);
-  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,
+  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,strata:strata.book,micro:micro.book,ice:ice.book,
     get fieldPoints(){return fieldPoints},
     get latestFlyby(){return latest??records.get(flybyKey)??null},
     get installed(){return [...installed]},
@@ -356,7 +446,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     get balance(){return balance()},
     get spent(){return spent()},
     get earned(){return earned()},
-    get persistent(){return persistent&&discovery.persistent&&outposts.persistent},
+    get persistent(){return persistent&&discovery.persistent&&outposts.persistent&&micro.persistent&&ice.persistent},
     get revision(){return revision},
     dispose(){events.removeEventListener?.('storage',onStorage)},
   };

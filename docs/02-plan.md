@@ -1,5 +1,17 @@
 # 02　ASTRA 工程架构
 
+**后续开发入口**　[路线与当前接力点](40-roadmap.md) · [第一章《一滴海水》与宇宙设定（含剧透）](41-first-drop.md) · [自检矩阵与交接模板](42-agent-checks.md)。下方按版本记录已有模块。
+
+[冰下世界](49-under-ice.md) · [ice-core.mjs](../src/ice-core.mjs)把层冰台中心孔与实际探测车位姿分开记录，按地标对、分层样本、B1 图、标记、层位判断、实际引用的旧图重建依赖。[ice-desk.mjs](../src/ice-desk.mjs)管理日志与科研舱的切换、导航预览和双场会话。[ice-art.mjs](../src/ice-art.mjs)绘制深度剖面，与已有显微仪共用环形轮廓。见[分层单测](../tests/ice-core.test.mjs)、[实飞与触控](../tests/ice-browser.mjs)及[跨星复核](../tests/ice-cross-browser.mjs)。
+
+[生命微光](48-faint-life.md) · [micro.mjs](../src/micro.mjs)按来源和粒号重放 B1 双场证据、气泡参照和玩家判断，引用中层原读数。[micro-desk.mjs](../src/micro-desk.mjs)管理显微、并列比对与缺证提示，[micro-art.mjs](../src/micro-art.mjs)绘制视野及可旋转的叠片。保留原有科研首测、奖励和物理步进。[专项回放](../tests/micro-browser.mjs)含[两份水样和叠片复测](../tests/micro-stack-browser.mjs)。
+
+[时间的痕迹](47-time-traces.md) · [strata.mjs](../src/strata.mjs) 在已有配对上按地标与层位重放五条现场读数。[strata-desk.mjs](../src/strata-desk.mjs) 在日志内管理复查和形成历史判断，科学档案可跳转。[strata-art.mjs](../src/strata-art.mjs) 分开绘制实测高程、接触关系、模拟测年与核验后的三期复原。[地层专项](../tests/strata-browser.mjs)覆盖实飞、旧档、撤证与横屏。[单份备份](44-backup.md)加入读数及其验证依据。
+
+[未知之谜](46-unknown-mystery.md) · [deep-space.mjs](../src/deep-space.mjs) 用原始观测重建双站交点及 12 秒波形。[echo-case.mjs](../src/echo-case.mjs) 负责档案、解释和状态摘要。星图、日志与科研舱读取同一份有效证据，缺失定位时撤回巡航目标。星图复查只选择波段，主动测量才写档。[专项回放](../tests/echo-case-browser.mjs) 与原有新档远航回放互补。
+
+[初次相遇](43-first-encounter.md) · [welcome.mjs](../src/welcome.mjs) 根据实际驾驶指令更新提示，复用导航、扫描与暂停面板。备份与反馈共用暂停状态，文本输入不响应驾驶键。[backup.mjs](../src/backup.mjs) 在旧存档模块初始化之前接管进度键的读写，预览在隔离内存中重放证据，详情见[单份备份](44-backup.md)。[试玩打包](45-trial.md) 沿用构建白名单与离线单页。
+
 [银河初现](39-galactic.md) · galactic-seed.mjs 生成固定种子的外围星系，catalog.mjs 组合完整飞行目录。galactic-survey.mjs 拟合四波段星光，survey.mjs 重建发现状态。galactic-desk.mjs 提供银河视图，用既有航行和环绕逻辑执行飞行。
 
 [星际前哨](38-outposts.md) · outposts.mjs 按飞行步数计算库存、航线和联合研究。outpost-model.mjs 在近地场景复用一座科研站模型。outpost-desk.mjs 负责部署与补给面板。research.mjs 在重放科技购买前恢复联合研究。
@@ -49,7 +61,7 @@ npm run dev
 
 [构建脚本](../tools/build.mjs) 重建 `dist/`，按白名单复制入口、样式、原生 ES 模块和 Three.js r164.1 及其许可证。`index.html` 使用相对路径和 import map。新增运行模块时同步更新白名单。[离线打包器](../tools/portable.mjs) 从同一份构建递归解析静态导入，每个模块只内联一份，生成 `offline/ASTRA.html`。运行时无需 CDN。构建产物不包含测试或参考网页。
 
-[工作流](../.github/workflows/astra.yml) 并行验证浏览器、探索与交互、星图、视觉、驾驶、深空航行、事故处理、存档恢复和性能。九组通过后重新构建并归档静态包、离线包、源码和 SHA-256 清单。推送到独立仓库 `main` 或在该分支手动触发时，部署作业再核对提交是否仍为分支最新版本，符合条件才发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。其他分支和拉取请求只做验证与归档。
+[工作流](../.github/workflows/astra.yml) 并行验证浏览器、探索与交互、星图、视觉、驾驶、深空航行、事故处理、存档恢复和性能。十八组通过后重新构建并归档静态包、离线包、源码和 SHA-256 清单。推送到独立仓库 `main` 或在该分支手动触发时，部署作业再核对提交是否仍为分支最新版本，符合条件才发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。其他分支和拉取请求只做验证与归档。
 
 ## 一帧如何生成
 

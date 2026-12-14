@@ -57,13 +57,27 @@ const prefix='astra:discovery:1:';
 const tick=t=>Number.isSafeInteger(t) && t>=0;
 const vector=v=>Array.isArray(v) && v.length===3 && v.every(Number.isFinite);
 
+// The game and single-save transfers share the same finite set of slots.
+export function* discoverySlots(bodies){
+  for(const b of bodies){
+    yield 'see:'+b.id;
+    yield 'scan:'+b.id;
+    for(const kind of observations.get(b.id)??[])yield 'observe:'+b.id+':'+kind;
+    if(capability(b).surface){
+      yield 'land:'+b.id;
+      for(let i=0;i<6;i++)yield 'sample:'+b.id+':'+i;
+    }
+  }
+}
+
 // Store first evidence in independent slots. Two tabs recording different
 // discoveries cannot overwrite one another's progress or add the same TP
 // twice. No mutable total or award amount is trusted from local storage.
 export function createDiscovery(bodies,storage=()=>localStorage,events=globalThis) {
   const byId=new Map(bodies.map(b=>[b.id,b]));
   const codes=new Map(bodies.map(b=>[b.id,identifier(b.id)]));
-  const evidence=new Map(), knowledge=new Map();
+  const evidence=new Map(), knowledge=new Map(),sampleBytes=new Map();
+  let sampleRevision=0;
   const info=id=>knowledge.get(id) ?? initial;
   let revision=0, points=0, persistent=true;
 
@@ -98,9 +112,7 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
     return null;
   }
 
-  function accept(item) {
-    if (!item || evidence.has(item.key)) return;
-    evidence.set(item.key,Object.freeze(item));
+  function describe(item) {
     const prev=info(item.id);
     const scanned=prev.scanned || item.type==='scan';
     const landed=prev.landed || item.type==='land';
@@ -110,6 +122,11 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
       landed || samples || (scanned && observed) ? 3 : scanned ? 2 : 1;
     knowledge.set(item.id,Object.freeze({seen:true,scanned,landed,samples,observations:observed,
       level,stage:stages[level],points:prev.points+item.points}));
+  }
+  function accept(item) {
+    if (!item || evidence.has(item.key)) return;
+    evidence.set(item.key,Object.freeze(item));
+    describe(item);
     points+=item.points;
     revision++;
   }
@@ -124,7 +141,10 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
         const saved=JSON.parse(raw);
         item=decode(saved?.type,saved);
       } catch { /* keep corrupt slots recoverable without trusting them */ }
-      if (item?.key===key) accept(item);
+      if (item?.key===key) {
+        accept(item);
+        if(item.type==='sample')sampleBytes.set(key,raw);
+      }
       else db.setItem(prefix+key+':damaged',raw);
     } catch { persistent=false; }
   }
@@ -135,23 +155,42 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
     restore(item.key); // another tab can write before its storage event arrives
     if (evidence.has(item.key)) return 0;
     accept(item);
-    try { storage().setItem(prefix+item.key,JSON.stringify(item)); }
+    try {
+      const raw=JSON.stringify(item);
+      storage().setItem(prefix+item.key,raw);
+      if(item.type==='sample')sampleBytes.set(item.key,raw);
+    }
     catch { persistent=false; }
     return item.points;
   }
 
-  for (const b of bodies) {
-    restore('see:'+b.id);
-    restore('scan:'+b.id);
-    for(const kind of observations.get(b.id) ?? []) restore('observe:'+b.id+':'+kind);
-    if (capability(b).surface) {
-      restore('land:'+b.id);
-      for(let i=0;i<6;i++) restore('sample:'+b.id+':'+i);
-    }
+  // A sample backs both a funded B1 measurement and later images. Another
+  // tab can replace it before its storage event reaches the lab. Rebuild
+  // only the affected planet and keep session-only findings on quota errors.
+  function refreshSamples(){
+    if(persistent&&sampleBytes.size)try{
+      const db=storage();
+      for(const [key,raw] of [...sampleBytes]){
+        if(db.getItem(prefix+key)===raw)continue;
+        const removed=evidence.get(key);
+        sampleBytes.delete(key);
+        evidence.delete(key);
+        points-=removed.points;
+        knowledge.delete(removed.id);
+        for(const item of evidence.values())if(item.id===removed.id)describe(item);
+        sampleRevision++;revision++;
+        restore(key);
+      }
+    }catch{persistent=false}
+    return sampleRevision;
   }
+  for(const key of discoverySlots(bodies))restore(key);
   function onStorage(e) {
-    if (e.key?.startsWith(prefix) && !e.key.endsWith(':damaged') && e.newValue!=null)
-      restore(e.key.slice(prefix.length));
+    if(e.key===null){refreshSamples();return}
+    if(!e.key?.startsWith(prefix)||e.key.endsWith(':damaged'))return;
+    const key=e.key.slice(prefix.length);
+    if(key.startsWith('sample:'))refreshSamples();
+    if(e.newValue!=null||key.startsWith('sample:'))restore(key);
   }
   events.addEventListener?.('storage',onStorage);
   return {
@@ -168,6 +207,7 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
       return claim('land',{id,tick:state?.tick,position:state?.position});
     },
     sample:record=>claim('sample',record),
+    refreshSamples,
     observe:record=>claim('observe',record),
     importLegacy({records=[],observations=[],samples=[]}={}) {
       // Loading a parked ship or a past sample never awards a landing.

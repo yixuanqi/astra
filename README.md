@@ -1,10 +1,48 @@
-# ASTRA · 星海漫游　v0.20.0「银河初现」
+# ASTRA · 星海漫游　v0.24.0「冰下世界」
 
-**[在线游玩 ASTRA](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
+**[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十四个天体共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## 冰下世界
+
+冰面上的小圆环，往下十几米还会有吗？打开 **L → 冰下世界**，到本地星系扫描或降落 ASTR-009，再从日志预览层冰台落点。放车，靠近地标，停稳后采样并测剖面。旧样本仍在，新取的每一截冰会记下深度。
+
+回舱后用 B1 分别查看明场与暗场。试着标出一层，再拿表冰和相邻层检验自己的选择。手里已有水样、细砂或气泡图像，也能回看它们。没有这些记录，仍能先把钻孔调查做完。
+
+[操作说明](docs/01-game.md) · [本地验收与层位答案](docs/49-under-ice.md)
+
+## 生命微光
+
+回到小火箭，按 **K → 科学档案 → 生命微光** 或 **L → 生命微光**。拿起原先的水样，选一颗微粒，换种照明再看一次。即使过去已经做过 B1 首测，也可以继续记录其他微粒。
+
+在断层西壁实地复查过中层，就能把那里的细砂放在水样旁边。展开叠片，转动上片看看哪些细节彼此呼应。换上气泡时呢？[操作与调查说明](docs/48-faint-life.md)含显微调查答案。
+
+## 时间的痕迹
+
+在 ASTR-010 降落，按 **O** 选择地标。按 **E** 放车，按住 **F** 两秒取样，按 **N** 留下剖面。停稳后打开 **L → 时间的痕迹**，看看层状砂岩里砾石的排列，再去找能为它限定年代的两处参照。先去火山或盆地也可以。
+
+旧测线和首样继续有效。按 **K → 科学档案** 也能回看。哪一层曾被切开，哪一层是后来盖上去的？可以带着猜想离开，日后回来用新的读数复核。
+
+[本地开发与验收（含调查结果）](docs/47-time-traces.md) · [接力点](docs/40-roadmap.md)
+
+## 未知之谜
+
+按 **K → 科学档案 → 冰海回声**，或在 **L** 日志中打开同一份调查。把两条背景波形与信号初测放在一起看，选择一种解释，再去补测。按 **M → 深空** 也可以直接观测。读数来自你当时的位置与时刻，未测波段留空。
+
+双站测向得到交点后，可标记方向，自行决定是否前往。在距源不超过 20 u 的位置，主动记录射电才会留下近场读数。先答题或先近测都可以，错误解释不扣科技点。任何时候都可以放下调查继续飞行。
+
+[如何复查与本地验收](docs/46-unknown-mystery.md) · [后续接力点](docs/40-roadmap.md)
+
+## 初次相遇
+
+选择「开始探索」，点「对准 ASTR-002」，轻按 **W**、按住 **X**，停稳后按住 **F** 扫描。也可以直接扫描、转向别处或跳过引导。暂停后可重看。手机建议横屏，左手转向，右手控制推进、制动和扫描。
+
+在飞行设置里打开「存档备份」，导出进度后再更换浏览器或站点。导入会先显示预览，确认后替换当前进度。「玩家反馈」可以复制版本、复现步骤及自选的环境或探索摘要。此版本没有自动发送或云存档。
+
+[驾驶与引导](docs/01-game.md) · [备份与恢复](docs/44-backup.md) · [本地试玩包和素材](docs/45-trial.md) · [验收记录](docs/43-first-encounter.md)
 
 ## 银河初现
 
@@ -199,9 +237,11 @@ npx playwright install chromium
 npm run verify
 ```
 
+完成构建后，`npm run test:ice` 回放分层取芯、B1 复查、层位判断、跨星比对和旋转触控，`npm run test:micro` 回放显微复查、明暗场对照、叠片和缺证判断，`npm run test:strata` 回放赭岩星现场调查和跨页撤证，`npm run test:echo` 回放缺证、旧档、跨页、触控和近场半径边界，`npm run test:welcome` 回放新档和旧档、反馈与跨站迁移，`npm run test:mobile` 检查多指操作、安全区和全屏，`npm run test:trial` 验证解压后的网页试玩包和离线版并输出 `reports/trial/`。仅需本地打包时可直接执行 `npm run trial`。这些命令不会上传游戏。
+
 `npm test` 运行源码、快照、物理与单元测试。`npm run test:landmarks` 检查定点转场、地貌剖面与日志恢复。`npm run check` 运行构建与原始浏览器回归。`npm run test:atlas`、`npm run test:persistence` 和 `npm run test:rover` 分别验证星图与扫描、旧档恢复、盲降与采样。`npm run test:research` 验证科研舱、回声湾潜航、两站授时、赭岩星调查、双弧掠行和触屏接管。`npm run test:music` 验证五条航线及实际音频输出。`npm run test:mechanical` 在海面和冰面检查动作同步、独立混音与静音。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。在有显卡的本机，可设置环境变量 `ASTRA_RENDERER=hardware` 后执行相同的完整回归。执行 `npm run test:navigation-cost` 检查飞行和掠行预测的主线程占用。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
 
-[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十三组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
+[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十八组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
 
 ## 范围与来源
 

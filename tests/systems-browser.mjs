@@ -71,7 +71,29 @@ async function ground(v,id){
   assert.ok(!(await state()).landed);
 }
 
+async function assertPinClear(page,mark){
+  assert.ok(mark,'the selected target remains visible');
+  for(const id of ['stick','boost','reverse','cruise','brake','scan']){
+    const pad=await page.locator('#'+id).boundingBox();
+    if(pad)assert.ok(mark.x+mark.width<pad.x||mark.x>pad.x+pad.width||
+      mark.y+mark.height<pad.y||mark.y>pad.y+pad.height,'navigation label overlaps '+id);
+  }
+}
+
 await replay('systems',{
+  async cockpit(v){
+    const {page,key,step,point,state,shot}=v;
+    await page.setViewportSize({width:640,height:320});
+    const client=await page.context().newCDPSession(page);
+    await client.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:9,right:35,bottom:23,left:44}});
+    await step(2);await point('belt');await key('v');await step(6);
+    assert.equal((await state()).view,'cockpit');
+    for(let i=0;i<6;i++){
+      await step(1,'ArrowUp');
+      await assertPinClear(page,await page.locator('#markers .pinned').boundingBox());
+      if(i===2||i===3)await shot(i===2?'lower-edge':'offscreen');
+    }
+  },
   async 'roundtrip-offline'(v){
     const {key,hit,page,step,state,shot}=v;
     await restoreArrivals(v);
@@ -147,6 +169,7 @@ await replay('systems',{
     const mark=await page.locator('#markers .pinned').boundingBox();
     const pilot=await page.locator('#pilotLabel').boundingBox();
     assert.ok(mark.y+mark.height<pilot.y||mark.x>pilot.x+pilot.width);
+    await assertPinClear(page,mark);
     await visit(port,2);
     for(const site of remoteFieldSites.filter(s=>s.id==='amber')){
       await key('o');await step(2);

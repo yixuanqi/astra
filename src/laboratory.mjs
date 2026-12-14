@@ -4,7 +4,11 @@ import {studyReward} from './outposts.mjs';
 import {starfield} from './stellar-art.mjs';
 import {hub,plate,glyph,grain,arcProfile,fieldComparison} from './lab-art.mjs';
 import {branches,allFieldSites as fieldSites,pairReward} from './field-research.mjs';
-import {deepGuide,deepHint,deepReport,deepNetwork,deepCase} from './deep-lab.mjs';
+import {deepGuide,deepHint,deepReport,deepNetwork} from './deep-lab.mjs';
+import {createMicroDesk,microSummary} from './micro-desk.mjs';
+import {iceSummary} from './ice-desk.mjs';
+import {strataSummary} from './strata-desk.mjs';
+import {deepCase,echoSummary,compareHypothesis,missingEvidence,bindTimeRuler} from './echo-case.mjs';
 import {voyageCodes,voyageTech,materials} from './voyage.mjs';
 import {voyageNetwork,voyageDetail,voyageReport,crossLab,bindCrossLab} from './voyage-lab.mjs';
 
@@ -31,17 +35,30 @@ const name=k=>instruments[k].name;
 const rows=content=>'<div class="labRows">'+content+'</div>';
 const row=(title,info,value='')=>'<div class="labRow"><div><b>'+title+'</b><span>'+info+'</span></div><strong>'+value+'</strong></div>';
 
-export function createLaboratory(research,discovery,state,menu,changed) {
+export function createLaboratory(research,discovery,state,menu,changed,markEcho) {
   const page=$('labPage'),status=$('labStatus'),tabs=$('labTabs');
   const samples=()=>discovery.evidence.filter(e=>e.type==='sample').reverse();
   let tab='tree',selected='N1',confirming=false,open=false,skyReady=false,busy=false;
-  let sampleKey,illumination,compared,choice;
+  const micro=createMicroDesk({research,discovery,state,samples,page,changed,
+    show(next,message){tab=next;confirming=false;render(message)},
+    install:()=>select('B1'),strata:()=>menu('book','strata'),ice:()=>menu('book','ice')});
+  // Keep a tentative choice when visiting a measurement and returning.
+  // Only a verified interpretation belongs in the persistent science record.
+  let echoChoice='';
+  function compareChoice(){
+    if(!$('caseChoices')){echoChoice='';return}
+    if(!echoChoice)return;
+    for(const option of page.querySelectorAll('[data-hypothesis]'))
+      option.setAttribute('aria-pressed',String(option.dataset.hypothesis===echoChoice));
+    $('verifyHypothesis').disabled=false;
+    $('deepCase').dataset.choice=echoChoice;
+    $('caseFeedback').textContent=compareHypothesis(echoChoice);
+  }
   const achieved=k=>research.evidence.some(e=>e.tech===k);
   // Raw surface specimens carry a body ID without an instrument code.
   const localName=e=>instruments[e.tech]?.voyageTech?'星际科研':instruments[e.tech]?.deepTech?'深空研究':
     e.tech==='G3'?'三颗星球':e.id==='space'?'自由航迹':discovery.name(e.id);
   const available=()=>research.available(selected);
-  const owner=()=>samples().find(s=>s.key===sampleKey);
   const completeText=k=>achieved(k)?'已记录':'首次 +'+reward(k)+' TP';
   const paired=site=>research.field(site.key).paired;
   function comparison(){
@@ -97,6 +114,8 @@ export function createLaboratory(research,discovery,state,menu,changed) {
     }
   }
   function addResults(){
+    $('logMicro').querySelector('span').textContent=microSummary(research.micro.file);
+    $('logCase').querySelector('span').textContent=echoSummary(research.deep.caseFile);
     $('tpTotal').textContent=research.balance+' TP';
     $('labSummary').textContent='累计获得 '+research.earned+' TP　·　研究支出 '+research.spent+' TP';
     const history=$('tpHistory');
@@ -230,7 +249,11 @@ export function createLaboratory(research,discovery,state,menu,changed) {
       ${glyph(k)}<span><b>${name(k)}</b><small>${guide[k][1]}</small></span><strong>${research.has(k)?(k==='B1'?'打开显微仪':'已安装'):'查看研究'} ↗</strong></button>`).join('')+'</div>';
   }
   function archive(){
-    let html='<div class="labList"><h2>科学档案</h2>'+deepCase(research)+'<h3>实测成果</h3>';
+    let html='<div class="labList"><h2>科学档案</h2>'+
+      '<button id="openStrata"><b>时间的痕迹</b><span>'+strataSummary(research.strata.file)+'</span>↗</button>'+
+      '<button id="openMicro"><b>生命微光</b><span>'+microSummary(research.micro.file)+'</span>↗</button>'+
+      '<button id="openIce"><b>冰下世界</b><span>'+iceSummary(research.ice.file)+'</span>↗</button>'+
+      deepCase(research,state)+'<h3>实测成果</h3>';
     const results=research.evidence.map(e=>{
       const result=(e.tech==='S1'&&({ochre:'岩层剖面',amber:'砂层剖面',prism:'冰层剖面',dune:'砂层剖面',caldera:'熔岩剖面',brine:'盐壳剖面'})[e.id])||instruments[e.tech].result;
       return row(localName(e)+' · '+result,report(e),e.tech);
@@ -291,44 +314,28 @@ export function createLaboratory(research,discovery,state,menu,changed) {
       rows(row('基础发现','首次扫描、着陆、采样与环境观测','+'+discovery.points+' TP')+field+independent+stations+awards)+
       '<h3>已完成研究</h3>'+(spend?rows(spend):'<p>尚未安装设备。基础研究每项消耗 12 TP。</p>')+'</div>';
   }
-  function slide(s){
-    sampleKey=s?.key;illumination='light';compared=false;choice=null;
-    tab='scope';render();
-  }
-  function scope(){
-    const specimens=samples(),s=owner();
-    if(!s)return '<div class="labList"><h2>样本显微</h2><p>样本架还是空的。驾驶探测车，停稳后按住 F 两秒采样。</p><button id="labReturn">返回设备</button></div>';
-    const grains=Array.from({length:6},(_,i)=>{
-      const g=grain(s,i);
-      return '<button aria-label="观察颗粒 '+(i+1)+'" data-grain="'+i+'" aria-pressed="'+(choice===i)+'" style="left:'+g.x+'%;top:'+g.y+'%">'+g.svg+'</button>';
-    }).join('');
-    const prior=research.evidence.find(e=>e.sample===s.key);
-    const options=specimens.map(r=>'<option value="'+r.key+'" '+(r===s?'selected':'')+'>'+localName(r)+' · '+r.material+'</option>').join('');
-    const instruction=!compared?'切换至暗场，对照颗粒边缘。':choice===null?'在视野中选择一颗微粒。':'已选中　'+grain(s,choice).label;
-    return `<div id="labScope" data-material="${s.id}" data-mode="${illumination}"><div id="labOptics">
-      <div id="labSlide" aria-label="显微视野">${grains}</div></div>
-      <div id="labScopeControls"><div class="labCaption">B1　/　生命科学</div><h2>样本显微</h2>
-      <select id="labSpecimen" aria-label="选择样本">${options}</select>
-      <p>${s.site}　·　${s.reading}</p><div class="labActions">
-      <button data-light="light" aria-pressed="${illumination==='light'}">明场</button>
-      <button data-light="dark" aria-pressed="${illumination==='dark'}">暗场</button></div>
-      <p id="labObservation" role="status">${instruction}</p>
-      ${prior?'<p>已归档　'+grain(s,prior.particle).label+'</p>':''}
-      <div class="labActions"><button id="labReturn">返回</button><button id="labRecord" class="labPrimary" ${prior||!compared||choice===null?'disabled':''}>${prior?'已记录':'记录形态'}</button></div></div></div>`;
-  }
   function render(message){
     totals(message);
-    for(const el of tabs.children)el.setAttribute('aria-pressed',String(el.dataset.tab===(tab==='scope'?'gear':tab==='cross'?'tree':tab)));
-    page.innerHTML=({tree:diagram,gear,ledger,archive,scope,cross:()=>crossLab(research)})[tab]();
+    for(const el of tabs.children)el.setAttribute('aria-pressed',String(el.dataset.tab===(tab==='scope'?'gear':tab==='micro'?'archive':tab==='cross'?'tree':tab)));
+    const viewing=tab==='scope'||tab==='micro';
+    page.innerHTML=viewing?micro.render(tab):({tree:diagram,gear,ledger,archive,cross:()=>crossLab(research)})[tab]();
+    if(viewing)micro.bind();
+    if(tab==='archive'){
+      bindTimeRuler(page,research.deep.caseFile);
+      compareChoice();
+    }
     if(tab==='cross')bindCrossLab(page,research);
     if(tab==='tree')detail();
-    if(tab==='scope'&&$('labSpecimen'))$('labSpecimen').onchange=e=>slide(samples().find(s=>s.key===e.target.value));
     page.scrollTop=0;
   }
   function select(k,showDetail=true){
     selected=k;tab='tree';confirming=false;render();
-    page.querySelector('[data-tech="'+k+'"]').focus({preventScroll:true});
-    if(showDetail&&$('labDetail').offsetTop>$('labBranches').offsetTop+$('labBranches').offsetHeight)
+    const node=page.querySelector('[data-tech="'+k+'"]'),tree=$('labBranches');
+    node.focus({preventScroll:true});
+    // Re-rendering replaces the scroller. Keep a selected lower branch in
+    // sight on short screens without scrolling the detail pane away.
+    if(tree.scrollHeight>tree.clientHeight)node.scrollIntoView({block:'nearest'});
+    if(showDetail&&$('labDetail').offsetTop>tree.offsetTop+tree.offsetHeight)
       $('labDetail').scrollIntoView({block:'nearest'});
   }
   tabs.onclick=e=>{
@@ -340,7 +347,8 @@ export function createLaboratory(research,discovery,state,menu,changed) {
     if(!b||busy)return;
     if(b.dataset.spectrum)return menu('galactic',b.dataset.spectrum);
     if(b.dataset.outpost)return menu('outposts',b.dataset.outpost);
-    const {tech,inspect,sample,grain:pick,light}=b.dataset;
+    if(tab==='scope'||tab==='micro'||b.id==='openMicro')return micro.handle(b);
+    const {tech,inspect,sample}=b.dataset;
     if(b.id==='voyageTree'){
       if(!instruments[selected].voyageTech){
         const k=state.landed==='prism'?'C4':'A4';
@@ -370,7 +378,9 @@ export function createLaboratory(research,discovery,state,menu,changed) {
       return select(branches.find(r=>r.code===selected)?.parent??'N1',false);
     }
     if(tech)return select(tech);
-    if(inspect)return inspect==='B1'&&research.has(inspect)?slide(samples()[0]):select(inspect);
+    if(inspect)return inspect==='B1'&&research.has(inspect)?micro.slide(samples()[0]?.key):select(inspect);
+    if(b.id==='openIce')return menu('book','ice');
+    if(b.id==='openStrata')return menu('book','strata');
     if(b.id==='openCase'){
       tab='archive';confirming=false;render();
       $('deepCase').open=true;
@@ -378,42 +388,44 @@ export function createLaboratory(research,discovery,state,menu,changed) {
       return;
     }
     if(b.dataset.survey)return menu('atlas',b.dataset.survey);
+    if(b.id==='caseMark'){
+      markEcho();
+      if(!research.deep.fix){render('交点需要重新测向');$('deepCase').open=true;return}
+      const active=research.deep.target==='signal';
+      b.setAttribute('aria-pressed',String(active));
+      b.textContent=active?'取消标记':'标记回声源';
+      return;
+    }
+    if(b.dataset.review)return menu('atlas',{echo:b.dataset.review});
     if(b.hasAttribute('data-open-sky')||b.id==='labAction'&&research.has(selected)&&['S3','P3','S4'].includes(selected)){
       menu('atlas');$('deepSky').click();return;
     }
     if(b.dataset.hypothesis){
-      for(const option of page.querySelectorAll('[data-hypothesis]'))option.setAttribute('aria-pressed',String(option===b));
-      $('verifyHypothesis').disabled=false;
-      $('caseFeedback').textContent='';
+      echoChoice=b.dataset.hypothesis;
+      compareChoice();
+      $('caseFeedback').scrollIntoView({block:'nearest'});
       return;
     }
     if(b.id==='verifyHypothesis'){
       const pick=page.querySelector('[data-hypothesis][aria-pressed=true]');
       if(!pick)return;
+      const before=research.deep.caseFile;
       const {ok,message}=research.deep.verify(pick.dataset.hypothesis);
-      if(ok){render(message);changed()}
-      else $('caseFeedback').textContent=message;
+      const current=research.deep.caseFile;
+      if(ok||current!==before){
+        const sources=$('caseSources')?.open;
+        render(message);changed();
+        $('deepCase').open=true;
+        if(sources&&$('caseSources'))$('caseSources').open=true;
+        $('caseFeedback').tabIndex=-1;
+        $('caseFeedback').focus({preventScroll:true});
+      }
+      if(!ok&&!current.solved)$('caseFeedback').textContent=current.ready?message:
+        '现有记录还不能检验这个解释。'+missingEvidence(current);
       $('caseFeedback').scrollIntoView({block:'nearest'});
       return;
     }
-    if(sample)return slide(samples().find(s=>s.key===sample));
-    if(light||pick!=null){
-      if(light){compared||=light!==illumination;illumination=light}
-      if(pick!=null)choice=Number(pick);
-      const scroll=page.scrollTop,inner=$('labScopeControls').scrollTop;
-      render();
-      page.scrollTop=scroll;$('labScopeControls').scrollTop=inner;
-      page.querySelector(light?'[data-light="'+light+'"]':'[data-grain="'+pick+'"]').focus({preventScroll:true});
-      return;
-    }
-    if(b.id==='labRecord'){
-      const s=owner();
-      if(!s||!compared||choice===null)return;
-      const points=research.complete('B1',{id:s.id,tick:state.tick,sample:s.key,particle:choice});
-      render('已记录微观形态'+(points?'　+'+points+' TP':''));
-      changed();return;
-    }
-    if(b.id==='labReturn')return select('B1');
+    if(sample)return micro.slide(sample);
     if(b.id==='labBook')return menu('book');
     if(b.id==='labCancel'){confirming=false;detail();$('labAction').focus();return}
     if(b.id!=='labAction')return;
@@ -431,7 +443,7 @@ export function createLaboratory(research,discovery,state,menu,changed) {
       $('fieldComparison')?.scrollIntoView({block:'nearest'});
       changed();return;
     }
-    if(research.has(k))return k==='B1'?slide(samples()[0]):menu();
+    if(research.has(k))return k==='B1'?micro.slide(samples()[0]?.key):menu();
     if(!confirming){confirming=true;detail();$('labCancel').focus();return}
     busy=true;b.disabled=true;
     let ok;
@@ -443,19 +455,37 @@ export function createLaboratory(research,discovery,state,menu,changed) {
   };
   $('labExit').onclick=()=>menu();
   return {
-    open(){
+    open(target){
       if(!skyReady){const c=$('labSky');starfield()(c.getContext('2d'),c.width,c.height,0,0);skyReady=true}
       selected=state.landed?'S1':state.focusId==='pulse'?'P1':samples().length?'B1':'N1';
-      open=true;confirming=false;tab='tree';render();
+      open=true;confirming=false;
+      if(target==='B1')return select('B1');
+      if(target==='micro')return micro.open();
+      tab=target==='echo'?'archive':'tree';render();
+      if(target==='echo')$('deepCase').open=true;
     },
     summary:addResults,
     back(){
       if(tab==='cross'){tab='tree';render();return true}
       if(confirming){confirming=false;detail();return true}
-      if(tab==='scope'){select('B1');return true}
+      if(tab==='scope'){micro.back();return true}
+      if(tab==='micro'){tab='archive';render();return true}
       return false;
     },
-    refresh(){if(open){confirming=false;render()}},
+    refresh(){
+      if(!open)return;
+      if(tab==='scope'||tab==='micro'){
+        if(!micro.refresh(tab))totals();
+        return;
+      }
+      const top=page.scrollTop,expanded=$('deepCase')?.open,sources=$('caseSources')?.open;
+      confirming=false;render();
+      if(tab==='archive'){
+        $('deepCase').open=expanded;
+        if(sources&&$('caseSources'))$('caseSources').open=true;
+        page.scrollTop=top;
+      }
+    },
     close(){open=false;confirming=false;page.replaceChildren()},
   };
 }

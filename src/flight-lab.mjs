@@ -376,9 +376,9 @@ function drawCourse(c,state,current,trail){
   c.fillStyle='white';c.beginPath();c.moveTo(0,-6);c.lineTo(-4,4);c.lineTo(4,4);c.fill();c.restore();
 }
 
-export function createFlightLab({bodies,discovery,research,state,journal,ui,sound}){
+export function createFlightLab({bodies,discovery,research,state,journal,ui,sound,storage}){
   const source=bodies.find(b=>b.id==='pulse');
-  const meter=source?createPulseMeter(source):null,waypoints=createWaypointLog(),loads=createLoadMonitor();
+  const meter=source?createPulseMeter(source):null,waypoints=createWaypointLog(storage),loads=createLoadMonitor();
   const timing=createTiming();
   let fixed,firstPass,pass,profile,showFirst=false,interruption='';
   let open=false,device,available='',enabled=false,dock,trace,lastDraw=-1,revision=-1;

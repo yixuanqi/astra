@@ -156,14 +156,28 @@ export function instruments(bodies,rig,discovery) {
       }
       if (name.textContent!==text) name.textContent = text;
       let left = T.MathUtils.clamp((1+v.x)*innerWidth/2,82,innerWidth-82);
-      const top = (1-v.y)*innerHeight/2-(outside?0:selected?46:32);
+      let top = (1-v.y)*innerHeight/2-(outside?0:selected?46:32);
       // Resolve crowded off-screen clusters without covering flight controls.
       if (!rig.cockpit && Math.abs(left-innerWidth/2)<125 && top>innerHeight*.55 && top<innerHeight*.82)
         left = T.MathUtils.clamp(innerWidth/2+(left<=innerWidth/2?-1:1)*154,82,innerWidth-82);
+      // The short landscape HUD has telemetry above the stick and two
+      // columns of thrusters on the right. Keep the two-line label inside
+      // both banks and above the scan button, even after a cluster fallback.
+      const compactPin = selected && touch.matches && innerWidth>=511 && innerHeight<=500;
+      if (compactPin) {
+        // Below the horizon, the rocket occupies the gap between the pads.
+        // Move the tag into the side margin while keeping the bearing arrow.
+        if (outside && top>innerHeight*.5) {
+          left = left<innerWidth/2 ? 202 : innerWidth-212;
+          top = innerHeight*.49;
+        } else left = T.MathUtils.clamp(left,232,innerWidth-274);
+      }
+      // In cockpit view #scan sits 20% above the lower edge.
+      const bottom = compactPin && rig.cockpit ? innerHeight*.8-82 : innerHeight-(compactPin?120:88);
       let y = top;
       for (let step=0;step<30;step++) {
         y = top+Math.ceil(step/2)*(step%2?26:-26);
-        if (y<86 || y>innerHeight-78) continue;
+        if (y<86 || y>(compactPin?bottom:innerHeight-78)) continue;
         if (selected && left>innerWidth-180 && y<135) continue;
         // On desktop the bottom-left corner houses pilot mode and speed.
         if (selected && !touch.matches && innerHeight>500 && left<270 && y>innerHeight-190) continue;
@@ -175,7 +189,7 @@ export function instruments(bodies,rig,discovery) {
         }
         if (free) break;
       }
-      item.x = left; item.y = T.MathUtils.clamp(y,66,innerHeight-88);
+      item.x = left; item.y = T.MathUtils.clamp(y,66,bottom);
       div.style.left = left+'px'; div.style.top = item.y+'px';
     }
   }

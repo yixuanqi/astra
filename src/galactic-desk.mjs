@@ -197,7 +197,10 @@ function mapView(select,survey){
     const button=e.target.closest('[data-gx]');
     if(button&&(!drag||!e.detail))select(button.system);
   };
-  new ResizeObserver(paint).observe(field);
+  new ResizeObserver(()=>{
+    if(pointers.size){drag=true;pointers.clear()}
+    paint();
+  }).observe(field);
   return {reset,render(visible,selected,here){
     target=selected;origin=here;
     for(const [id,item] of buttons){

@@ -1,0 +1,94 @@
+/* The field notebook shares the log's safe dialog. It stays available
+   with the rover deployed, independently of admission to the ship's lab. */
+#bookStrata,#research #openStrata {
+  width:100%;margin:0 0 12px;padding:9px 13px;justify-content:space-between;
+  background:linear-gradient(105deg,#432b2b,#1c2435 80%);text-align:left;
+  color:#ffddb0;border-color:#f7c18255;font-size:13px;touch-action:manipulation
+}
+#research #openStrata {margin-top:16px;min-height:48px}
+#bookStrata b,#openStrata b {font-weight:500;white-space:nowrap}
+#bookStrata span,#openStrata span {margin-left:auto;text-align:right;color:#ffdaa1}
+#bookStrata i {font-style:normal}
+#panel.readingRock[data-section=book] {
+  width:min(942px,96vw);padding:0;container:rock / inline-size;
+  background:radial-gradient(ellipse at 0 0,#273446,#0b1624 77%);overflow:hidden
+}
+.readingRock #book {max-height:min(calc(96dvh - 4px),calc(var(--safe-height) - 12px));display:flex;flex-direction:column}
+.readingRock #book>:not(#bookStrata,#strataDesk),.readingRock #resume {display:none}
+#panel.readingRock #close {z-index:3;top:4px;right:6px}
+.readingRock #bookStrata {
+  flex:none;margin:0;border:0;border-radius:0;min-height:50px;
+  padding:6px 64px 6px 20px;background:#101c2beF;color:var(--ice);border-bottom:1px solid #9cc9ed33
+}
+#strataDesk {overflow:auto;overscroll-behavior:contain;scrollbar-color:#57718a #071528;padding:14px 24px 22px;line-height:1.55;font-variant-numeric:tabular-nums;color:#e1eaf4}
+#strataDesk :is(h2,h3,p) {margin:0}
+#strataDesk :is(h2,h3,b) {font-weight:500}
+#strataDesk p {line-height:1.6;font-size:13px}
+#strataDesk :is(h3,.strataTitle,.rockLocation) {display:flex;align-items:center;gap:8px;justify-content:space-between}
+#strataDesk h2 {font-size:22px;letter-spacing:.08em}
+#strataDesk h3 {font-size:16px;letter-spacing:.04em;padding-bottom:8px}
+#strataDesk small {letter-spacing:.025em;font-size:12px;color:#aac1d6;text-align:right}
+#strataDesk button {min-height:42px;padding:6px 9px;font-size:13px;line-height:1.4;touch-action:manipulation;backdrop-filter:none}
+#strataDesk button[aria-pressed=true] {border-color:#ffc57f;background:#513732;color:#ffe1ac}
+#strataDesk button:focus-visible,#bookStrata:focus-visible,#strataDesk summary:focus-visible {outline:2px solid var(--ice);outline-offset:-3px}
+#strataDesk .rockTabs,.strataLayers,.rockChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#strataDesk .rockTabs {margin:12px 0 8px}
+#strataDesk .rockTabs button {flex-direction:column;gap:2px;font-size:15px}
+#strataDesk .rockTabs button[aria-pressed=true] small {color:#fcd3ae}
+#strataDesk .rockLocation {margin-bottom:10px}
+#strataDesk .rockLocation button {flex:none;min-height:40px;color:var(--ice)}
+#strataDesk .rockLocation span {flex:none;font-size:12px}
+.strataColumns {display:grid;grid-template-columns:1fr 1fr;gap:26px;padding-top:15px;border-top:1px solid #bdcde233}
+.strataColumns>div {min-width:0}
+#strataDesk svg {stroke:none;width:100%;height:auto;display:block;margin:0 0 10px}
+#strataDesk svg text {font:14px "Segoe UI","Microsoft YaHei",sans-serif;fill:#fbe7d1;stroke:none}
+#strataDesk .rockWall {background:#0e1725;border-radius:10px;overflow:hidden}
+.rockWall [data-rock] {cursor:pointer}
+.rockWall [data-rock] path:last-child {pointer-events:none}
+.rockWall [data-rock]:hover {filter:brightness(1.14)}
+#strataDesk .rockPast {border-radius:10px}
+#strataDesk .rockFinding {padding:12px 0}
+#strataDesk .rockFinding b,#strataReconstruction b {display:block;color:var(--gold);padding-bottom:5px}
+#strataDesk .rockFinding small {text-align:left;margin-top:6px}
+#strataDesk :is(#readStrata,#verifyHistory) {width:100%;background:#ffcf91;color:#231a18;font-weight:600}
+#strataDesk :is(#readStrata,#verifyHistory):disabled {background:#ffffff09;color:#95a7b9;cursor:default}
+#rockReceipt:not(:empty),#rockSources {margin-top:10px;color:var(--ice);font-size:13px}
+#rockSources {border-top:1px solid #c1def336}
+#rockSources summary {padding:12px 0;cursor:pointer}
+#rockSources p {margin-bottom:8px}
+#rockSources small {text-align:left}
+.rockPair {display:flex;justify-content:space-between;align-items:center;padding:9px 11px;background:#09152399;
+  gap:6px;font-size:12px;border-left:3px solid #906348;line-height:1.65;color:#cbd9e6}
+.rockPair div:last-child {text-align:right}
+#strataDesk .rockPair b {display:block;font-size:13px;color:#d6e7f4}
+.rockPair span {display:flex;align-items:center;gap:5px;color:#aebcd1;flex:1;white-space:nowrap}
+.rockPair span:before,.rockPair span:after {content:"";flex:1;border-top:1px dashed currentColor;opacity:.38}
+.rockPair[data-linked=true] {border-color:var(--ice)}
+.rockPair[data-linked=true] span {color:var(--ice)}
+.rockMiddle {padding:9px 11px;font-size:13px;background:#6d453141;color:#ffdaab;border-left:3px solid #e8aa70}
+#strataDesk .rockInference {margin:10px 0 16px}
+.rockChoices {grid-template-columns:1fr 1.32fr}
+#strataDesk #rockPrediction {margin:10px 0}
+#strataDesk #strataMessage:not(:empty) {color:var(--gold);margin-top:10px}
+#strataReconstruction {outline:none}
+#strataReconstruction p {margin:8px 0}
+#strataDesk .rockIntro {max-width:428px;margin:1em auto 2em;display:grid;gap:14px}
+#strataDesk .rockIntro small {text-align:left;color:var(--gold)}
+@container rock (width < 760px) {
+  #strataDesk {padding:12px 14px}
+  .strataColumns {grid-template-columns:minmax(0,1fr);gap:20px}
+  #strataDesk .rockTabs button {padding-inline:3px;font-size:14px}
+  #strataDesk .rockLocation {flex-wrap:wrap}
+  #strataDesk .rockLocation p {flex:1 1 185px}
+  #strataDesk svg {max-width:440px;margin-inline:auto}
+  #strataDesk .rockPair {padding-inline:7px}
+  #strataDesk .rockPair b {font-size:12px}
+  #strataDesk .strataLayers button {padding-inline:3px}
+}
+@media(max-height:460px) {
+  .readingRock #bookStrata {min-height:42px}
+  #panel.readingRock #close {top:0}
+  #strataDesk .strataTitle {display:none}
+  #strataDesk svg {max-width:min(100%,calc(1.78 * var(--safe-height) - 106px))}
+  #strataDesk .rockTabs {margin-top:0}
+}

@@ -167,12 +167,35 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     destination.value=deep.target||ui.pin||plan?.id||draft.id;
     if(!destination.value)destination.selectedIndex=0;
   }
+  function refreshEcho(){
+    if(!research.deep.fix&&plan?.kind==='cruise'&&plan.id==='signal'){
+      stop(false);
+      ui.tell('测向依据已变化，回声源巡航已结束');
+    }
+    if(!$('panel').open||$('panel').dataset.section!=='planner')return;
+    if(!cruiseBox.hidden&&research.has('N3')&&
+      targets.some(t=>t.id==='signal')===!!research.deep.fix)return;
+    const previous=destination.value;
+    listTargets();
+    if(cruiseBox.hidden)return;
+    // Losing the selected source must not silently substitute a different body.
+    destination.value=previous;
+    if(destination.value)overview();
+    else{
+      destination.selectedIndex=-1;
+      ignite.disabled=true;
+      write('cruiseSummary','测向依据已变化，请重新选择巡航目标。');
+    }
+  }
   destination.onchange=overview;
   ignite.onclick=()=>{
     if(!research.has('N3')||ignite.disabled)return;
     const route=cruisePlan(state,targets.find(t=>t.id===destination.value));
     if(!route)return;
-    research.deep.select(bodies.includes(route.target)?'':route.id);
+    if(!research.deep.select(bodies.includes(route.target)?'':route.id)||!research.has('N3')){
+      if(ui.pin==='signal')ui.select(null);
+      refreshEcho();return;
+    }
     start('cruise',route);
   };
   $('planHelp').setAttribute('aria-live','polite');
@@ -303,11 +326,15 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     const local=systemAt(state.position);
     $('destinations').classList.toggle('remote',local.id!=='home');
     $('destinations').classList.toggle('multi',local.planets.length>1);
-    draft.id = state.landed || [preferred,plan?.id,ui.pin,state.focusId].find(id=>find(id)&&nearby(find(id))) ||
+    // Field notes may preselect a known landing site. They never start a maneuver.
+    const visit=fieldSites.find(site=>site.key===preferred?.site);
+    draft.id = state.landed || [preferred?.id??preferred,plan?.id,ui.pin,state.focusId].find(id=>find(id)&&nearby(find(id))) ||
       (local.id==='home'?nearest().id:local.planet);
+    if(visit?.id===draft.id)selectedSite=visit;
     draft.kind = state.landed ? 'launch' : 'orbit';
     if (plan && plan.kind!=='flyby' && !leg) { draft.height = plan.height; draft.direction = plan.direction; }
     listTargets();
+    if(preferred?.id===draft.id&&!cruiseBox.hidden)destination.value=draft.id;
     preview();
   }
   function nearest() {
@@ -555,7 +582,7 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     }
     write('replan',grounded?'起飞':'调整');
   }
-  return {prepare,control,ring,draw,show,stop,gear,
+  return {prepare,control,ring,draw,show,stop,gear,refreshEcho,
     travel(target,pilotMode,arrivalPlanet=target.planet){
       if(!research.sky.known(target.id))return false;
       // The ship still travels to the common port. Only its arrival marker

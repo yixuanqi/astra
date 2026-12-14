@@ -3,6 +3,7 @@ import {readdirSync,readFileSync,statSync,mkdtempSync,rmdirSync,unlinkSync,write
 import {fileURLToPath} from 'node:url';
 import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {version} from '../src/version.mjs';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -40,6 +41,7 @@ function prep(){
     }
   }
   const pkg=JSON.parse(read('package.json')),lock=JSON.parse(read('package-lock.json'));
+  assert.equal(pkg.version,version);
   assert.equal(pkg.version,lock.version);
   assert.equal(pkg.version,lock.packages[''].version);
   const tmp=mkdtempSync(join(root,'.astra-probe-'));

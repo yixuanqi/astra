@@ -1,4 +1,4 @@
-import {cruiseStops,periods} from './deep-space.mjs';
+import {cruiseStops} from './deep-space.mjs';
 import {galaxy,systems} from './catalog.mjs';
 import {longLeg} from './cruise.mjs';
 import {instruments,cost} from './research.mjs';
@@ -32,16 +32,8 @@ export function deepReport(e,d){
     '<br>坐标 '+e.position.map(n=>n.toFixed(1)).join(' / ');
 }
 
-function clues(deep){
-  return [
-    {id:'blue',label:'海洋背景',found:deep.has('blue','radio')},
-    {id:'drift',label:'冰层背景',found:deep.has('drift','radio')},
-    {id:'signal',label:'未知信号',found:!!deep.fix}
-  ];
-}
-
 export function deepNetwork(research,selected){
-  const ready=clues(research.deep).filter(c=>c.found).length;
+  const file=research.deep.caseFile;
   const node=k=>{
     const owned=research.has(k),done=research.evidence.some(r=>r.tech===k);
     const info=owned?(done?'已实测':'已安装'):cost(k)+' TP';
@@ -62,53 +54,7 @@ export function deepNetwork(research,selected){
     <div>${node(previous)}<i aria-hidden="true"></i>${node('N3')}</div>
     <div>${node('S1')}<i aria-hidden="true"></i>${node('S3')}</div>
     <div><button id="openCase">${glyph('P1')}<span><small>科学档案 ↗</small><b>冰海回声</b></span>
-      <em>${research.deep.solved?'已验证':ready+' / 3'}</em></button>${node('P3')}</div>
+      <em>${file.solved?'已验证':file.ready?'可验证':file.fix?'已定位':'查阅'}</em></button>${node('P3')}</div>
     <div><span class="opticLink">S3 · 红外记录</span><i aria-hidden="true"></i>${node('S4')}</div>
   </div><div id="skyProgress" aria-label="远星探测进度">${progress}</div></div>`;
-}
-
-// All rows span the same interval. A blank trace must not disclose a
-// period that has yet to be measured by the player.
-function signalTrace({id,label,found}){
-  const p=periods[id],width=432;
-  let line='';
-  if(found)for(let t=0;t<=width;t++){
-    const phase=2*Math.PI*(t/20-.65)/p;
-    const y=24-18*(.5+.5*Math.cos(phase))**14+1.6*Math.sin(phase);
-    line+=(t?'L':'M')+t+' '+y.toFixed(1);
-  }
-  return `<div class="signalTrace" data-clue="${id}" data-found="${found}">
-    <b>${label}</b>
-    <svg viewBox="0 0 432 32" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 24H432" stroke-dasharray="2 6" opacity=".45"/>
-      ${found?'<path d="'+line+'" vector-effect="non-scaling-stroke"/>':''}
-    </svg><span>${found?p.toFixed(1)+' s':id==='signal'?'待定位':'待观测'}</span></div>`;
-}
-
-export function deepCase(research){
-  const deep=research.deep,lines=clues(deep),evidence=lines.filter(c=>c.found);
-  const ready=lines.every(c=>c.found),missing=lines.slice(0,2).filter(c=>!c.found);
-  const required=missing.length?'S3':'P3';
-  const clue=missing.length?'用 S3 在深空星图对 '+missing.map(c=>c.id==='blue'?'ASTR-001':'ASTR-009').join('、')+' 记录射电背景。':
-    '用 P3 在太空从两处位置进行射电测向，定位未知信号。';
-  const action=research.has(required)?'<button data-open-sky>深空星图 ↗</button>':
-    '<button data-inspect="'+required+'">查看研究 ↗</button>';
-  const options=[['ocean','海洋背景'],['ice','冰层背景'],['remote','独立的远端信号']];
-  const explanation='测向交点与两处背景的位置不同，周期也都不吻合。它是独立的远端信号。成因仍然未知，尚无证据能证明它来自生命。';
-  const visit=deep.visited?'近场射电记录 · 周期仍为 '+periods.signal.toFixed(1)+' 秒，未发现可见天体。':
-    deep.fix?'可飞到距信号源 20 u 内，再做一次射电观测。':'';
-  const related=research.evidence.filter(e=>['B2','S2'].includes(e.tech)).map(e=>e.section.title);
-  return `<details id="deepCase" data-solved="${deep.solved}" ${evidence.length||research.has('S3')?'open':''}>
-    <summary><span>冰海回声</span><small>${deep.solved?'已验证':ready?'可以验证':'证据 '+evidence.length+' / 3'}</small></summary>
-    <div class="caseBody">
-      <p>这段周期信号来自海洋、冰层，还是更远的地方？</p>
-      <div class="caseTraces">${lines.map(signalTrace).join('')}<small>按实测周期模拟波形 · 同一时间尺度</small></div>
-      ${!ready?`<div class="caseNext"><p>${clue}</p>${action}</div>`:deep.solved?'':
-        `<div id="caseChoices" role="group" aria-label="选择信号来源">
-          ${options.map(([id,label])=>`<button data-hypothesis="${id}" aria-pressed="false">${label}</button>`).join('')}
-          <button id="verifyHypothesis" disabled>验证假说</button></div>`}
-      <p id="caseFeedback" role="status">${deep.solved?explanation:''}</p>
-      ${visit?`<div class="caseNext"><p>${visit}</p>${ready?action:''}</div>`:''}
-      ${related.length?`<p class="caseRelated">相关地表测线 · ${related.join('、')}。这些剖面记录了地形，射电周期需要另行观测。</p>`:''}
-    </div></details>`;
 }
