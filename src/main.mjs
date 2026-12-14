@@ -4,12 +4,13 @@ import {createFlightSession} from './flight.mjs';
 import {createRocket} from './rocket.mjs';
 import {createRover} from './rover.mjs';
 import {createRoverUI} from './rover-ui.mjs';
+import {createFieldGuide} from './field-guide.mjs';
 import {createSurveyMap} from './survey-map.mjs';
 import {createGroundStage} from './ground.mjs';
 import {createWorld} from './world.mjs';
 import {createSky} from './sky.mjs';
 
-import {bodies,layoutId} from './catalog.mjs';
+import {flightGalaxy as bodies,layoutId,systemAt} from './catalog.mjs';
 import {flightConfig,recoveryConfig} from './tuning.mjs';
 import {createQuality} from './quality.mjs';
 import {createCabin,createRig} from './camera.mjs';
@@ -18,10 +19,17 @@ import {createSoundControls} from './sound-controls.mjs';
 import {createInput} from './input.mjs';
 import {createJournal} from './journal.mjs';
 import {createDiscovery} from './discovery.mjs';
+import {outpostKey} from './outposts.mjs';
+import {outpostAnchor} from './outpost-model.mjs';
+import {createOutpostDesk} from './outpost-desk.mjs';
 import {createResearch,admission,researchPrefix} from './research.mjs';
+import {createReceiverAlerts} from './deep-space.mjs';
 import {createLaboratory} from './laboratory.mjs';
 import {createFlightLab} from './flight-lab.mjs';
 import {createChart} from './chart.mjs';
+import {createGalacticDesk} from './galactic-desk.mjs';
+import {createRoutes} from './routes.mjs';
+import {independentReward} from './survey.mjs';
 import {createNavigation} from './navigation.mjs';
 import {instruments} from './instruments.mjs';
 
@@ -75,22 +83,38 @@ function start() {
   let clean = false, dirty = true, resizePending = false;
   const state = sim.snapshot();
   function syncEvidence(event) {
-    if (!event.key?.startsWith('astra:discovery:1:') && !event.key?.startsWith(researchPrefix)) return;
-    journal.restoreEvidence(discovery.evidence);
-    sim.mergeScans(journal.records);
-    sim.snapshot(state);
+    if (!event.key?.startsWith('astra:discovery:1:') && !event.key?.startsWith(researchPrefix) &&
+        !event.key?.startsWith('astra:arrivals:1:') && event.key!==outpostKey) return;
+    dirty=true;
+    if(event.key!==outpostKey){
+      journal.restoreEvidence(discovery.evidence);
+      sim.mergeScans(journal.records);
+      sim.snapshot(state);
+    }
     if(!panel.open)return;
     if(panel.dataset.section==='book') showBook();
     if(panel.dataset.section==='research') lab.refresh();
+    if(panel.dataset.section==='routes') routes.refresh();
+    if(panel.dataset.section==='galactic') galaxyDesk.refresh();
+    if(panel.dataset.section==='outposts') desk.refresh();
     if(panel.dataset.section==='guide') updateDoor('guide');
   }
   const ground = createGroundStage(bodies,rocket,ship);
   // Restore legacy specimens before replaying purchases that need a sample.
   const rover = createRover(bodies,undefined,{
-    has:k=>research.has(k),complete:(k,record)=>research.complete(k,record)
+    has:k=>research.has(k),complete:(k,record)=>research.complete(k,record),
+    field:key=>research.field(key),collectField:s=>research.collectField(s)
   });
   discovery.importLegacy({records:journal.records,observations:journal.observations,samples:rover.samples});
-  const research = createResearch(discovery);
+  const guide = createFieldGuide();
+  const research = createResearch(discovery,undefined,window,undefined,{
+    sections:guide.entries,samples:rover.samples,persistent:guide.persistent&&rover.persistent
+  });
+  const network=research.outposts;
+  network.connect(state,()=>rover.state,outpostAnchor);
+  ground.setOutposts(network);
+  const desk=createOutpostDesk(network);
+  const signalAlerts=createReceiverAlerts(research.deep,ui.tell);
   recorder={
     enabled:()=>research.has('N2'),
     receive(sample){
@@ -101,16 +125,22 @@ function start() {
   };
   // Run after both discovery and research have merged the storage event.
   window.addEventListener('storage',syncEvidence);
-  const survey = createSurveyMap(rover,discovery,research);
+  const survey = createSurveyMap(rover,discovery,research,guide);
   const flightLab=createFlightLab({bodies,discovery,research,state,journal,ui,sound});
   const parked = Object.freeze({throttle:0,strafe:0,lift:0,scan:false});
-  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book'),tell:ui.tell},discovery,research);
+  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book'),tell:ui.tell},discovery,research,guide);
   const chart = createChart(bodies,journal,sim,id=>{
+    research.deep.select('');
     ui.select(id);
     menu();
     ui.tell(id ? discovery.name(id)+'　已标记方向' : '已取消标记');
   },discovery,flightLab,research);
   const navigation = createNavigation(bodies,state,ui,menu,discovery,sim,research,flightLab);
+  const galaxyDesk=createGalacticDesk({state,research,discovery,navigation,menu});
+  $('starGalaxy').onclick=()=>menu('galactic');
+  const routes=createRoutes(bodies,state,discovery,navigation,menu,research);
+  $('starRoutes').onclick=$('routeDoor').onclick=()=>menu('routes');
+  $('deepTravel').onclick=()=>menu('routes',$('deepTravel').dataset.system);
   const lab = createLaboratory(research,discovery,state,menu,sync);
   world.scene.add(chart.course,navigation.ring);
 
@@ -170,7 +200,10 @@ function start() {
     rig.center();
     clean = false;
     sync();
-    ui.tell(research.balance>=12?'已回舱　·　设置中打开科研舱 (K)':'探测车已回舱　·　可再次升空');
+    const remote=state.landed==='amber'||state.landed==='prism';
+    ui.tell(remote&&[2,3,4].some(kind=>research.voyage.stock(state.landed+':'+kind)==='raw')?
+      '已回舱　·　按 K 进入星际科研，精炼部件':
+      research.balance>=12?'已回舱　·　设置中打开科研舱 (K)':'探测车已回舱　·　可再次升空');
   }
 
   function sync() {
@@ -199,6 +232,7 @@ function start() {
     }
     lastFlush=state.tick;
     journal.flush();
+    network.flush();
   }
   function freeze() {
     release();
@@ -242,9 +276,13 @@ function start() {
     if(reason){ui.tell(reason);return}
     menu('research');
   }
-  function menu(section) {
-    if (section==='planner' && rover.state) return;
-    if (section!=='atlas' && panel.dataset.section==='atlas') chart.close();
+  function menu(section,target) {
+    if ((section==='planner'||section==='routes') && rover.state) return;
+    if (section!=='atlas' && panel.open && panel.dataset.section==='atlas') {
+      chart.close();
+      if(research.deep.target)ui.select(research.deep.target);
+      else if(ui.pin&&!bodies.some(b=>b.id===ui.pin))ui.select(null);
+    }
     if (section && section!=='research' && panel.dataset.section==='research') lab.close();
     paused = !!section;
     photo = false;
@@ -258,15 +296,25 @@ function start() {
     $('guide').querySelector('h1').textContent=opening?.active?'飞行设置':'飞行已暂停';
     $('close').setAttribute('aria-label',opening?.active?'返回主菜单':'继续飞行');
     panel.dataset.section = section;
-    for (const name of ['book','guide','atlas','planner','research']) $(name).hidden = name !== section;
-    navigation.show(section);
+    for (const name of ['book','guide','atlas','planner','research','routes','outposts','galactic']) $(name).hidden = name !== section;
+    navigation.show(section,target);
+    if(section==='galactic')galaxyDesk.open(target);
+    if(section==='routes')routes.open(target);
+    if(section==='outposts')desk.open(target??(network.here||undefined));
     if (section==='guide') {ui.safe(sim.recentSafe());updateDoor('guide')}
     if (section === 'book') showBook();
     if (section === 'research') lab.open();
     panel.setAttribute('aria-label',$(section).querySelector('h1').textContent);
     if (!panel.open) panel.showModal();
     else $('close').focus({preventScroll:true});
-    if (section === 'atlas') chart.map(state,ui.pin,prefs.predict);
+    if (section === 'atlas'){
+      $('starRoutes').hidden=!!rover.state;
+      chart.map(state,ui.pin,prefs.predict);
+      if(target==='cinder'||target==='frost'||target==='gloam'){
+        $('deepSky').click();
+        document.querySelector('[data-sky="'+target+'"]')?.click();
+      }
+    }
     panel.scrollTop = 0;
   }
   function studio() {
@@ -319,10 +367,18 @@ function start() {
     ui.recovered(state);
   }
   function zoom(value) { rig.magnify(value); dirty = true; }
-  function markers() { ui.markers(); sync(); }
+  function markers() { research.deep.select('');ui.markers(); sync(); }
   function prediction() { prefs.predict = !prefs.predict; sync(); }
   function handleKey(code) {
     if (lost || opening?.active) return false;
+    if (!photo && (code==='Digit2'||code==='Numpad2')) {
+      menu(paused&&panel.dataset.section==='galactic'?null:'galactic');
+      return true;
+    }
+    if (!photo && (code==='Digit1'||code==='Numpad1')) {
+      menu(paused&&panel.dataset.section==='outposts'?null:'outposts');
+      return true;
+    }
     if (!photo && code==='KeyK') {
       if(paused && panel.dataset.section==='research')menu();
       else enterLab();
@@ -342,6 +398,7 @@ function start() {
     else if (!paused && roverUI.key(code)) return true;
     else if (!paused && !rover.state && flightLab.key(code)) return true;
     else if (rover.state && ['KeyO','KeyB','KeyJ','KeyV','KeyN','KeyT'].includes(code)) return true;
+    else if(code==='KeyY'&&!rover.state)menu(paused&&panel.dataset.section==='routes'?null:'routes');
     else if (code === 'KeyO') menu(tools?'planner':null);
     else if (code === 'KeyJ' && !paused) navigation.stop();
     else if (code === 'KeyL') menu(tools?'book':null);
@@ -362,6 +419,7 @@ function start() {
   },()=>lost || paused || opening?.active?'paused':photo?'photo':'fly');
   ui.onPoint = input.point;
   canvas.ondblclick = ()=>{if (clean && !photo) hide();};
+  $('guideOutposts').onclick=$('bookOutposts').onclick=()=>menu('outposts');
   $('log').onclick = ()=>menu('book');
   $('guideLab').onclick=$('bookLab').onclick=enterLab;
   $('map').onclick = ()=>menu('atlas');
@@ -431,7 +489,7 @@ function start() {
   let command = input.read(navigation.mode,state.inputEpoch);
   const commandAtTick = (_,s)=>navigation.control(s,command);
   function simulate(dt) {
-    const priorBalance=research.balance;
+    const firstTick=state.tick,priorBalance=research.balance;
     command = input.read(navigation.mode,state.inputEpoch);
     const count = state.records.length, recoveries = state.recoveries;
     const previousLanding=state.landed, previousFocus=state.focusId;
@@ -444,6 +502,7 @@ function start() {
       // Even a held scan or accelerator must never drive both vehicles.
       const controls=roverUI.read(command);
       const start=state.tick, seq=rover.state.sampleSeq, phase=rover.state.phase;
+      const previousField=rover.state.fieldSample;
       sim.advance(dt);
       const end=sim.snapshot(state).tick;
       for(let i=start;i<end && rover.state;i++){
@@ -454,23 +513,32 @@ function start() {
       }
       if(!rover.state) finishDock();
       else if(phase!==rover.state.phase && (phase==='deploy' || rover.state.phase==='dock')) release();
-      else if(rover.state.sampleSeq!==seq) {
-        const sample=rover.samples.at(-1);
-        const gain=discovery.sample(sample);
-        ui.tell('已采集　'+sample.material+(gain?'　+'+gain+' TP':'')+
-          (rover.persistent && discovery.persistent?'':'　·　仅本次保留'));
+      else if(rover.state.sampleSeq!==seq||rover.state.fieldSample!==previousField) {
+        const sample=rover.state.sampleSeq!==seq?rover.samples.at(-1):null;
+        const core=rover.state.fieldSample!==previousField?rover.state.fieldSample:null;
+        const gain=(sample?discovery.sample(sample):0)+(core?.points??0);
+        const next=!core?'':!core.paired?' · 按 N 配对剖面':!core.site.code||research.has(core.site.code)?
+          ' · 地标已配对 · 按 1 建站':' · 按 1 建站 · 回舱按 K 研究 '+core.site.code;
+        ui.tell('已采集 '+[core?.site.resource,sample?.material].filter(Boolean).join('、')+
+          (gain?'　+'+gain+' TP':'')+next+(rover.persistent && research.persistent?'':' · 仅本次保留'));
       }
     } else {
       navigation.prepare(command);
       sim.advance(dt,commandAtTick);
       sim.snapshot(state);
     }
+    const deliveries=network.step(state.tick-firstTick);
+    if(deliveries)ui.tell('跨星系补给已送达'+(deliveries>1?' × '+deliveries:'')+'　·　按 1 查看前哨');
     if (state.recoveryFailed) {
       lost=true;
       freeze();
       fallback('找不到安全位置。请重新加载，从初始航迹出发。');
       return;
     }
+    const priorSurvey=research.sky.points;
+    const arrival=routes.sample();
+    if(arrival&&research.sky.points>priorSurvey)
+      ui.tell('独立发现 · '+research.sky.label(arrival)+'　+'+independentReward+' TP');
     if (state.focusId && (previousFocus!==state.focusId || !discovery.info(state.focusId).seen)) discovery.see(state.focusId);
     // Loaded and rescued ground anchors are not new touchdowns.
     if (state.landed && state.landed!==previousLanding && recoveries===state.recoveries) {
@@ -488,6 +556,8 @@ function start() {
       resetFlight();
       command = input.read(navigation.mode,state.inputEpoch);
     }
+    if(!state.transit&&!rover.state&&!state.landed&&!state.warning&&recoveries===state.recoveries&&
+      !command.scan&&state.records.length===count)signalAlerts(state);
     journal.sample(state);
     if(!rover.state && !state.landed && !state.warning && recoveries===state.recoveries &&
        priorBalance<12 && research.balance>=12 && !research.installed.length)ui.tell('可研究首件设备　·　设置里的科研舱 (K)');
@@ -551,6 +621,14 @@ function start() {
     if (!photo) sound.update(state,rig.camera,rover.state,flightLab.listening);
     if (hud.dataset.tp!==String(research.balance)) hud.dataset.tp=research.balance;
     if (metrics) {
+      hud.dataset.outposts=network.stations.length;
+      hud.dataset.freighters=network.shipments.length;
+      const here=network.stations.length&&network.here;
+      hud.dataset.station=here&&network.stations.some(p=>p.key===here)?here:'';
+      hud.dataset.system=systemAt(state.position).id;
+      hud.dataset.deepFix=!!research.deep.fix;
+      hud.dataset.deepSolved=research.deep.solved;
+      hud.dataset.deepVisit=research.deep.visited;
       hud.dataset.groundedView=ground.shared;
       hud.dataset.layout=layoutId;
       hud.dataset.flyby=state.flybyPhase||'';

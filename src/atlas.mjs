@@ -1,8 +1,9 @@
-import {capability} from './catalog.mjs';
+import {capability,systemAt} from './catalog.mjs';
 import {profile} from './discovery.mjs';
-import {contactRadius} from './recovery.mjs';
-import {chartArt,starfield} from './stellar-art.mjs';
+import {contactRadius,elevationAt} from './recovery.mjs';
+import {chartArt,starfield,dustLane} from './stellar-art.mjs';
 import {nearestLeg} from './flight-lab.mjs';
+import {createDeepAtlas} from './deep-atlas.mjs';
 
 const $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -38,11 +39,22 @@ export function createAtlas(bodies,d,mark) {
   };
   let angularBaseline=null;
   let sky,view,selected,detail=false,group=null,lastTap,dragged=false;
+  const deep=createDeepAtlas(panel,bodies,d);
+  $('deepSky').onclick=()=>{
+    closeSearch();hideHint();waypointMode(false);
+    deep.open(view,sky);
+  };
   let w,h,cx,cz,scale,base,ox,oy,dirty=false,revision=-1;
   const X=p=>w/2+(p[0]-cx)*scale,Z=p=>h/2+(p[2]-cz)*scale;
   const gap=b=>Math.round(distance(view.s.position,b.position))+' u';
-  const landable=b=>!!capability(b).surface && (d.info(b.id).scanned || d.info(b.id).landed);
+  // The infrared survey identifies all three worlds. Keep their names
+  // searchable on arrival while reserving scan facts for actual scans.
+  const resolved=b=>(b.generated||b.system==='gloam')&&view.research.sky.known(b.id);
+  const bodyName=b=>resolved(b)?b.name:d.name(b.id);
+  const landable=b=>!!capability(b).surface && (resolved(b)||d.info(b.id).scanned||d.info(b.id).landed);
   function allowed(b){
+    if((b.system??'home')!==view.system.id)return false;
+    if(b.system&&!view.research.sky.known(b.id))return false;
     const data=d.info(b.id);
     switch(filter.value){
       case 'new':return !data.scanned;
@@ -61,7 +73,7 @@ export function createAtlas(bodies,d,mark) {
   const hideHint=()=>hint.hidden=true;
   function tooltip(b,x,y){
     if(!view || !results.hidden || touches.size) return;
-    hint.textContent=d.name(b.id)+'　'+gap(b)+'　·　'+description(b);
+    hint.textContent=bodyName(b)+'　'+gap(b)+'　·　'+description(b);
     hint.hidden=false;
     hint.style.left=clamp(x+14,8,w-hint.offsetWidth-8)+'px';
     hint.style.top=(y>92?y-hint.offsetHeight-20:y+25)+'px';
@@ -70,12 +82,12 @@ export function createAtlas(bodies,d,mark) {
     const q=search.value.trim().toUpperCase().replace(/[\s·-]/g,'');
     results.replaceChildren();
     for(const b of bodies){
-      if(!allowed(b) || ![d.code(b.id),d.name(b.id)].some(s=>s.toUpperCase().replace(/[\s·-]/g,'').includes(q)))continue;
+      if(!allowed(b) || ![d.code(b.id),bodyName(b)].some(s=>s.toUpperCase().replace(/[\s·-]/g,'').includes(q)))continue;
       const row=document.createElement('button');
       row.dataset.body=b.id;
       const title=document.createElement('span'),note=document.createElement('span');
-      title.textContent=d.name(b.id);
-      note.textContent=(d.info(b.id).scanned?d.code(b.id):'未扫描')+'　'+gap(b);
+      title.textContent=bodyName(b);
+      note.textContent=(d.info(b.id).scanned||resolved(b)?d.code(b.id):'未扫描')+'　'+gap(b);
       row.append(title,note);
       row.onclick=()=>{pick(b);$('starDetails').focus({preventScroll:true})};
       results.append(row);
@@ -95,9 +107,10 @@ export function createAtlas(bodies,d,mark) {
     if(!selected)return;
     const b=selected,known=d.info(b.id);
     card.hidden=false;card.dataset.body=b.id;panel.dataset.selected=b.id;
-    $('starName').textContent=d.name(b.id);
+    $('starName').textContent=bodyName(b);
     $('starDistance').textContent=gap(b)+'　 ΔY '+signed(b.position[1]-view.s.position[1]);
-    $('starStage').textContent=known.scanned ? d.code(b.id)+' · '+known.stage : description(b);
+    const stage=view.research.sky.status(b.id)==='surveyed'?'已调查':'已定位';
+    $('starStage').textContent=stage+' · '+(known.scanned ? d.code(b.id)+(stage===known.stage?'':' · '+known.stage) : description(b));
     const portrait=$('starPortrait').getContext('2d');
     portrait.clearRect(0,0,240,160);art(portrait,b,120,80,b.kind==='giant'?45:54);
     const others=$('starMembers');
@@ -105,10 +118,11 @@ export function createAtlas(bodies,d,mark) {
     for(const n of groups.get(b.group)){
       if(n===b || !allowed(n))continue;
       const el=document.createElement('button');
-      el.dataset.body=n.id;el.textContent='同组 · '+d.name(n.id);
+      el.dataset.body=n.id;el.textContent=(resolved(n)?'':'同组 · ')+bodyName(n);
       el.onclick=()=>pick(n,detail);
       others.append(el);
     }
+    others.classList.toggle('cluster',others.childElementCount>1);
     $('starMark').textContent=b.id===view.pin?'取消标记':'标记航向';
     $('starDetails').textContent=detail?'收起':'详情';
     $('starDetails').setAttribute('aria-expanded',String(detail));
@@ -164,7 +178,7 @@ export function createAtlas(bodies,d,mark) {
         facts.append(button);
       }
       if(known.scanned && b.radius && view.forecast.length){
-        const nearest=Math.min(...view.forecast.map(p=>distance(p,b.position)))-contactRadius(b);
+        const nearest=Math.min(...view.forecast.map(p=>distance(p,b.position)-elevationAt(b,p)))-contactRadius(b);
         line('滑行预测 · 最近距离 '+Math.max(0,nearest).toFixed(1)+' u','arMeta');
       }
     }
@@ -202,8 +216,9 @@ export function createAtlas(bodies,d,mark) {
     closeSearch();clearSelection();group=null;lastTap=null;
     const list=bodies.filter(allowed);
     const box=freeArea(false),area=bounds([...list.map(b=>b.position),view.s.position]);
-    base=scale=Math.min((box.width-Math.min(box.width*.27,248))/Math.max(240,area.width),
-      (box.height-Math.min(box.height*.32,108))/Math.max(170,area.height));
+    const cluster=view.system.planets.length>1;
+    base=scale=Math.min((box.width-Math.min(box.width*.27,248))/Math.max(cluster?165:240,area.width),
+      (box.height-Math.min(box.height*.32,108))/Math.max(cluster?126:170,area.height));
     center(area.x,area.z);
     ox=cx;oy=cz;
     paint();
@@ -261,7 +276,7 @@ export function createAtlas(bodies,d,mark) {
     if(!e.relatedTarget?.closest('#starFinder')) results.hidden=true;
   });
   $('panel').addEventListener('keydown',e=>{
-    if(!view||e.defaultPrevented||e.ctrlKey||e.metaKey||e.isComposing||e.target===search||e.target===filter)return;
+    if(!view||deep.active||e.defaultPrevented||e.ctrlKey||e.metaKey||e.isComposing||e.target===search||e.target===filter)return;
     if(e.key==='0')overview();
     else if(['+','=','-'].includes(e.key))zoom(e.key==='-'?.8:1.25);
     else if(e.key.startsWith('Arrow')){
@@ -398,8 +413,8 @@ export function createAtlas(bodies,d,mark) {
       const choices=g.filter(allowed);
       if(!choices.length)continue;
       const single=choices.find(b=>b===selected)??choices.find(b=>b.id===view.pin)??choices[0];
-      const spread=individual && choices.every((b,i)=>choices.slice(i+1).every(o=>
-        Math.hypot(X(o.position)-X(b.position),Z(o.position)-Z(b.position))>=48));
+      const spread=(individual||view.system.id!=='home') && choices.every((b,i)=>choices.slice(i+1).every(o=>
+        Math.hypot(X(o.position)-X(b.position),Z(o.position)-Z(b.position))>=(view.system.planets.length>1?35:48)));
       const visible=group===id || spread ? choices : [single];
       for(const b of visible){
         const x=X(b.position),y=Z(b.position);
@@ -421,7 +436,9 @@ export function createAtlas(bodies,d,mark) {
       if(e.type==='land' && e.position){
         const dx=e.position[0]-b.position[0],dz=e.position[2]-b.position[2];
         const len=Math.hypot(dx,e.position[1]-b.position[1],dz);
-        if(Math.abs(len-contactRadius(b))>.2)continue;
+        // Keep legacy reference-sphere landings alongside raised sites.
+        const h=len-contactRadius(b);
+        if(Math.abs(h)>.2 && Math.abs(h-elevationAt(b,e.position))>.2)continue;
         const u=x+r*dx/len,v=y+r*dz/len;
         circle(u,v,6,'#05182e',4);circle(u,v,6,'#9affd7',2);
       }else if(e.type==='sample'){
@@ -441,7 +458,7 @@ export function createAtlas(bodies,d,mark) {
     for(const {b,x,y,r,n} of list){
       const el=marker(b),label=el.firstElementChild;
       const pin=b.id===view.pin,chosen=selected===b;
-      const name=(pin?'◆ ':'')+d.name(b.id)+(n?'  +'+n:'');
+      const name=(pin?'◆ ':'')+bodyName(b)+(n?'  +'+n:'');
       if(label.textContent!==name)label.textContent=name;
       el.setAttribute('aria-label',name+'，'+gap(b)+'，'+description(b));
       el.setAttribute('aria-pressed',String(chosen));
@@ -487,6 +504,12 @@ export function createAtlas(bodies,d,mark) {
     map.dataset.mode=local?'local':'global';
     map.dataset.group=group??'';
     sky(ctx,w,h,(ox-cx)*scale*.032,(oy-cz)*scale*.032);
+    if(view.system.id==='gloam'){
+      const p=byId.get('gloam').position;
+      ctx.save();ctx.globalAlpha=.38;
+      dustLane(ctx,[X(p),Z(p)],Math.min(105*scale,w*.42,h*.45),false);
+      ctx.restore();
+    }
     grid();
     arcPath(view.trail,'#76eaecbe');
     const flyby=local && view.research?.latestFlyby;
@@ -527,7 +550,8 @@ export function createAtlas(bodies,d,mark) {
       (local&&list.some(m=>landable(m.b))?'　青圈 · 可着陆':'')+
       (local&&list.some(m=>d.info(m.b.id).landed)?'　○ 着陆点':'')+
       (local&&list.some(m=>d.info(m.b.id).samples)?'　◆ 采样点':'');
-    $('starStatus').textContent=(local?'局部':'全域')+'　/　已扫描 '+bodies.filter(b=>d.info(b.id).scanned).length+' / '+bodies.length;
+    const nearby=bodies.filter(b=>(b.system??'home')===view.system.id);
+    $('starStatus').textContent=(local?'局部':view.system.name)+'　/　已扫描 '+nearby.filter(b=>d.info(b.id).scanned).length+' / '+nearby.length;
     $('starEmpty').hidden=bodies.some(allowed);
     revision=d.revision;
   }
@@ -546,6 +570,7 @@ export function createAtlas(bodies,d,mark) {
   const observer=new ResizeObserver(resize);
   observer.observe(map);
   function refresh(){
+    if(deep.active)deep.refresh();
     if(!view||revision===d.revision)return;
     if(selected&&!allowed(selected))clearSelection();
     if(!results.hidden)fillResults();
@@ -553,17 +578,19 @@ export function createAtlas(bodies,d,mark) {
   }
   window.addEventListener('storage',refresh);
   function close(){
+    deep.close();
     view=null;touches.clear();lastTap=null;field.classList.remove('dragging');
     waypointMode(false);
     closeSearch();clearSelection();
   }
   function open(data){
-    view=data;filter.value='all';dirty=true;
+    view={...data,system:systemAt(data.s.position)};filter.value='all';dirty=true;
     waypointMode(false);
     sky??=starfield();
     resize();
   }
   return {open,close,dispose(){
+    deep.dispose();
     observer.disconnect();window.removeEventListener('storage',refresh);
   }};
 }

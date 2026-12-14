@@ -1,4 +1,4 @@
-import {layoutId,capability} from './catalog.mjs';
+import {layoutId,capability,systemAt} from './catalog.mjs';
 import {flightConfig} from './tuning.mjs';
 
 const key = 'astra:aurora:1', oldTrailKey = 'astra:trail:1', trailKey = 'astra:trail:2';
@@ -124,6 +124,7 @@ export function createJournal(bodies, storage = () => localStorage, onObservatio
           observe({tick:sample.seenTick,position:[sample.x,sample.y,sample.z]},id,kind);
         continue;
       }
+      if (id==='rings'&&(s.environment.generatedGiant||systemAt(s.position).generated))continue;
       if (field==='cloud' && !(s.peaks?.atmosphere || s.environment.atmosphere)) continue;
       if ((s.peaks?.[field] ?? s.environment[field])>.2) observe(s,id,kind);
     }

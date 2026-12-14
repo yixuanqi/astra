@@ -1,5 +1,6 @@
 import {surfaceField,roverConfig} from './rover.mjs';
 import {bayReading} from './echo-bay.mjs';
+import {reliefHeight,terrainKind} from './relief.mjs';
 import {ridgeHeight} from './rock.mjs';
 import {diveConfig} from './dive.mjs';
 
@@ -9,7 +10,7 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 // Two decorrelated bands share the cabin noise buffer. All other sounds
 // here originate in the landscape, not the wheels, instruments or engine.
 export function createSurfaceAudio(ctx,bodies,destination,track,release,noiseBuffer) {
-  const index=new Map(bodies.filter(b=>['blue','ochre','drift'].includes(b.id)).map(b=>[b.id,b]));
+  const index=new Map(bodies.filter(b=>['blue','ochre','drift','amber','prism','dune','caldera','brine'].includes(b.id)).map(b=>[b.id,b]));
   const normal=[0,0,0],field={},sea={};
   const nodes=[],sources=[];
   let low,high,reflection,delay,resonator,level;
@@ -124,7 +125,25 @@ export function createSurfaceAudio(ctx,bodies,destination,track,release,noiseBuf
     const wind=.5+.5*Math.sin(.61*t+1.36*Math.sin(.27*t));
     const drift=.37*Math.sin(.67*t);
     const flutter=.5+.5*Math.sin(t*4.17+2.33*Math.sin(t*1.38));
-    if(id==='blue') {
+    const elevation=rover?.elevation??reliefHeight(id,n);
+    const kind=rover?.terrainKind??terrainKind(id,n,elevation);
+    if(id==='blue' && elevation>0) {
+      current=depth=echo=0;arch=false;
+      const coast=1-clamp(elevation/.09);
+      // A low rushing swell breaks into sharper spray over a reef. Raised
+      // headlands exchange that close wash for an exposed wind and a short echo.
+      const reef=kind===3,headland=kind===4;
+      const swell=(.5+.5*Math.sin(1.12*t+.79*Math.sin(.41*t)))**2;
+      const surf=(reef?.80:coast)*(.46+.54*swell);
+      gain=.023+.024*wind+.038*surf+(headland?.018*wind:0);
+      tune(low,231+120*wind+108*surf,.45,gain,drift,t);
+      tune(high,830+576*wind+(reef?860:headland?490:0),1.4,
+        .007+.036*surf+.012*speed+(headland?.014:0),-drift,t);
+      if(headland||reef){
+        echo=headland?.19:.11;
+        delay.delayTime.setTargetAtTime(headland?.054:.023,t,.11);
+      }
+    } else if(id==='blue') {
       const d=rover?.dive,water=d?.water??bayReading(n,sea);
       current=water.current;
       depth=d?.depth??0;
@@ -146,26 +165,58 @@ export function createSurfaceAudio(ctx,bodies,destination,track,release,noiseBuf
         ring(t,pitch,pitch*1.46,.008+.012*vertical+.007*speed,.061+.068*wind,
           (.18+.75*flutter)/(1+vertical*3+speed));
       }
+    } else if(id==='dune'){
+      const gust=wind*(kind===3?.49:1);
+      gain=.026+.058*gust+.009*speed;
+      tune(low,155+207*gust,.47,gain,drift,t);
+      tune(high,911+1182*gust,.97,.011+.029*gust+.017*speed,-drift,t);
+      echo=kind===4?.26:.04;
+      delay.delayTime.setTargetAtTime(.057,t,.12);
+    } else if(id==='caldera'){
+      const pulse=.5+.5*Math.sin(1.4*t+2*wind);
+      gain=.039+.022*pulse+(kind===3?.023:0);
+      tune(low,91+66*pulse,1.18,gain,.29*drift,t);
+      tune(high,481+832*flutter,.57,.018+.009*speed+.014*pulse,drift,t);
+      echo=kind===3?.32:.09;
+      delay.delayTime.setTargetAtTime(.086,t,.12);
+    } else if(id==='brine'){
+      gain=.017+.018*wind;
+      tune(low,319+128*wind,.67,gain,drift,t);
+      tune(high,1310+561*wind,2.3,.012+.008*speed,-drift,t);
+      echo=kind===4?.29:.11;
+      delay.delayTime.setTargetAtTime(.078,t,.12);
+      ring(t,730+139*flutter,464+99*wind,.012,.76,3+4*wind);
+    } else if(id==='amber'||id==='prism') {
+      const ice=id==='prism',ridge=kind===3,pit=kind===4;
+      gain=.022+.028*wind+.009*speed;
+      tune(low,(ice?318:154)+111*wind,.55,gain,drift,t);
+      tune(high,(ice?1720:840)+365*wind,ice?2.5:.84,.014+.01*speed+.011*wind,-drift,t);
+      echo=pit?.37:ridge?.22:.06;
+      delay.delayTime.setTargetAtTime(pit?.085:.036,t,.14);
+      if(ice)ring(t,541+36*flutter,821+30*wind,ridge?.024:.012,1.48,2.8+wind*4);
     } else if(id==='ochre') {
-      const height=clamp(ridgeHeight(n,rover?.home)/.082);
-      const exposure=Math.max(height,zone===1 ? .78 : 0);
+      const height=clamp(ridgeHeight(n)/.082);
+      const exposure=Math.max(height,clamp(elevation/.30),zone===1 ? .78 : 0);
       const valley=terrain.canyon ? clamp(1-Math.abs(terrain.cross)/.27)*clamp((terrain.along-.15)/.19) : 0;
       const shelter=valley*(1-exposure);
-      gain=(.032+.027*wind+.017*exposure)*(1-.33*shelter);
-      tune(low,243+179*wind+118*exposure,.54,gain,drift,t);
-      tune(high,zone===5?1870:557+588*exposure+161*wind,1.42,
-        (.015+.019*exposure+.012*wind+.006*speed)*(1-.38*shelter),-drift*.87,t);
-      echo=shelter*(.37+.19*Math.abs(rover?.turn??0));
-      delay.delayTime.setTargetAtTime(.036+.022*shelter,t,.13);
+      const cone=kind===3,impact=kind===4;
+      const rumble=cone?.018+.013*flutter:0;
+      gain=(.032+.027*wind+.017*exposure)*(1-.33*shelter)+rumble;
+      tune(low,cone?128+56*wind:243+179*wind+118*exposure,cone?1.6:.54,gain,drift,t);
+      tune(high,zone===5?1870:557+588*exposure+161*wind+(cone?386:0),1.42,
+        (.015+.019*exposure+.012*wind+.006*speed+.5*rumble)*(1-.38*shelter),-drift*.87,t);
+      echo=impact?.17+.15*(1-clamp(elevation/.35)):shelter*(.37+.19*Math.abs(rover?.turn??0));
+      delay.delayTime.setTargetAtTime(impact?.081:.036+.022*shelter,t,.13);
     } else {
-      const snow=zone===2 || zone===4,crack=zone===1;
-      gain=.024+.023*wind;
+      const snow=zone===2 || zone===4,rift=kind===3,crack=rift||zone===1;
+      gain=.024+.023*wind+(kind===2?.019*wind:rift?.009:0);
       tune(low,(snow?335:624)+134*wind,.3,gain,drift,t);
       tune(high,zone===3?2810:snow?907:1520,zone===3?4:1.57,
         (.013+.014*wind+.004*speed)*(snow ? .68 : 1),-drift,t);
-      echo=crack ? .29 : 0;
-      delay.delayTime.setTargetAtTime(.071,t,.14);
-      if(crack)ring(t,223+flutter*62,131+wind*33,.019,1.61,3.8+5.5*wind);
+      echo=rift?.44:crack?.29:0;
+      delay.delayTime.setTargetAtTime(rift?.091:.071,t,.14);
+      if(rift)ring(t,318+flutter*55,116+wind*23,.022,1.08,2.2+3.5*wind);
+      else if(crack)ring(t,223+flutter*62,131+wind*33,.019,1.61,3.8+5.5*wind);
     }
     reflection.gain.setTargetAtTime(echo,t,.18);
   }

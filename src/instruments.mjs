@@ -2,7 +2,9 @@ import * as T from 'three';
 import {flightConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
 import {profile} from './discovery.mjs';
-import {contactRadius, firstContact} from './recovery.mjs';
+import {systemAt} from './catalog.mjs';
+import {cruiseStops} from './deep-space.mjs';
+import {contactRadius, elevationAt, firstContact} from './recovery.mjs';
 const $ = id=>document.getElementById(id);
 function write(id,text) {
   const node = $(id);
@@ -87,13 +89,13 @@ export function instruments(bodies,rig,discovery) {
   const eye = [], direction = [];
   const touch = matchMedia('(pointer:coarse),(max-width:760px)');
   let expires = 0, pin = null, all = false, flown = false, contactSeq = -1;
-  const labels = bodies.map(body=>{
+  const labels = [...bodies,...cruiseStops].map(body=>{
     const div = document.createElement('div');
     const arrow = document.createElement('i'), name = document.createElement('span');
     div.append(arrow,name);
     div.hidden = true;
     $('markers').append(div);
-    return {body,div,arrow,name,x:0,y:0};
+    return {body,div,arrow,name,station:!byId.has(body.id),x:0,y:0};
   });
   function locate() {
     const beacon = $('beacon');
@@ -102,10 +104,11 @@ export function instruments(bodies,rig,discovery) {
     data.pin = pin ?? '';
     if (!pin) data.range = data.closing = data.occluded = '';
     camera.position.toArray(eye);
+    const local=systemAt(eye).id;
     for (const item of labels) {
       const {body,div,arrow,name} = item;
       const selected = body.id === pin;
-      div.hidden = (!all || data.threat===body.id) && !selected;
+      div.hidden = (!all || item.station || local!==(body.system??'home') || data.threat===body.id) && !selected;
       div.classList.toggle('pinned',selected);
       if (div.hidden) continue;
       v.fromArray(body.position);
@@ -138,10 +141,10 @@ export function instruments(bodies,rig,discovery) {
       const angle = Math.atan2(-v.y*innerHeight,v.x*innerWidth);
       arrow.textContent = outside ? '➜' : covered ? '◌' : '◇';
       arrow.style.transform = 'rotate('+(outside?angle:0)+'rad)';
-      const label = discovery.name(body.id);
+      const label = item.station?body.name:discovery.name(body.id);
       let text = label+' · '+Math.round(distance)+' u';
       if (selected) {
-        const gap = Math.max(0,distance-contactRadius(body));
+        const gap = item.station?distance:Math.max(0,distance-contactRadius(body)-elevationAt(body,eye));
         const distanceText = gap<10 ? gap.toFixed(1) : Math.round(gap);
         const forecast = covered ? '被'+discovery.name(covered.id)+'遮挡' : closing<0 ? '正在远离' :
           closing<.5 ? '低速' : '约 '+Math.ceil(gap/closing)+' s';
@@ -162,6 +165,8 @@ export function instruments(bodies,rig,discovery) {
         y = top+Math.ceil(step/2)*(step%2?26:-26);
         if (y<86 || y>innerHeight-78) continue;
         if (selected && left>innerWidth-180 && y<135) continue;
+        // On desktop the bottom-left corner houses pilot mode and speed.
+        if (selected && !touch.matches && innerHeight>500 && left<270 && y>innerHeight-190) continue;
         if (left<172 && y<(innerHeight<600?165:222) && (innerWidth<761 || innerHeight<520)) continue;
         let free = true;
         for (const prev of labels) {
@@ -299,7 +304,7 @@ export function instruments(bodies,rig,discovery) {
     data.cabin = rig.cockpit; data.danger = !!warning;
   }
   function point() {
-    const target = byId.get(pin);
+    const target = byId.get(pin)??cruiseStops.find(s=>s.id===pin);
     if (!target) return tell('打开星图，选择天体并标记方向');
     v.fromArray(target.position).sub(camera.position);
     if (v.lengthSq()>1e-12) api.onPoint(v.normalize().toArray(direction));

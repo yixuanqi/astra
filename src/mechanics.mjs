@@ -7,6 +7,26 @@ const voiceLimit=8;
 // while the contact layer follows the material under the vehicle.
 // [material, buffer, relative level, relative playback rate]
 const surfaces={
+  dune:[
+    ['rock','gravel',.71,1.05],['sand','sediment',.96,1.1],
+    ['dune','sediment',1.12,.77],['gravel','gravel',.91,1.36],['ridge','gravel',1.15,.92],
+  ],
+  caldera:[
+    ['basalt','gravel',.7,.89],['ash','sediment',1.15,.82],
+    ['glass','ice',.57,.72],['scoria','gravel',1.31,1.32],['basalt','gravel',1.18,.79],
+  ],
+  brine:[
+    ['salt','gravel',.81,1.17],['salt','gravel',.91,1.43],
+    ['crystal','ice',.78,1.19],['gypsum','sediment',.95,1.21],['brine','ice',.61,.71],
+  ],
+  amber:[
+    ['rock','gravel',.68,1.07],['sand','sediment',1.03,1.27],
+    ['dune','sediment',.91,.87],['wall','gravel',1.12,.91],['salt','gravel',.73,1.44],
+  ],
+  prism:[
+    ['frost','sediment',.84,.73],['sheet','ice',.81,.92],
+    ['ice','ice',.89,1.19],['crystal','ice',1.21,1.49],['well','ice',1.06,.68],
+  ],
   ochre:[
     ['basalt','gravel',.54,1.18],['ridge','sediment',.84,1.23],
     ['gravel','gravel',1.58,1.02],['river','sediment',1.13,.82],
@@ -129,7 +149,8 @@ export function createMechanics(ctx,destination,track,release,onCue=()=>{}) {
     texture('wheel',afloat?0:drive*(transfer?2.35:.89),.54+.73*drive);
     texture('propeller',afloat?prop:0,.73+.58*prop);
     const ground=transfer?0:roll*(.94+.19*Math.abs(turn));
-    const material=rover?.dive ? submerged : surfaces[rover?.id]?.[rover?.zone];
+    const material=rover?.dive ? submerged : rover?.id==='blue' && rover.water===false ?
+      surfaces.ochre[0] : surfaces[rover?.id]?.[rover?.zone];
     groundName=material && ground>.005 ? material[0] : '';
     // setTargetAtTime reaches 95% in ~80 ms. The short slope on the
     // high road only lasts 0.35 s and can be traversed in reverse.

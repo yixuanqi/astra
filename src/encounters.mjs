@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {reliefHeight} from './relief.mjs';
 import {capability} from './catalog.mjs';
 import {flightConfig,recoveryConfig} from './tuning.mjs';
 
@@ -113,12 +114,14 @@ export function createSpray(byId,random,time) {
       if (age>=0 && (age<.75 || sliding)) {
         const p = state.position, c = body.position;
         up.set(p[0]-c[0],p[1]-c[1],p[2]-c[2]);
-        uniforms.uHeight.value = up.length()-body.radius;
+        const radius=up.length();
         up.normalize();
+        const lift=reliefHeight(body.id,up.toArray());
+        uniforms.uHeight.value = radius-body.radius-lift;
         velocity.fromArray(state.velocity).projectOnPlane(up);
         const wake = sliding ? Math.min(1,velocity.length()/1.4) : 0;
         const burst = Math.min(1,.32+hit.normalSpeed/recoveryConfig.hardNormal+hit.tangentSpeed*.11);
-        impact.set(age,burst,wake,capability(body).surface==='ice' ? 1 : capability(body).surface==='rock' ? 2 : 0);
+        impact.set(age,burst,wake,capability(body).surface==='ice' ? 1 : capability(body).surface==='rock' || lift>0 ? 2 : 0);
       }
     }
     // A zero draw range still warms the material and attribute bindings.

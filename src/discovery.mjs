@@ -6,6 +6,8 @@ import {surfaceRegion} from './rover.mjs';
 const serials = new Map([
   ['blue','001'],['belt','002'],['hole','003'],['rings','004'],['pulse','005'],
   ['veil','006'],['dawn','007'],['dusk','008'],['drift','009'],['ochre','010'],
+  ['cinder','011'],['amber','012'],['frost','013'],['prism','014'],
+  ['gloam','015'],['dune','016'],['caldera','017'],['brine','018'],
 ]);
 function identifier(id) {
   if (serials.has(id)) return 'ASTR-'+serials.get(id);
@@ -18,9 +20,17 @@ function identifier(id) {
 
 const data = (type,access,fact)=>Object.freeze({type,access,fact});
 const profiles=new Map([
-  ['blue',data('海洋行星','可溅落 · 可环绕','云层下方有连续海面，浮筒可在水面展开。')],
-  ['drift',data('流浪行星','可着陆 · 可环绕','低温冰层覆盖地表，极区可见极光。')],
-  ['ochre',data('岩质行星','可着陆 · 可环绕','峡谷切开台地，岩壁两侧露出浅色矿层。')],
+  ['gloam',data('尘幕恒星','可飞掠 · 不可降落','暗尘遮住了大部分可见光，红外波段能分辨周围的三颗行星。')],
+  ['dune',data('风沙行星','可着陆 · 可环绕','沿沙垄寻找赤铁细砂，背风洼地和岩廊中留着风向改变的痕迹。')],
+  ['caldera',data('火山行星','可着陆 · 可环绕','穿过暗色平原，在火口与柱台对比不同冷却条件下形成的岩层。')],
+  ['brine',data('盐湖行星','可着陆 · 可环绕','退水阶地上留下层纹石膏。雾心盐湖的盐壳可以承载探测车。')],
+  ['cinder',data('橙红恒星','可飞掠 · 不可降落','烬红星的热谱在长波一侧最亮。绕开高温星面，可前往邻近的珀沙星。')],
+  ['amber',data('沙漠行星','可着陆 · 可环绕','沿琥珀沙海的风纹行驶。长壁背风侧和镜盐洼地会留下截然不同的样本。')],
+  ['frost',data('蓝白恒星','可飞掠 · 不可降落','星光中短波成分强，附近晶潮星的晶脊在光照下会显出多重亮边。')],
+  ['prism',data('晶冰行星','可着陆 · 可环绕','沿弦光冰原寻找六棱晶脊，驾驶时提早制动。冰井深处可取到蓝冰。')],
+  ['blue',data('海洋行星','可溅落 · 可环绕','月牙环礁的缺口通往潟湖。探测车登岸后会收起浮筒，在沙滩上减速。')],
+  ['drift',data('流浪行星','可着陆 · 可环绕','冰脊间有分叉的冰裂隙和阶状冰台。横穿光滑的冰隙时，车轮容易侧滑。')],
+  ['ochre',data('岩质行星','可着陆 · 可环绕','峡谷岩壁露出浅色矿层。比较余烬火山与星落盆地的坑缘，留意山腰的熔流槽。')],
   ['rings',data('气态巨行星','可环绕 · 不可降落','冰环之间有空隙，深入云层会遭遇高压。')],
   ['hole',data('黑洞','可近观 · 不可降落','引力使背景星光弯折，越过捕获边界将失去控制。')],
   ['belt',data('碎星带','可穿越 · 不可降落','碎石沿倾斜的环面分布，近处的视差更明显。')],
@@ -30,6 +40,9 @@ const profiles=new Map([
   ['dusk',data('近双星伴星','可飞掠 · 不可降落','星面温度高，近旁的物质流受双星引力影响。')],
 ]);
 export function profile(body) {
+  if(body.generated)return body.kind==='giant'?
+    data(body.ring?'环带气态巨行星':'气态巨行星','可环绕 · 无固体表面',body.note):
+    data('银河恒星','可飞掠 · 不可降落',body.note);
   return profiles.get(body.id) ?? data('天体',capability(body).surface?'可着陆':'不可降落',body.phenomenon ?? '');
 }
 
@@ -65,7 +78,7 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
     }
     if (!tick(r.tick)) return null;
     if (type==='sample') {
-      if (!['blue','drift','ochre'].includes(id) || !capability(body).surface ||
+      if (!['blue','drift','ochre','amber','prism','dune','caldera','brine'].includes(id) || !capability(body).surface ||
           !vector(r.normal) || Math.abs(Math.hypot(...r.normal)-1)>1e-7) return null;
       const normal=Object.freeze(r.normal.slice());
       // Recompute the same region as the rover. Polar overrides are a sixth

@@ -1,6 +1,9 @@
 import {flightConfig,recoveryConfig} from './tuning.mjs';
 import {capability} from './catalog.mjs';
-import {contactRadius} from './recovery.mjs';
+import {contactCeiling} from './recovery.mjs';
+import {hasRelief,reliefHeight} from './relief.mjs';
+import {createCruisePilot} from './cruise.mjs';
+import {createTransitPilot} from './transit.mjs';
 
 // Positions and speeds are always taken from the physical session. A maneuver
 // supplies acceleration for one tick, never a replacement velocity or pose.
@@ -46,7 +49,12 @@ export function createGravity(bodies) {
       if (external===0 && b!==local) continue;
       const x = b.position[0]-position[0], y = b.position[1]-position[1], z = b.position[2]-position[2];
       const d2 = Math.max(1e-8,x*x+y*y+z*z);
-      const k = b.mu * (b===local ? 1 : external) / (d2*Math.sqrt(d2));
+      // The remote systems fade smoothly outside their local neighbourhood.
+      // They contribute exactly zero force to existing B1 routes.
+      if(b.system && d2>=600*600)continue;
+      const r=Math.sqrt(d2);
+      const f=b.system && r>480 ? (600-r)/120 : 1;
+      const k = b.mu * (b===local ? 1 : external) * (f*f*(3-2*f)) / (d2*r);
       ax+=x*k; ay+=y*k; az+=z*k;
     }
     out[0]=ax; out[1]=ay; out[2]=az;
@@ -59,6 +67,13 @@ function target(index,plan) {
   const b = index.get(plan.id);
   if (!b || !capability(b).orbit || !(b.mu>0) || !(b.radius>0)) return null;
   return b;
+}
+
+function siteTransfer(s,plan,b){
+  if(!s.landed || s.landed!==b.id || plan.kind!=='land' || !plan.site || !plan.from)return false;
+  // Only the explicitly requested departure may ignite from rest. A
+  // touchdown (including an interrupted trip) must never cause a relaunch.
+  return s.position.every((x,i)=>Math.abs(x-plan.from[i])<1e-7);
 }
 
 // Use the current orbit plane, orienting the direction of motion relative to
@@ -91,8 +106,23 @@ function localFrame(s,b,plan,out) {
   const gain = direction/Math.max(1e-9,norm(t));
   for (let j=0;j<3;j++) t[j] *= gain;
 
-  out.altitude = r-b.radius;
-  out.nearSurface = out.altitude<=1;
+  // Orbital elements and insertion targets always use the reference
+  // radius. The landing controller and low-flight display use the ground
+  // below the ship, never a maximum-height sphere.
+  out.siteRange=null;
+  if(plan.kind==='land' && plan.site?.length===3 && hasRelief(b) && Math.abs(norm(plan.site)-1)<1e-7){
+    const goal=plan.site,cos=dot(n,goal),axis=out.course??=[0,0,0];
+    for(let j=0;j<3;j++)axis[j]=goal[j]-cos*n[j];
+    const sin=norm(axis);
+    out.siteRange=b.radius*Math.atan2(sin,cos);
+    // At the antipode either departure direction traces a great circle.
+    for(let j=0;j<3;j++)axis[j]=sin>1e-8?axis[j]/sin:t[j];
+  }
+  out.datum = r-b.radius;
+  out.elevation = hasRelief(b) ? reliefHeight(b.id,n) : 0;
+  out.clearance = out.datum-out.elevation;
+  out.altitude = plan.kind==='land' || s.landed===b.id ? out.clearance : out.datum;
+  out.nearSurface = out.clearance<=1;
   out.radial = vr;
   out.tangential = vt;
   out.direction = direction;
@@ -127,7 +157,8 @@ export function createTracking(bodies) {
     const pitch = plan.kind==='land' ? Math.min(1.4,horizon+.14) :
       Math.max(.15,Math.min(1.34,horizon-.04))*rise;
     const c = Math.cos(pitch), d = Math.sin(pitch);
-    for (let j=0;j<3;j++) aim[j] = tangent[j]*c - up[j]*d;
+    const course=frame.siteRange>.01 && frame.datum<10?frame.course:tangent;
+    for (let j=0;j<3;j++) aim[j] = course[j]*c - up[j]*d;
     command.aim = aim;
     command.up = up;
     return command;
@@ -150,7 +181,7 @@ function measure(s,b,plan,out) {
   out.eccentricity = e;
   out.circular = Math.sqrt(b.mu/r);
   out.targetSpeed = Math.sqrt(b.mu/(b.radius+out.height));
-  const collision = peri <= contactRadius(b) && (bound || vr<0);
+  const collision = peri <= contactCeiling(b) && (bound || vr<0);
   out.type = s.landed===b.id ? 'landed' : collision ? 'impact' : bound ? 'orbit' : 'flyby';
   // Bound the entire osculating orbit. A point-in-time speed tolerance alone
   // would flicker as an unpowered near-circle passes each apsis.
@@ -168,18 +199,30 @@ function solve(bodies,gravity,s,b,plan,out) {
   const n = out.up, t = out.tangent, v = s.velocity;
   const thrust = out.vector ??= [0,0,0];
   const landing = plan.kind==='land';
-  const gap = out.altitude - (landing ? 0 : out.height);
+  // Traverse at a radius above all possible relief. Use the actual
+  // terrain for the final descent. The normal landing path is unchanged.
+  const traverse=out.siteRange>.024;
+  const gap = traverse ? out.datum-1.16 : landing ? out.clearance : out.datum-out.height;
   const distance = Math.abs(gap);
   const approach = Math.min(.75*flightConfig.cruiseSpeed,Math.sqrt(orbitLimits.accel*distance),2*distance);
   // Bleed angular momentum before sinking quickly. Close to the surface
   // leave enough time to interrupt the descent and maintain a soft contact.
   const descent = (.70*distance+.055)/(1+4*out.tangential**2);
-  const requestedRadial = -Math.sign(gap)*(landing ? Math.min(approach,descent) : approach);
-  const requestedTangent = landing ? 0 : out.targetSpeed;
+  const requestedRadial = -Math.sign(gap)*(traverse ? Math.min(approach,.86*distance) :
+    landing ? Math.min(approach,descent) : approach);
+  // Clear a ridge before building lateral speed on a low-orbit launch.
+  const launch = plan.kind==='launch' && out.elevation>0
+    ? Math.min(1,Math.max(0,(out.clearance-orbitLimits.contact)/.3)) : 1;
+  const steer=out.siteRange!==null;
+  const lateralGate=Math.min(1,Math.max(0,(8-out.datum)/3),
+    traverse ? Math.max(0,(out.datum-.55)/.48) : 1);
+  const requestedTangent = steer ? lateralGate*Math.min(3.75,out.siteRange*1.36) :
+    landing ? 0 : out.targetSpeed*launch;
+  const course=steer?out.course:t;
   const radial = 7*(requestedRadial-out.radial) - out.tangential**2/r;
   for (let j=0;j<3;j++) {
     const lateral = v[j]-out.radial*n[j];
-    thrust[j] = radial*n[j] + 5*(requestedTangent*t[j]-lateral) + out.radial*lateral/r;
+    thrust[j] = radial*n[j] + 5*(requestedTangent*course[j]-lateral) + out.radial*lateral/r;
   }
   out.blocked = null;
   let nearest=Infinity;
@@ -189,7 +232,7 @@ function solve(bodies,gravity,s,b,plan,out) {
     const d2 = x*x+y*y+z*z;
     const along = Math.sign(gap)*(-x*n[0]-y*n[1]-z*n[2]);
     if (along<=0 || along>distance || along>=nearest) continue;
-    if (d2-along*along < (contactRadius(other)+1)**2) {
+    if (d2-along*along < (contactCeiling(other)+1)**2) {
       nearest = along;
       out.blocked = other.id;
     }
@@ -205,13 +248,15 @@ function solve(bodies,gravity,s,b,plan,out) {
 }
 
 function allowed(s,plan,b) {
-  if (s.landed) return plan.kind==='launch' && s.landed===plan.id;
+  if (s.landed) return (plan.kind==='launch' && s.landed===plan.id) || siteTransfer(s,plan,b);
   return plan.kind==='orbit' || (capability(b).surface && (plan.kind==='land' || plan.kind==='launch'));
 }
 
 export function createPilot(bodies) {
   const index = new Map(bodies.map(b=>[b.id,b]));
   const gravity = createGravity(bodies);
+  const cruise=createCruisePilot(bodies,gravity);
+  const transit=createTransitPilot(bodies,gravity);
   const scratch = {};
   return function pilot(s,command,out) {
     out[0] = out[1] = out[2] = 0;
@@ -219,6 +264,8 @@ export function createPilot(bodies) {
       return false;
     const plan = command.maneuver;
     if (!plan || (command.mode!=='explore' && !(command.mode==='guided' && command.burn))) return false;
+    if(plan.kind==='cruise')return cruise(s,plan,out);
+    if(plan.kind==='transit')return transit(s,plan,out);
     const b = target(index,plan);
     if (!b || !allowed(s,plan,b)) return false;
     scratch.vector = out;
@@ -250,10 +297,11 @@ export function createOrbitComputer(bodies) {
       return out;
     }
     solve(bodies,gravity,s,b,plan,out);
+    out.transferring=siteTransfer(s,plan,b);
     const land = plan.kind==='land';
-    const gap = out.altitude - (land ? 0 : out.height);
+    const gap = land ? out.clearance : out.datum-out.height;
     const atRisk = out.radial<0 && (!land || norm(s.velocity)>=flightConfig.touchdownSpeed) &&
-      out.brakingDistance > b.radius + out.altitude - contactRadius(b);
+      out.brakingDistance > out.clearance-(capability(b).surface ? orbitLimits.contact : 0);
     out.warning = '';
     if (out.blocked) out.warning = index.get(out.blocked).name+' 遮挡航路，请绕行';
     else if (atRisk) out.warning = '制动余量不足，请立即向外加速';
@@ -265,6 +313,9 @@ export function createOrbitComputer(bodies) {
     } else if (out.blocked) {
       out.phase = '避障制动';
       out.advice = '接管飞行，绕开遮挡天体';
+    } else if (out.siteRange>.024 && out.datum<8) {
+      out.phase = out.datum<.9?'越障爬升':'转向落点';
+      out.advice = '沿地表转移，抵达后缓降';
     } else if (land && out.nearSurface) {
       out.phase = '末段缓降';
       out.advice = '着地总速保持在 0.5 u/s 以下';

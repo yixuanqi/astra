@@ -1,3 +1,5 @@
+import {siteAt,terrainLabel,groundDistance} from './field-guide.mjs';
+import {fieldSite,allFieldSites as fieldSites} from './field-research.mjs';
 import {canyonHome,outcrop} from './rock.mjs';
 import {roverConfig as cfg} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
@@ -74,6 +76,7 @@ function fieldConsole(rover,research,tell){
   $('roverHelp').append(diveHelp);
   const help=element('p','已装设备可用 G 切换回声测绘，I 投放或收回信标。横穿流带、冰脊或岩层，至少行驶 0.15 u。信标箭头表示流向或风向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
   $('roverHelp').append(help);
+  $('roverHelp').append(element('p','海拔以星球基准面为零，纵坡沿车头方向测量。陡坡会自动降速，横坡可侧滑，按 X 刹停。上岸前请先上浮，海水采样、浮标与下潜仅在海面可用。'));
   const bearing=(s,to)=>{
     const dot=a=>a[0]*to[0]+a[1]*to[1]+a[2]*to[2];
     return 'rotate('+Math.atan2(dot(s.right),dot(s.forward))+'rad)';
@@ -108,9 +111,10 @@ function fieldConsole(rover,research,tell){
       plotted=null;
       return;
     }
-    echo.hidden=!!d||!research?.has('S1'); buoy.hidden=!!d||!research?.has('V1');
+    const ashore=s.id==='blue'&&!s.water;
+    echo.hidden=ashore||!!d||!research?.has('S1'); buoy.hidden=ashore||!!d||!research?.has('V1');
     help.hidden=echo.hidden && buoy.hidden;
-    needle.hidden=!s.water && s.id!=='ochre';
+    needle.hidden=!s.destination && !s.water && s.id!=='ochre';
     panel.classList.toggle('submersible',!diveMode.hidden);
     diveMode.setAttribute('aria-pressed',String(!!d));
     text(diveMode.querySelector('span'),!d?'下潜':d.target?'上浮':d.emergency?'上浮中':'急浮');
@@ -126,9 +130,15 @@ function fieldConsole(rover,research,tell){
       depth.querySelector('i').style.width=(100*d.depth/diveConfig.limit)+'%';
       depth.querySelector('b').style.left=(100*d.target/diveConfig.limit)+'%';
       const status=d.returning?'脱离后返航':d.emergency?'紧急上浮':d.target===0?'正在上浮':
+        d.blocked==='coast'?'抵达岸边　上浮后登岸':
         d.blocked==='arch'?(d.depth<=3.5?'驶离岩架再下潜':'拱顶遮挡　调深至 24 m'):d.blocked==='bottom'?'海床限深　沿坡前行':
         d.done?'已记录浅海通道':d.inArch?'穿越中　保持航向':['接近洞口','对准岩拱','驶向对岸'][d.progress];
       text(depth.querySelector('span'),status);
+    }else if(s.destination){
+      const distance=groundDistance(s.id,s.normal,s.destination.normal);
+      direction.style.transform=bearing(s,s.destination.normal);
+      text(target,distance<.1?'已抵达':s.destination.name+' '+distance.toFixed(1)+' u');
+      diveMode.disabled=false;
     }else if(s.water){
       diveMode.disabled=false;
       // Point at a visible landmark, never at a hidden rock shelf or sample.
@@ -164,14 +174,25 @@ function fieldConsole(rover,research,tell){
   return {key,update,step:lab.step};
 }
 
-export function createRoverUI(rover,actions,discovery,research) {
+export function createRoverUI(rover,actions,discovery,research,guide) {
   const instruments=fieldConsole(rover,research,actions.tell);
   const hud=$('hud'), data=hud.dataset, controls={}, arrow=$('roverCompass').querySelector('path');
   const sample=$('roverScan'), progress=sample.querySelector('i');
+  const measure=$('readTerrain');
   const bay=$('roverBay'), track=$('roverTrack'), dock=$('roverDock');
   const buttons={boost:['推进','前进'],cruise:['巡航','加速'],reverse:['减速','倒车']};
   const reading=$('roverReading').children;
-  let grounded=false, active=false, lastKey, material, lastReading;
+  const relief=element('div','');
+  relief.id='roverRelief';
+  $('roverReading').after(relief);
+  const ground=element('div','');
+  ground.id='groundType';
+  relief.before(ground);
+  $('roverHelp').append(element('p','在同一地标采集并测量后，按 1 部署科研站。按 N 沿车头方向测地形。按 L 对比剖面、查看地标或设置车头指引。回舱后按 O 可转场到另一处地貌。'));
+  $('roverHelp').append(element('p','在地标附近按住 F 两秒采集当地资源，按 N 测地形，先做哪项都可以。两份记录来自同一地标时，回舱按 K 查看地貌研究。安装设备后，在这颗星球的任一地标再按 N 实测。'));
+  measure.onclick=()=>key('KeyN');
+  let grounded=false, active=false, lastKey, material, lastReading, lastSurvey;
+  const resourceCount=()=>fieldSites.reduce((n,site)=>n+Number(!!research?.field?.(site.key).sample),0);
 
   function release() {
     controls.drive=controls.turn=0;
@@ -194,6 +215,20 @@ export function createRoverUI(rover,actions,discovery,research) {
     if (code==='KeyE' && (rover.state || grounded)) {
       if (rover.state) actions.dock();
       else actions.deploy();
+    } else if(code==='KeyN' && rover.state) {
+      const entry=guide.measure(rover.state);
+      if(entry) {
+        lastSurvey=research?.surveyField?.(entry,rover.state.tick);
+        if(lastSurvey) {
+          const {site,paired,points,reading}=lastSurvey;
+          const next=!paired?'按住采集 '+site.resource:
+            !research.outposts?.stations.some(p=>p.key===site.key)?'按 1 建站':
+            research.voyage?.stock(site.key)==='raw'?'回舱按 K → 星际科研':'回舱按 K 查看科学档案';
+          const message=reading||site.name+' 已测 · '+next;
+          actions.tell(message+(points?'　+'+points+' TP':''));
+        } else actions.tell(entry.title+' · 高差 '+(entry.high-entry.low).toFixed(3)+' u　按 L 查看剖面');
+      }
+      else if(rover.state.dive)actions.tell('请上浮后测量地表');
     } else if (code==='KeyY' && rover.state) {
       if (canDrive(rover.state.phase)) actions.recall();
     } else return instruments.key(code);
@@ -260,22 +295,53 @@ export function createRoverUI(rover,actions,discovery,research) {
     data.roverFade=s?.fade ?? 0;
     data.roverRecallProgress=s?.recallProgress ?? 0;
     data.roverAligning=!!s?.aligning;
+    data.sections=guide.entries.length;
+    const field=phase==='drive'&&!s.dive&&research?.field?fieldSite(s.id,s.normal):null;
+    const status=field&&research.field(field.key);
+    if(!field||field.key!==lastSurvey?.site.key)lastSurvey=null;
+    data.fieldSite=field?.key??'';
+    data.fieldSampled=!!status?.sample;
+    data.fieldPaired=!!status?.paired;
+    data.fieldReading=lastSurvey?.reading??'';
     if (!s) {
+      delete data.landmark;
+      delete data.terrainHint;
       if (data.roverSite) {
-        for (const name of ['Site','Speed','Range','Distance','Bearing','Lat','Lon','Progress','Sampled','Tick','Material']) {
+        for (const name of ['Site','Speed','Range','Distance','Bearing','Lat','Lon','Progress','Sampled','Tick','Material','Elevation','Grade','Slope','Slip','Water','Terrain']) {
           delete data['rover'+name];
         }
       }
       return;
     }
     data.roverSite=s.site;
+    data.roverTerrain=s.terrainKind;
+    data.terrainHint=s.tractionHint;
+    data.landmark=s.destination?.name??'';
     data.roverSpeed=s.speed; data.roverRange=s.range; data.roverDistance=s.distance;
     data.roverBearing=s.bearing; data.roverLat=s.lat; data.roverLon=s.lon;
     data.roverProgress=s.progress; data.roverSampled=s.sampled;
     data.roverTick=s.tick; data.roverMaterial=s.material;
+    data.roverElevation=s.elevation;data.roverGrade=s.grade;data.roverSlope=s.slope;data.roverSlip=s.slip;data.roverWater=s.water;
     if (!canDrive(phase)) {
       transfer(s);
       return;
+    }
+    const device=field?.code&&research.has(field.code)?field.code:'';
+    measure.hidden=!!s.dive||phase!=='drive';
+    const measureLabel=device?device+' 实测':'测地形';
+    if(measure.firstChild.nodeValue!==measureLabel+' ') {
+      measure.firstChild.nodeValue=measureLabel+' ';
+      measure.setAttribute('aria-label',device?device+' 实测并记录剖面':'记录地貌剖面');
+      measure.title=(device?device+' 实测并记录剖面':'沿车头方向测量地形剖面')+' (N)';
+    }
+    const site=field??siteAt(s.id,s.normal);
+    ground.hidden=!!s.dive;
+    text(ground,lastSurvey?.reading?device+' 上次 · '+lastSurvey.reading.split(' · ')[0]:
+      terrainLabel(s.id,s.terrainKind)+(s.tractionHint?' · '+s.tractionHint:''));
+    relief.hidden=s.elevation<=0;
+    if(!relief.hidden) {
+      const slope=Math.round(s.grade);
+      text(relief,'海拔 '+s.elevation.toFixed(3)+' u · 纵坡 '+(slope>0?'+':'')+slope+'°');
     }
     if(s.dive){
       const d=s.dive;
@@ -283,7 +349,7 @@ export function createRoverUI(rover,actions,discovery,research) {
       text($('roverSite'),'潜深 '+d.depth.toFixed(1)+' m');
       text(reading[0],'海床 '+d.bottom.toFixed(1)+' m');
       text(reading[1],d.pressure.toFixed(2)+' MPa');
-    }else text($('roverSite'),s.feature || discovery.name(s.id)+' · '+s.site);
+    }else text($('roverSite'),s.feature || discovery.name(s.id)+' · '+(site?.name??s.site));
     if (!s.dive && lastReading!==s.reading) {
       lastReading=s.reading;
       const [temperature,property]=s.reading.split(' · ');
@@ -293,40 +359,56 @@ export function createRoverUI(rover,actions,discovery,research) {
     text($('roverCoords'),coords(s));
     text($('roverSpeed'),(s.speed<-.001?'倒车 ':'')+Math.abs(s.speed).toFixed(2)+' u/s');
     text($('roverDistance'),'行程 '+s.distance.toFixed(2)+' u');
-    text($('roverLog').querySelector('span'),'样本　'+rover.samples.length);
+    text($('roverLog').querySelector('span'),'样本　'+(rover.samples.length+resourceCount()));
     arrow.style.transform='rotate('+s.bearing+'deg)';
     text($('roverRange'),'距火箭 '+s.range.toFixed(2)+' u');
     const back=phase==='return';
     const angle=Math.round(Math.abs(s.bearing));
     const contact=s.contact && s.tick-s.contact.tick<flightConfig.stepHz;
-    const hit=contact && (s.contact.kind<0?'火箭':s.id==='ochre'?
+    const hit=contact && (s.contact.kind<0?'火箭':s.id==='dune'?
+      (s.contact.kind===6?'风蚀岩柱':'砂砾'):s.id==='caldera'?
+      (s.contact.kind===6?'玄武岩柱':'火山岩'):s.id==='brine'?
+      (s.contact.kind===6?'盐柱':'盐晶'):s.id==='prism'?
+      (s.contact.kind===6?'晶柱':s.contact.kind===1?'碎晶':'冰块'):s.id==='amber'?
+      (s.contact.kind===6?'风蚀柱':s.contact.kind===1?'盐晶':'砂岩'):s.id==='ochre'?
       (s.contact.kind===6?'岩壁':s.contact.kind===1?'晶簇':'砾石'):s.contact.kind===4?'礁脊':s.contact.kind>1?'拱脚':
-      s.water?(s.contact.kind?'珊瑚':'礁石'):(s.contact.kind?'晶体':'冰山'));
+      s.id==='blue'?(s.contact.kind?'珊瑚':'礁石'):(s.contact.kind?'晶体':'冰山'));
     text($('roverBearing'),back?(s.aligning?'对接中 · 可接管':s.avoiding?'返航中 · 绕行':'返航中 · 可接管'):
-      hit?'接触'+hit:angle===180?'正后方':
+      hit?'接触'+hit:Math.abs(s.slip)>.012?(s.slip<0?'向左侧滑':'向右侧滑'):
+      s.grade*(s.speed<0?-1:1)>=cfg.steepGrade?'陡坡 · 低速':angle===180?'正后方':
       angle<2?'正前方':(s.bearing<0?'左转 ':'右转 ')+angle+'°');
     $('roverRecall').setAttribute('aria-pressed',String(back));
     const pct=Math.round(100*s.progress);
-    const previous=s.sampled;
+    const ashore=s.id==='blue'&&!s.water;
+    const pending=field&&!status.sample;
+    const previous=!pending&&(s.sampled||ashore&&!!field);
     if (s.sampleKey!==lastKey) {
       lastKey=s.sampleKey;
       material=lastKey && rover.samples.find(item=>item.key===lastKey)?.material;
     }
-    text($('roverAction'),previous?(material || '此处')+'已采集':
-      s.progress>0?'采集中 '+pct+'%':'按住采集 '+cfg.scanSeconds+' 秒');
-    text($('roverSample'),previous?'移至 '+cfg.sampleSpacing.toFixed(2)+' u 外':s.site);
+    sample.setAttribute('aria-disabled',String(ashore&&!pending));
+    const hint=pending?field.resource:!status?.paired?'按 N 测地形':device?'按 N 实测 '+device:
+      field?.code?'回舱按 K 研究':research.voyage?.stock(field?.key)==='raw'?'回舱按 K 精炼':'已配对 · 按 L 回看';
+    const action=ashore&&!field?'驶回海面':previous?(field?.resource||material||'此处')+'已采集':
+      s.progress>0?'采集中 '+pct+'%':'按住采集 '+cfg.scanSeconds+' 秒';
+    const note=field&&(pending||previous)?hint:ashore?'采集水样':previous?'移至 '+cfg.sampleSpacing.toFixed(2)+' u 外':s.site;
+    text($('roverAction'),action);
+    text($('roverSample'),note);
+    sample.setAttribute('aria-label',action+'，'+note);
     progress.style.transform='scaleX('+(previous?0:s.progress)+')';
     sample.classList.toggle('collected',previous);
   }
 
   function book() {
-    const panel=$('roverSamples'), records=rover.samples;
+    const panel=$('roverSamples'), records=rover.samples, resources=resourceCount();
     $('entries').hidden=!!rover.state && !$('entries').childElementCount;
     panel.replaceChildren();
-    panel.hidden=!records.length && !rover.state && !research?.evidence.some(e=>['S1','V1','V2'].includes(e.tech));
+    panel.hidden=!resources && !guide.entries.length && !records.length && !rover.state && !research?.evidence.some(e=>['S1','V1','V2'].includes(e.tech));
     if (panel.hidden) return;
-    panel.append(element('h2','地表样本　'+records.length));
-    panel.append(element('p',!rover.persistent?'存储不可用，样本仅在本次飞行保留。':
+    panel.append(element('h2','区域样本 '+records.length+'　·　地标资源 '+resources));
+    panel.append(element('p',!rover.persistent||!research.persistent?'存储不可用，新样本可能仅在本次飞行保留。':
+      data.fieldSite||resources?'在同一地标按住 F 两秒采集资源，按 N 记录剖面。回舱打开科研舱查看科学档案。':
+      rover.state?.id==='blue'&&!rover.state.water?'按 N 测地形。靠近地标可采集当地资源，驶回海面后可采水。':
       !records.length?'按住采集 '+cfg.scanSeconds+' 秒，留下此处的第一份样本。':'保留最近 '+cfg.sampleLimit+' 份。展开查看采样地点与读数。'));
     for (let i=records.length-1;i>=0;i--) {
       const r=records[i], row=document.createElement('details');

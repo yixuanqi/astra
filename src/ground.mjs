@@ -6,8 +6,10 @@ import {bayHeading} from './rover.mjs';
 import {createBuggy} from './buggy.mjs';
 import {createTerrain} from './terrain.mjs';
 import {echoBayNormal} from './echo-bay.mjs';
-import {ridgeHeight,canyonHome} from './rock.mjs';
+import {canyonHome} from './rock.mjs';
+import {reliefHeight,reliefNormal} from './relief.mjs';
 import {createUnderwater} from './underwater.mjs';
+import {createOutpostModel} from './outpost-model.mjs';
 import {diveConfig} from './dive.mjs';
 
 const V=T.Vector3, Q=T.Quaternion;
@@ -51,7 +53,7 @@ function createTracks() {
   mesh.frustumCulled=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const pose=new T.Object3D();
-  const stamp=new V(),last=new V(),sample=[];
+  const stamp=new V(),last=new V(),slopeUp=new V();
   let cursor=0,prev=-1;
   function reset(){
     for(const mark of marks)mark.at=-Infinity;
@@ -67,7 +69,9 @@ function createTracks() {
       if(prev>=0 && last.distanceTo(n)*body.radius>=.004){
         const mark=marks[cursor++%count];
         mark.normal.copy(n);mark.at=r.tick;
-        basis(n,r.forward,mark.q);
+        mark.lift=reliefHeight(r.id,r.normal);
+        mark.sea=r.water;
+        basis(r.groundNormal?slopeUp.fromArray(r.groundNormal):n,r.forward,mark.q);
       }
       last.copy(n);prev=r.distance;
     }
@@ -76,19 +80,20 @@ function createTracks() {
   function basis(up,heading,q){
     world.fromArray(heading).negate();
     sideway.crossVectors(up,world).normalize();
+    world.crossVectors(sideway,up);
     return q.setFromRotationMatrix(m.makeBasis(sideway,up,world));
   }
   function draw(r,body) {
     mesh.count=0;
     if(!r)return;
     mesh.position.fromArray(body.position);
-    const sea=r.id==='blue';
+    const sea=r.water;
     material.uniforms.sea.value=sea;
     for(const mark of marks){
       const t=(r.tick-mark.at)/(sea?172:1300);
-      if(t<0 || t>=1)continue;
+      if(t<0 || t>=1 || mark.sea!==sea)continue;
       const width=1-t*t;
-      const lift=r.id==='ochre'?ridgeHeight(mark.normal.toArray(sample),r.home):0;
+      const lift=mark.lift;
       for(const sign of [-1,1]){
         pose.quaternion.copy(mark.q);
         pose.position.copy(mark.normal).multiplyScalar(body.radius+.000075+lift)
@@ -181,7 +186,7 @@ function createSurveyGear(scene){
       pole.quaternion.setFromRotationMatrix(frame.makeBasis(axis,up,side));
       const phase=tick*3.4/flightConfig.stepHz;
       const bob=water && motion ? .00075*Math.sin(phase) : 0;
-      const lift=r.id==='ochre'?ridgeHeight(beacon.normal,r.home):0;
+      const lift=reliefHeight(r.id,beacon.normal);
       pole.position.copy(center).addScaledVector(up,body.radius+bob+lift);
       pole.scale.setScalar(smoothstep(body.radius*normal.distanceTo(up),.014,.032));
       vane.visible=!water;float.visible=skirt.visible=band.visible=water;
@@ -195,7 +200,7 @@ function createSurveyGear(scene){
       }
       const age=clamp((r.tick-r.sonar.ping)/flightConfig.stepHz,0,1);
       const radius=.014+age*.10;
-      const lift=r.id==='ochre'?ridgeHeight(source.toArray(),r.home):0;
+      const lift=reliefHeight(r.id,source.toArray());
       ring.position.copy(center).addScaledVector(source,Math.sqrt(body.radius**2-radius**2)+.0001+lift);
       ring.scale.setScalar(radius);
       ring.material.opacity=.62*(1-age)*(1-age);
@@ -210,8 +215,11 @@ function createSurveyGear(scene){
 
 export function createGroundStage(bodies,rocket,ship){
   const planets=bodies.filter(b=>b.kind==='rogue'||b.kind==='ocean'||b.kind==='rock');
-  const scene=new T.Scene(),car=createBuggy(),terrain=createTerrain(),tracks=createTracks();
+  const scene=new T.Scene(),car=createBuggy(),terrain=createTerrain(bodies),tracks=createTracks();
   const gear=createSurveyGear(scene);
+  const outposts=createOutpostModel(scene);
+  let network;
+  function setOutposts(value){network=value;outposts.hide();}
   const sun=new T.DirectionalLight(0xffead2,2.6),rim=new T.DirectionalLight(0x95d9ff,1.62);
   const fill=new T.HemisphereLight(0xfffaff,0x7f94bd,1.6);
   scene.add(terrain.root,tracks.mesh,car.root,sun,rim,fill);
@@ -219,15 +227,18 @@ export function createGroundStage(bodies,rocket,ship){
   scene.add(bay.root,imprint);
   const root=rocket.root, normal=new V(),up=new V(),home=new V(),center=new V();
   const right=new V(),back=new V(),dir=new V(),look=new V(),offset=new V(),tmp=new V();
+  const landingUp=new V(),wheelUp=new V(),slope=[];
   const base=new Q(),view=new Q(),q=new Q(),m=new T.Matrix4(),h=[],n=[],homeN=[];
   let active=false,shared=false,water;
   function surfaceFrame(normal,heading,out) {
     back.fromArray(heading).negate();
     right.crossVectors(normal,back).normalize();
+    back.crossVectors(right,normal);
     return out.setFromRotationMatrix(m.makeBasis(right,normal,back));
   }
   function reset(){
     tracks.reset();bay.hide();
+    outposts.hide();
     water?.hide();
     terrain.root.visible=true;
     if(shared){
@@ -240,13 +251,16 @@ export function createGroundStage(bodies,rocket,ship){
     const camera=rig.camera;
     let body=null,alt=3.2;
     for(const b of planets) {
-      const gap=tmp.fromArray(s.position).distanceTo(center.fromArray(b.position))-b.radius;
+      tmp.fromArray(s.position).sub(center.fromArray(b.position));
+      const radial=tmp.length()-b.radius;
+      if(radial>4)continue;
+      tmp.normalize();
+      const gap=radial-reliefHeight(b.id,tmp.toArray(n));
       if(gap>=alt)continue;
       if(gap>=.7){
         // Keep the same arch visible on approach while the nearby detail
         // meshes elsewhere remain culled above the cloud layer.
         if(b.id!=='blue' && b.id!=='ochre')continue;
-        tmp.sub(center).normalize();
         if(tmp.dot(dir.fromArray(b.id==='ochre'?canyonHome:echoBayNormal))<.958)continue;
       }
       body=b;alt=gap;
@@ -267,7 +281,7 @@ export function createGroundStage(bodies,rocket,ship){
     home.toArray(homeN);
     if(!submerged){
       water?.hide();
-      terrain.update(body,normal.toArray(n),homeN,s.time,tier,alt);
+      terrain.update(body,normal.toArray(n),homeN,s.time,tier,alt,motion);
     }
     tracks.draw(r,body);
     gear.update(r,body,center,normal,motion,show && !submerged);
@@ -285,52 +299,55 @@ export function createGroundStage(bodies,rocket,ship){
     // projected size and screen offset. At contact it matches the support
     // triangle exactly. Both cases depth-test against the actual planet.
     if(!shared){scene.add(root);shared=true;}
-    const scale=landingScale(body.radius);
+    const groundRadius=body.radius+reliefHeight(body.id,homeN);
+    landingUp.fromArray(reliefNormal(body.id,homeN,slope));
+    const scale=landingScale(groundRadius);
     root.scale.setScalar(scale);
     root.visible=show;
     s.groundWeight=weight;
     bayHeading(body.id,homeN,r?.bay??s.forward,h);
-    surfaceFrame(home,h,base);
+    surfaceFrame(landingUp,h,base);
+    // Pivot the model at the foot plane, leaving the simulated centre
+    // radial. A tilted deck and the extended ramp then share one basis.
+    if(weight>0){
+      root.position.addScaledVector(landingUp,weight*recoveryConfig.contact)
+        .addScaledVector(home,-weight*recoveryConfig.contact);
+    }
     q.copy(rig.chase.quaternion).invert().premultiply(camera.quaternion);
     root.quaternion.copy(q).slerp(base,weight);
     const tangent=Math.tan(degToRad(camera.fov*.5));
     const d=rig.chase.position.length()*scale*Math.tan(degToRad(19.5))/tangent;
     const shift=-rig.chase.projectionMatrix.elements[9];
-    const sea=body.kind==='ocean';
+    const sea=body.kind==='ocean' && groundRadius===body.radius;
     imprint.visible=(!!s.landed || !!s.sliding) && show && !submerged;
     if(imprint.visible){
       imprint.scale.setScalar(scale);
-      imprint.position.copy(center).addScaledVector(home,body.radius+.00018);
+      imprint.position.copy(center).addScaledVector(home,groundRadius+.00018);
       imprint.quaternion.copy(base);
       imprint.material.uniforms.age.value=s.time;
       imprint.material.uniforms.water.value=sea;
       imprint.material.uniforms.opacity.value=1;
     }
     car.root.visible=!!r && show;
-    bay.root.position.copy(center).addScaledVector(home,body.radius);
+    bay.root.position.copy(center).addScaledVector(home,groundRadius);
     bay.root.quaternion.copy(base);
-    const ride=bay.update(r,body.radius,s.landed,show && !submerged);
+    const ride=bay.update(r,groundRadius,s.landed,show && !submerged);
     if(r) {
-      surfaceFrame(normal,r.forward,car.root.quaternion);
-      car.root.position.copy(center).addScaledVector(normal,body.radius);
+      wheelUp.copy(normal);
+      if(r.groundNormal)wheelUp.fromArray(r.groundNormal);
+      surfaceFrame(wheelUp,r.forward,car.root.quaternion);
+      car.root.position.copy(center).addScaledVector(normal,body.radius+(r.elevation??0));
       if(submerged){
         car.root.position.addScaledVector(normal,-r.dive.depth*diveConfig.scale);
         car.root.rotateX(r.dive.pitch);
-      }else if(body.id==='ochre' && !ride) {
-        const elevation=ridgeHeight(r.normal,r.home);
-        if(elevation>0){
-          car.root.position.addScaledVector(normal,elevation);
-          // Sample wheelbase and axle gradients along the local great circles.
-          const slope=axis=>{
-            const a=.009/body.radius,c=Math.cos(a),s=Math.sin(a);
-            const height=t=>ridgeHeight(r.normal.map((x,i)=>x*c+t*s*axis[i]),r.home);
-            return Math.atan2(height(1)-height(-1),.018);
-          };
-          car.root.rotateX(slope(r.forward));
-          car.root.rotateZ(slope(r.right));
-        }
       }else if(ride) {
-        car.root.position.addScaledVector(home,ride.up);
+        const blend=1-smoothstep(r.range,.052,.09);
+        const angle=r.range/groundRadius;
+        tmp.set(0,ride.up+groundRadius*(Math.cos(angle)-1),-groundRadius*Math.sin(angle))
+          .applyQuaternion(base).add(bay.root.position);
+        car.root.position.addScaledVector(landingUp,ride.up).lerp(tmp,blend);
+        q.setFromAxisAngle(X,-angle).premultiply(base);
+        car.root.quaternion.slerp(q,blend);
         car.root.rotateX(ride.pitch);
       }
       car.update(r,s.time,motion,ride);
@@ -353,7 +370,10 @@ export function createGroundStage(bodies,rocket,ship){
     const fov=lerp(camera.fov,(53+15*narrow)*Math.max(.66,rig.zoom),weight);
     view.copy(base);
     if(r) {
-      surfaceFrame(normal,r.forward,q);
+      // Follow most of the incline while keeping a gravity reference.
+      // Locking entirely to the chassis makes steep ramps look level.
+      dir.copy(normal).lerp(wheelUp,.64).normalize();
+      surfaceFrame(dir,r.forward,q);
       view.slerp(q,chase);
     }
     view.multiply(q.setFromAxisAngle(Y,yaw)).multiply(q.setFromAxisAngle(X,-down));
@@ -373,10 +393,10 @@ export function createGroundStage(bodies,rocket,ship){
     }else offset.set(0,0,cameraRange);
     camera.position.copy(look).add(offset.applyQuaternion(camera.quaternion));
     // Looking uphill with a low chase camera must not put the eye inside the ridge.
-    if(r && body.id==='ochre'){
+    if(!submerged){
       tmp.subVectors(camera.position,center);
       const radius=tmp.length();
-      const floor=body.radius+ridgeHeight(tmp.normalize().toArray(n),r.home)+.009;
+      const floor=body.radius+reliefHeight(body.id,tmp.normalize().toArray(n))+.009;
       if(radius<floor){
         camera.position.copy(center).addScaledVector(tmp,floor);
         tmp.copy(camera.up);
@@ -388,6 +408,9 @@ export function createGroundStage(bodies,rocket,ship){
     camera.fov=fov;
     camera.near=lerp(camera.near,.0018,weight);
     camera.updateProjectionMatrix();
+    if(!submerged && network?.stations.length){
+      outposts.update(network,body,normal,r?car.root.position:root.position,camera,s.time,motion&&!photo);
+    }else outposts.hide();
     if(submerged){
       water??=createUnderwater(scene);
       water.update(body,r,car.root,camera,look,normal,s.time,motion,show,tier);
@@ -407,14 +430,19 @@ export function createGroundStage(bodies,rocket,ship){
     rim.position.copy(up).addScaledVector(right,1.4).addScaledVector(tmp,-1.2);
     fill.position.copy(up);
     fill.intensity=sea?1.49:1.82;
-    sun.color.set(submerged?0x8aecff:body.id==='ochre'?0xffdeb9:0xffead2);
-    rim.color.set(submerged?0xa2f8ec:body.id==='ochre'?0xffbd89:0x95d9ff);
+    sun.color.set(submerged?0x8aecff:body.id==='amber'?0xffd59a:body.id==='prism'?0xc7e9ff:body.id==='ochre'?0xffdeb9:0xffead2);
+    rim.color.set(submerged?0xa2f8ec:body.id==='amber'?0xffa54a:body.id==='prism'?0xce95ff:body.id==='ochre'?0xffbd89:0x95d9ff);
+    if(body.system==='gloam'){
+      sun.color.set(body.id==='brine'?0xd7fff5:body.id==='dune'?0xffd3ab:0xffc8a9);
+      rim.color.set(body.id==='brine'?0x69f5d9:body.id==='dune'?0xff854c:0xff4739);
+    }
   }
   function dispose(){
     reset();bay.dispose();car.dispose();tracks.dispose();terrain.dispose();gear.dispose();water?.dispose();
+    outposts.dispose();
     for(const r of [imprint.geometry,imprint.material,sun,rim,fill])r.dispose();
     scene.clear();
   }
-  return {update,reset,dispose,scene,step(r){tracks.step(r,planets.find(b=>b.id===r?.id));},
+  return {update,reset,dispose,setOutposts,scene,step(r){tracks.step(r,planets.find(b=>b.id===r?.id));},
     get active(){return active;},get shared(){return shared;},get submerged(){return water?.active??false;}};
 }

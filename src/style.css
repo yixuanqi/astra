@@ -274,13 +274,13 @@ dialog button{touch-action:manipulation}
 /* The paused menu hosts the tools. Flight and ground controls share one guide. */
 #panel[data-section=guide] {width:min(534px,94vw);padding:22px 25px;overscroll-behavior:contain}
 #guide h1 {font-size:21px;margin:3px 0 14px}
-#flightTools {display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+#flightTools {display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
 #flightTools button {min-width:0;padding:9px 0;gap:5px;flex-direction:column;font-size:12px;
   background:#0b1c307d;border-radius:13px;letter-spacing:.04em}
 #flightTools button:hover,#flightTools button:focus-visible {background:#17344b}
 #flightTools button[aria-pressed=true] {background:#18495568}
 #flightTools #plan[aria-pressed=true] {background:#65491e69}
-#panel.roving #flightTools {grid-template-columns:repeat(4,1fr)}
+#panel.roving #flightTools {grid-template-columns:repeat(5,1fr)}
 #instructions {margin:12px 0 14px;padding:0 12px;border-block:1px solid #b3d9ff29}
 #instructions summary {display:flex;align-items:center;gap:8px;min-height:44px;
   font-size:14px;cursor:pointer;touch-action:manipulation;color:#e5f5ff}
@@ -324,7 +324,8 @@ dialog button{touch-action:manipulation}
 .returnOptions button {padding:5px;font-size:13px}
 @media(max-width:510px) {
   #panel[data-section=guide] {padding:16px 14px}
-  #flightTools {grid-template-columns:repeat(3,1fr)}
+  #flightTools {grid-template-columns:repeat(4,1fr)}
+  #panel:not(.roving) #flightTools #hide {grid-column:span 2}
   #flightTools button {min-height:44px;flex-direction:row}
   #panel.roving #flightTools button {flex-direction:column}
   #guide .options {grid-template-columns:1fr 1fr}
@@ -361,7 +362,8 @@ dialog button{touch-action:manipulation}
     align-items:start}
   #guide > small {grid-area:label}
   #guide h1 {grid-area:title}
-  #flightTools {grid-area:tools;grid-template-columns:repeat(3,1fr);gap:6px}
+  #flightTools {grid-area:tools;grid-template-columns:repeat(4,1fr);gap:6px}
+  #panel:not(.roving) #flightTools #hide {grid-column:span 2}
   #flightTools button {flex-direction:row;gap:6px}
   #panel.roving #flightTools button {flex-direction:column}
   #instructions {grid-area:manual;margin:6px 0;padding:0 7px}
@@ -748,3 +750,41 @@ dialog button{touch-action:manipulation}
  #destinations {grid-template-columns:repeat(2,minmax(0,1fr))}
  #destinations button{min-height:39px}
 }
+
+/* Shared, non-modal geographic controls. */
+#sitePicker,.geoCard label,.landmarkRow {display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#sitePicker {margin:6px 0 12px;padding:8px 10px;background:#071526a6;border:1px solid var(--line);border-radius:12px}
+#sitePicker label,.geoCard label {font-size:14px;font-weight:600;color:var(--ice)}
+#sitePicker small,.landmarkRow small {width:100%;font-size:12px;letter-spacing:0}
+#sitePicker select,.geoCard select {
+  pointer-events:auto;flex:1;min-width:0;padding:7px 8px;border-radius:9px;background:#112941;
+  border:1px solid #68cecb6b;font:inherit;font-size:13px;color:#dcfbff;color-scheme:dark;max-width:100%
+}
+#planner.comparing #sitePicker{display:none}
+#landStart:disabled{opacity:.65;cursor:default}
+#roverReadings #roverLog,#readTerrain {display:inline-flex;vertical-align:middle}
+#readTerrain {min-height:38px;gap:5px;padding:0 9px;border-radius:20px;margin:8px 0 0 4px;color:var(--ice)}
+#groundType {color:#ffd498;margin:2px 0;font-size:12px}
+#roverRelief{margin:3px 0;font-variant-numeric:tabular-nums}
+.landmarkRow {margin:-5px 0 12px}
+.landmarkRow button,.landmarkRow span {font-size:12px;min-height:33px;padding:0 7px;color:var(--gold)}
+.landmarkRow :is(button,span) {display:grid;gap:2px;text-align:left;padding:6px 10px}
+.landmarkRow :is(button,span) small {font-size:11px;color:#b8cde0}
+.landmarkRow .matched {color:#88e5d8}
+.landmarkRow button[aria-pressed=true] {color:var(--ice);border-color:var(--ice);background:#13344c}
+.geoCard {border-radius:14px;padding:12px;background:#0a1a30;border:1px solid var(--line);margin-bottom:14px}
+.geoCard canvas {width:100%;height:auto;display:block;margin:9px 0;background:#071323;border-radius:8px}
+.geoCard p:first-of-type{color:var(--ice);font-variant-numeric:tabular-nums}
+.geoCard p:last-of-type{color:#c1d5e4}
+@media(max-width:650px),(max-height:500px){
+  #roverReadings #roverLog,#readTerrain {font-size:11px;margin:4px 0 0;padding:0 7px;min-height:34px}
+  #groundType,#roverRelief{font-size:10px;margin:1px 0}
+  #readTerrain kbd {display:none}
+  #surfaceLab #bayNeedle span {max-width:72px;white-space:normal;line-height:1.1}
+}
+@media(max-height:390px){
+  #roverReadings #roverReading {display:none}
+  #roverReadings #roverOdometer {padding-top:2px}
+  #roverReadings {padding-block:5px}
+}
+@media(max-width:350px){#roverLog svg{display:none}}

@@ -1,7 +1,13 @@
+import {createOutposts,outpostKey} from './outposts.mjs';
 import {validPassage} from './dive.mjs';
 import {timingMeasurement} from './timing.mjs';
 import {flybyMeasurement} from './flyby.mjs';
-import {bodies} from './catalog.mjs';
+import {bodies,systems,gloamPlanets} from './catalog.mjs';
+import {cruiseMeasurement} from './cruise.mjs';
+import {createDeepSpace,cruiseStops} from './deep-space.mjs';
+import {voyageCodes,voyageTech,createVoyage} from './voyage.mjs';
+import {createSurvey} from './survey.mjs';
+import {branches,fieldSites,allFieldSites,fieldSample,fieldSection,fieldMeasurement,analyzeField,pairReward} from './field-research.mjs';
 
 // Evidence is reusable. Only a confirmed installation consumes TP.
 const pulse=bodies.find(b=>b.id==='pulse');
@@ -15,14 +21,24 @@ export const instruments=Object.freeze({
   N2:{name:'引力助航',field:'推进与航行',result:'偏转曲线',parent:'N1'},
   V2:{name:'浅水潜航',field:'地表载具',result:'浅海通道图',parent:'S1'},
   P2:{name:'脉冲授时',field:'基础物理',result:'时差基线',parent:'P1'},
+  ...Object.fromEntries(branches.map(({code,name,parent,result})=>[code,{
+    name,parent,result,field:'地貌研究',fieldTech:true,cost:16,reward:20
+  }])),
+  G3:{name:'三星地貌对比',field:'综合研究',result:'三星对比图',parents:branches.map(b=>b.code),
+    cost:24,reward:24,fieldTech:true},
+  N3:{name:'深空巡航',field:'推进与航行',result:'长程航迹',parent:'N2',cost:40,reward:40,deepTech:true},
+  S3:{name:'多谱成像',field:'探测与成像',result:'波段差异图',parent:'S1',cost:16,reward:20,deepTech:true},
+  P3:{name:'双站测向',field:'基础物理',result:'信号源方位',parent:'S3',cost:20,reward:24,deepTech:true},
+  S4:{name:'红外望远镜',field:'深空探测',result:'行星热像',parent:'S3',cost:20,reward:24,deepTech:true},
+  ...Object.fromEntries(voyageCodes.map(k=>[k,{...voyageTech[k],field:'星际科研',voyageTech:true}])),
 });
 export const codes=Object.keys(instruments);
-export const cost=k=>instruments[k].parent?24:12;
-export const reward=k=>instruments[k].parent?24:16;
+export const cost=k=>instruments[k].cost??(instruments[k].parent?24:12);
+export const reward=k=>instruments[k].reward??(instruments[k].parent?24:16);
 export const researchPrefix='astra:research:1:';
 const purchaseKey=researchPrefix+'installed';
 const flybyKey='N2:rings',latestKey=researchPrefix+flybyKey+':latest';
-const surfaces=['blue','drift','ochre'];
+const surfaces=['blue','drift','ochre','amber','prism',...gloamPlanets];
 const validVector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const direction=v=>validVector(v)&&Math.abs(Math.hypot(...v)-1)<.00001;
 const instant=t=>Number.isSafeInteger(t)&&t>=0;
@@ -45,6 +61,9 @@ function measurement(tech,r,discovery) {
   const {id,tick,position,distance,start,normal,from,to,low,high,lowHeight,highHeight,period,sample,particle}=r;
   const base={tech,id,tick};
   switch(tech){
+    case 'N3':return cruiseMeasurement(r,cruiseStops);
+    case 'B2':case 'S2':case 'M2':return fieldMeasurement(tech,r);
+    case 'G3':return id==='space'?base:null;
     case 'N2':return flybyMeasurement(r);
     case 'P2':return timingMeasurement(r);
     case 'V2':
@@ -80,24 +99,44 @@ function measurement(tech,r,discovery) {
   return null;
 }
 
-function slot(r){return r.tech+':'+(r.sample??r.id)}
-const slots=['N1:space',flybyKey,'P1:pulse','M1:blue','M1:rings','V2:blue','P2:pulse'];
+function slot(r){return r.tech+':'+(r.site??r.sample??r.id)}
+const slots=['N1:space',flybyKey,'P1:pulse','M1:blue','M1:rings','V2:blue','P2:pulse',
+  ...fieldSites.map(s=>s.code+':'+s.key),'G3:space','S3:space','P3:space','N3:space',
+  'P3:frost','S4:amber','S4:prism','S4:dune',...voyageCodes.map(k=>k+':space')];
 for(const id of surfaces){
   slots.push('S1:'+id,'V1:'+id);
   for(let i=0;i<6;i++)slots.push('B1:sample:'+id+':'+i);
 }
 
-export function createResearch(discovery,storage=()=>localStorage,events=globalThis,locks=globalThis.navigator?.locks) {
+export function createResearch(discovery,storage=()=>localStorage,events=globalThis,locks=globalThis.navigator?.locks,legacy={}) {
   const installed=new Set(),records=new Map(),awarded=new Set();
   let persistent=true,revision=0,latest=null;
+  const empty=Object.freeze({sample:null,section:null,paired:false});
+  const fields=new Map();
+  const field=key=>fields.get(key)??empty;
+  let fieldPoints=0;
   const has=tech=>installed.has(tech);
-  const earned=()=>discovery.points+[...awarded].reduce((sum,k)=>sum+reward(k),0);
+  const outposts=createOutposts({field,storage,locks,refreshFields:restoreFields,changed:()=>revision++});
+  const voyage=createVoyage({field,has,reported:k=>awarded.has(k),prefix:researchPrefix,read,write,changed:()=>revision++});
+  const deep=createDeepSpace({installed:has,record:k=>records.get(k+':space'),read,write,archive,
+    observable:id=>!['frost','gloam'].includes(id)||sky.status(id)!=='hidden',
+    prefix:researchPrefix,changed:()=>revision++});
+  const sky=createSurvey({discovery,field,deep,has,record:k=>records.get(k),read,write,storage,archive,
+    prefix:researchPrefix,changed:()=>revision++});
+  const earned=()=>discovery.points+fieldPoints+sky.points+outposts.points+[...awarded].reduce((sum,k)=>sum+reward(k),0);
   const spent=()=>[...installed].reduce((sum,k)=>sum+cost(k),0);
   const balance=()=>Math.max(0,earned()-spent());
   function requirements(k){
+    if(instruments[k].voyageTech)return voyage.requirements(k);
+    if(instruments[k].parents)return instruments[k].parents.map(tech=>({
+      label:instruments[tech].result,met:awarded.has(tech),tech
+    }));
     const parent=instruments[k].parent;
     if(!parent)return [];
     const needs=[{label:instruments[parent].name,met:has(parent),tech:parent}];
+    const branch=branches.find(b=>b.code===k);
+    if(branch)needs.push({label:discovery.name(branch.id)+' · 同一地标的资源和剖面',
+      met:branch.sites.some(s=>field(s.key).paired)});
     // Old ring observations establish a measurement of the medium. A scan
     // of the planet alone does not establish this (nor a full crossing).
     if(k==='N2')needs.push({label:'复航基线或冰环观测',
@@ -106,9 +145,16 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       {label:'海水样本',met:discovery.evidence.some(e=>e.type==='sample'&&e.id==='blue')},
       {label:'海床回波剖面',met:records.has('S1:blue')});
     if(k==='P2')needs.push({label:'稳定周期',met:records.has('P1:pulse')});
+    if(k==='S3')needs.push({label:'任一天体扫描或地标配对',
+      met:fieldPoints>0||discovery.evidence.some(e=>e.type==='scan')});
+    if(k==='P3')needs.push({label:'未知信号的红外与射电记录',met:records.has('S3:space')});
+    if(k==='S4')needs.push({label:'一处已定位星系的红外记录',
+      met:systems.some(s=>s.id!=='home'&&sky.known(s.id)&&deep.has(s.id,'ir'))});
+    if(k==='N3')needs.push({label:'偏转曲线或双曦两星扫描',
+      met:records.has(flybyKey)||['dawn','dusk'].every(id=>discovery.evidence.some(e=>e.id===id&&e.type==='scan'))});
     return needs;
   }
-  const visible=k=>!instruments[k].parent||requirements(k).some(r=>r.met);
+  const visible=k=>instruments[k].fieldTech||instruments[k].deepTech||!instruments[k].parent||requirements(k).some(r=>r.met);
   const available=k=>codes.includes(k)&&!has(k)&&balance()>=cost(k)&&requirements(k).every(r=>r.met);
   function read(key,valid) {
     try{
@@ -125,24 +171,89 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     try{storage().setItem(key,JSON.stringify(record))}
     catch{persistent=false}
   }
+  // Keep the two halves in independent slots, including after the rover
+  // sample list or the field guide rolls over. No stored labels or TP.
+  const fieldKey=(key,type)=>researchPrefix+'field:'+key+':'+type;
+  function remember(data,type,save){
+    if(!data)return null;
+    const {site}=data,prev=field(site.key);
+    if(prev[type])return null;
+    const next={...prev,[type]:data[type]};
+    next.paired=!!(next.sample&&next.section);
+    fields.set(site.key,Object.freeze(next));
+    if(next.paired)fieldPoints+=pairReward;
+    revision++;
+    if(save){
+      const {id,normal,forward,tick}=data[type];
+      write(fieldKey(site.key,type),{id,normal,forward,tick});
+    }
+    return {site,paired:next.paired,points:next.paired?pairReward:0};
+  }
+  function restoreFields(){
+    for(const {key} of allFieldSites){
+      for(const type of ['sample','section']){
+        if(field(key)[type])continue;
+        let data;
+        const saved=read(fieldKey(key,type),r=>{
+          data=type==='sample'?fieldSample(r):fieldSection(r);
+          return data?.site.key===key;
+        });
+        if(saved)remember(data,type,false);
+      }
+    }
+  }
+  function collectField(s){
+    if(s?.phase!=='drive'||s.dive)return null;
+    const data=fieldSample(s);
+    if(!data)return null;
+    restoreFields();
+    return remember(data,'sample',true);
+  }
+  function surveyField(entry,tick){
+    const data=fieldSection(entry);
+    if(!data||!instant(tick))return null;
+    const {site}=data;
+    if(!field(site.key).section)restoreFields();
+    const first=remember(data,'section',true);
+    let points=first?.points??0,reading='';
+    if(has(site.code)){
+      const result=analyzeField(data,tick);
+      reading=result.reading;
+      points+=archive(result);
+    }
+    return {site,paired:field(site.key).paired,points,reading};
+  }
   function accept(r){
+    if(!sky.supported(r))return 0;
     const key=slot(r);
     if(records.has(key))return 0;
+    // One stored exposure, three independently viewable planets. A partial
+    // or invalid frame never opens the route and never earns a reward.
+    const frames=key==='S4:dune'?sky.exposure(r):[r];
+    if(!frames)return 0;
     const points=awarded.has(r.tech)?0:reward(r.tech);
     awarded.add(r.tech);
-    records.set(key,Object.freeze({...r,points}));
+    frames.forEach((frame,i)=>records.set(slot(frame),Object.freeze({...frame,at:r.at,points:i?0:points})));
     revision++;
     return points;
   }
   function reload(){
+    restoreFields();
+    outposts.restore();
+    voyage.restore();
+    deep.restore();
+    sky.restore();
     const orders=read(purchaseKey,Array.isArray)??[];
     const pending=[];
     for(const key of slots){
       if(records.has(key))continue;
       let result;
       const data=read(researchPrefix+key,value=>{
-        result=measurement(key.slice(0,2),value,discovery);
-        return result&&slot(result)===key&&instant(value.at);
+        const tech=key.slice(0,2);
+        result=tech==='S4'||key==='P3:frost'?sky.measurement(tech,value):
+          voyageCodes.includes(tech)?voyage.measurement(tech,value):
+          tech==='S3'||tech==='P3'?deep.measurement(tech,value):measurement(tech,value,discovery);
+        return result&&slot(result)===key&&instant(value.at)&&(!result.site||field(result.site).section);
       });
       if(data)pending.push({...result,at:data.at});
     }
@@ -152,7 +263,8 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     for(const tech of orders){
       if(!available(tech))continue;
       installed.add(tech);revision++;
-      for(const r of pending)if(r.tech===tech)accept(r);
+      // An S4 image can depend on a P3 fix even if S4 was installed first.
+      for(const r of pending)if(has(r.tech))accept(r);
     }
   }
   // Keep the first funded measurement in the normal ledger forever. The
@@ -188,8 +300,11 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   }
   function complete(tech,data){
     if(!has(tech))return 0;
-    const r=measurement(tech,data,discovery);
-    if(!r)return 0;
+    const r=voyageCodes.includes(tech)?voyage.measurement(tech,data):measurement(tech,data,discovery);
+    if(!r||r.site&&!field(r.site).section)return 0;
+    return archive(r);
+  }
+  function archive(r){
     const key=slot(r);
     if(!records.has(key))reload();
     if(records.has(key)){
@@ -202,27 +317,46 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     }
     const archived={...r,at:Date.now()};
     const gain=accept(archived);
-    write(researchPrefix+key,archived);
+    if(r.site){
+      const {id,normal,forward}=r.section;
+      write(researchPrefix+key,{id,normal,forward,tick:r.tick,at:archived.at});
+    }else if(instruments[r.tech].voyageTech){
+      write(researchPrefix+key,{id:r.id,tick:r.tick,at:archived.at});
+    }else write(researchPrefix+key,archived);
     return gain;
   }
   function onStorage(e){
     if(!e.key||e.key.endsWith(':damaged'))return;
-    if(e.key.startsWith(researchPrefix)||e.key.startsWith('astra:discovery:1:')){
+    if(e.key===outpostKey||e.key.startsWith(researchPrefix)||e.key.startsWith('astra:discovery:1:')||e.key.startsWith('astra:arrivals:1:')){
       const hadFirst=records.has(flybyKey);
       reload();
       if(e.key===latestKey||!hadFirst&&records.has(flybyKey))restoreComparison();
     }
   }
+  // Import before replaying purchases. Old ocean intakes never collected
+  // solid specimens, even where a newer coastline covers their coordinates.
+  const migrated=researchPrefix+'field:migrated';
+  if(!read(migrated,v=>v===1)){
+    restoreFields();
+    for(const entry of legacy.sections??[])remember(fieldSection(entry),'section',true);
+    for(const s of [...(legacy.samples??[]),...(discovery.evidence??[]).filter(e=>e.type==='sample')]){
+      if(s.id==='drift'||s.id==='ochre')remember(fieldSample(s),'sample',true);
+    }
+    // Regular sampling begun outside a site must never become a field
+    // specimen on reload. Mark only a successful legacy import as finished.
+    if(persistent&&legacy.persistent!==false&&discovery.persistent)write(migrated,1);
+  }
   reload();restoreComparison();
   events.addEventListener?.('storage',onStorage);
-  return {install,has,complete,requirements,visible,available,
+  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,
+    get fieldPoints(){return fieldPoints},
     get latestFlyby(){return latest??records.get(flybyKey)??null},
     get installed(){return [...installed]},
     get evidence(){return [...records.values()]},
     get balance(){return balance()},
     get spent(){return spent()},
     get earned(){return earned()},
-    get persistent(){return persistent&&discovery.persistent},
+    get persistent(){return persistent&&discovery.persistent&&outposts.persistent},
     get revision(){return revision},
     dispose(){events.removeEventListener?.('storage',onStorage)},
   };

@@ -149,7 +149,7 @@ export function createBuggy(){
   shade.rotation.x=-Math.PI/2;shade.scale.set(1.85,2.12,1);
 
   function update(s,time,motion,ride){
-    const water=s.id==='blue',speed=Math.min(1,Math.abs(s.speed)/.23);
+    const water=s.water,speed=Math.min(1,Math.abs(s.speed)/.23);
     // The same extension coordinate runs backwards during retrieval. Never
     // integrate a second clock here: a pause or reversal must keep this pose.
     const transfer=s.phase==='deploy'||s.phase==='dock';

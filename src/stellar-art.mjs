@@ -14,6 +14,21 @@ function glow(c,x,y,r,color) {
   g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00');
   c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);
 }
+// A fixed angular patch, never scaled by a hidden system's distance.
+export function dustLane(c,[x,y],size,ir){
+  c.save();c.translate(x,y);c.rotate(-.53);c.scale(size,size*.5);
+  const upper=ir?'#ff93449c':'#cd667688',lower=ir?'#fa57697d':'#a082ec7a';
+  for(let i=-7;i<=7;i++){
+    const u=i/8,v=.14*Math.sin(i*.94)+.07*Math.sin(i*2.4),r=.76-.43*u*u;
+    glow(c,u,v-r*.45,r,upper);
+    glow(c,u,v+r*.45,r,lower);
+  }
+  for(let i=-12;i<=12;i++){
+    const u=i/12,v=.14*Math.sin(u*7.52)+.07*Math.sin(u*19.2);
+    glow(c,u,v,.52-.3*u*u,ir?'#431232a1':'#020815ee');
+  }
+  c.restore();
+}
 function noiseField() {
   const seed=random(4919),table=Float32Array.from({length:65536},seed);
   const at=(x,y)=>table[((y&255)<<8)+(x&255)];
@@ -62,8 +77,47 @@ export function starfield() {
   };
 }
 
+// Small schematic survey plates. Project the texture onto the visible
+// hemisphere so wind streaks and shorelines narrow near the limb.
+function gloamPlate(c,id,r){
+  const el=layer(2*r,2*r),ctx=el.getContext('2d');
+  const image=ctx.createImageData(2*r,2*r),noise=noiseField();
+  const clamp=n=>Math.min(1,Math.max(0,n));
+  const peak=(d,k)=>Math.exp(-Math.abs(d)*k);
+  for(let j=0,i=0;j<2*r;j++)for(let k=0;k<2*r;k++,i+=4){
+    const x=(k+.5)/r-1,y=(j+.5)/r-1;
+    if(x*x+y*y>1)continue;
+    const z=Math.sqrt(1-x*x-y*y),u=Math.atan2(x,z),v=Math.asin(y);
+    const a=2.1*u+8,b=3.5*v+6;
+    const w=noise(a,b),h=noise(2*a+3*w,2*b+w);
+    const f=noise(6*a+w,6*b+h),grain=noise(23*a,23*b);
+    const height=.55*w+.28*h+.13*f+.04*grain;
+    let red,green,blue;
+    if(id==='dune'){
+      const swirls=Math.sin(11*v+2.6*Math.sin(2*u-3*v)+7*height);
+      const sand=clamp(.12+.72*height+.31*swirls+.08*grain);
+      const crest=peak(swirls-.63,11)+peak(swirls+.6,9)*.4;
+      red=155+112*sand+15*crest;green=65+135*sand+32*crest;blue=28+102*sand+47*crest;
+    }else if(id==='caldera'){
+      const d=Math.hypot(x+.22,(y+.18)*1.31)+.075*(h-.5)+.025*f;
+      const vent=peak(d-.29,41)+peak(d-.41,32)*.36+peak(d-.11,50);
+      const lava=peak(height-.49,100)*(.65+.68*f)+vent;
+      const basalt=(d<.26?16:34)+42*h+14*grain;
+      red=basalt+340*lava;green=basalt*.65+104*lava;blue=basalt*.7+16*lava;
+    }else{
+      const level=height+.11*Math.sin(2*u+3*v);
+      const salt=clamp(6*(level-.40));
+      const shore=peak(level-.46,105)+peak(level-.52,108)*.75;
+      red=10+166*salt+104*shore;green=95+103*height+64*salt+65*shore;blue=124+89*height+40*salt+78*shore;
+    }
+    const light=.8+.35*z-.22*y-.15*x;
+    image.data[i]=red*light;image.data[i+1]=green*light;image.data[i+2]=blue*light;image.data[i+3]=255;
+  }
+  ctx.putImageData(image,0,0);c.drawImage(el,-r,-r);
+}
+
 function portrait(b) {
-  const el=layer(256,256),c=el.getContext('2d'),rnd=random(321+b.id.length);
+  const el=layer(256,256),c=el.getContext('2d'),rnd=random(b.seed??(321+b.id.length));
   c.translate(128,128);
   const col=b.color;
   glow(c,0,0,114,col+'45');
@@ -99,7 +153,7 @@ function portrait(b) {
     }
     return el;
   }
-  if(b.kind==='giant')ring(false);
+  if(b.kind==='giant'&&b.ring!==false)ring(false);
   const bright=b.kind==='star'||b.kind==='pulsar';
   if(bright){
     glow(c,0,0,128,col+'cd');
@@ -116,7 +170,7 @@ function portrait(b) {
   c.beginPath();c.arc(0,0,r,0,tau);c.clip();
   const base=c.createRadialGradient(-22,-37,3,0,0,r+3);
   base.addColorStop(0,'#fcffff');base.addColorStop(.27,col);
-  base.addColorStop(1,bright?col:b.kind==='giant'?'#c37038':b.kind==='ocean'?'#1d5dae':b.kind==='rock'?'#a54525':'#328c91');
+  base.addColorStop(1,bright?col:b.generated?'#142139':b.kind==='giant'?'#c37038':b.kind==='ocean'?'#1d5dae':b.kind==='rock'?'#a54525':'#328c91');
   c.fillStyle=base;c.fillRect(-r,-r,r*2,r*2);
   for(let i=0;i<95;i++){
     const y=r*(rnd()*2-1),x=b.kind==='giant'?-75:rnd()*160-93;
@@ -128,7 +182,27 @@ function portrait(b) {
     c.stroke();
   }
   c.globalAlpha=1;
-  if(b.kind==='rock'){
+  if(b.system==='gloam'&&!bright){
+    gloamPlate(c,b.id,r);
+  }else if(b.id==='amber'){
+    // Aeolian crests and a pale salt pan on the leeward side.
+    for(let i=-5;i<=6;i++){
+      const y=i*10;
+      c.beginPath();c.moveTo(-70,y);
+      c.bezierCurveTo(-42,y-21,6,y+19,66,y-16);
+      c.strokeStyle='#9b4f1baa';c.lineWidth=3;c.stroke();
+      c.translate(0,-1.8);c.strokeStyle='#fff2ce';c.lineWidth=1;c.stroke();c.translate(0,1.8);
+    }
+    c.fillStyle='#fff1bfd4';c.beginPath();c.ellipse(9,19,23,9,-.35,0,tau);c.fill();
+  }else if(b.id==='prism'){
+    for(let j=0;j<32;j++){
+      const x=rnd()*120-60,y=rnd()*130-65;
+      c.fillStyle=j%2?'#87f3ff70':'#965eda8f';
+      c.strokeStyle='#d4edffba';c.lineWidth=.8;
+      c.beginPath();c.moveTo(x-19,y+17);c.lineTo(x+4,y-17);
+      c.lineTo(x+13,y-9);c.lineTo(x-3,y+10);c.closePath();c.fill();c.stroke();
+    }
+  }else if(b.kind==='rock'){
     // A terraced canyon and offset gypsum seams.
     for(const [dy,width,color] of [[-2,15,'#b25a32'],[0,7,'#77362a'],[6,2,'#ffe6bc']]){
       c.beginPath(); c.moveTo(-67,12+dy);
@@ -145,7 +219,7 @@ function portrait(b) {
   }
   c.beginPath();c.arc(0,0,r-1,0,tau);c.lineWidth=2.6;c.strokeStyle=col+'a8';c.stroke();
   c.restore();
-  if(b.kind==='giant')ring(true);
+  if(b.kind==='giant'&&b.ring!==false)ring(true);
   return el;
 }
 export function chartArt(){

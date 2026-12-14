@@ -83,6 +83,9 @@
 #starMembers {margin:13px 0 0;flex-wrap:wrap;gap:6px}
 #starMembers button {font-size:12px;min-height:35px;color:#c2d8ed;border:0;background:#8cbcfc13;white-space:nowrap}
 #starMembers button::after {content:'↗';margin-left:6px}
+#starMembers.cluster {position:static;display:grid;grid-template-columns:repeat(3,1fr);margin:10px 0 0}
+#starMembers.cluster button {min-height:39px;padding:3px 4px}
+#starMembers.cluster button::after {display:none}
 #starFacts {color:#c3d1df;margin:13px 0;padding-top:11px;line-height:1.75;border-top:var(--edge);font-size:13px}
 #starFacts .arAccess {color:var(--ice);font-size:14px;margin-bottom:5px}
 #starFacts .arMeta {color:#9db4cb;font-size:12px;margin-top:6px}

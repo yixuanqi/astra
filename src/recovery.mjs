@@ -1,5 +1,6 @@
 import {capability} from './catalog.mjs';
 import {recoveryConfig as cfg} from './tuning.mjs';
+import {hasRelief,reliefHeight,reliefLimit,reliefNormal,legacyReliefHeight} from './relief.mjs';
 
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const length=v=>Math.sqrt(dot(v,v));
@@ -16,8 +17,64 @@ function vector(v,n=3) {
   return Number.isFinite(magnitude);
 }
 const tieKey=b=>b.id ?? [b.radius,...b.position,b.kind,b.mu].join(',');
-export function contactRadius(b) {
-  return b.radius+(capability(b).surface ? cfg.contact : 0);
+// Without a direction this is the original reference sphere. Safe anchors
+// and contact points always use a body-relative, unit radial direction.
+export function contactRadius(b,n) {
+  const base=b.radius+(capability(b).surface ? cfg.contact : 0);
+  return n?.length===3 && hasRelief(b) ? base+reliefHeight(b.id,n) : base;
+}
+export function contactCeiling(b) {
+  return contactRadius(b)+(hasRelief(b) ? reliefLimit(b.id) : 0);
+}
+export function elevationAt(b,p) {
+  if (!hasRelief(b)) return 0;
+  const x=p[0]-b.position[0], y=p[1]-b.position[1], z=p[2]-b.position[2];
+  const r=Math.sqrt(x*x+y*y+z*z);
+  return r ? reliefHeight(b.id,[x/r,y/r,z/r]) : 0;
+}
+
+// Narrow phase inside the relief envelope. A segment can cross a ridge
+// without either endpoint entering the reference sphere. Outside the
+// support layer the radial gap changes by at most 1 + the surface grade
+// per unit travelled. Retain a small minimum step to bound grazing work,
+// then bisect the first entry rather than resolving at a sampled point.
+function terrainEntry(b,u,v,w,x,y,z,d2,projection,outer,t,physical) {
+  const base=physical ? contactRadius(b) : b.radius;
+  const n=[0,0,0];
+  function gap(at) {
+    const a=x*at-u, c=y*at-v, d=z*at-w;
+    const radius=Math.sqrt(a*a+c*c+d*d);
+    if (!radius) return -base;
+    n[0]=a/radius; n[1]=c/radius; n[2]=d/radius;
+    return radius-base-reliefHeight(b.id,n);
+  }
+  let h=gap(t);
+  if (!d2) return h<=1e-10 ? 0 : Infinity;
+  const span=Math.sqrt(d2), axis=projection/d2;
+  function entering() {
+    const normal=reliefNormal(b.id,n);
+    return x*normal[0]+y*normal[1]+z*normal[2]<-1e-10*span;
+  }
+  if (h<=1e-10 && (t>0 || !physical || h < -1e-7 || entering())) return t;
+  const exit=Math.min(1,axis+Math.sqrt(Math.max(0,outer*outer-
+    (u-x*axis)**2-(v-y*axis)**2-(w-z*axis)**2))/span);
+  // At speeds used in the game a whole physics step is <= 0.267 u.
+  while (t<exit) {
+    const last=t;
+    // Visit the nearest point exactly, so a ray tangent to a flat sea
+    // occludes the sky while a ship can still coast tangentially away.
+    t=Math.min(exit,axis>t ? axis : Infinity,t+Math.max(.001,h/3)/span);
+    if (t===last) break;
+    h=gap(t);
+    if (h>1e-11 || (physical && h>=-1e-7 && !entering())) continue;
+    let lo=last,hi=t;
+    for (let i=0;i<32 && (hi-lo)*span>1e-10;i++) {
+      const mid=(lo+hi)/2;
+      if (gap(mid)>0) lo=mid; else hi=mid;
+    }
+    return hi;
+  }
+  return Infinity;
 }
 
 // The projected-centre form retains the short chord on long segments.
@@ -30,7 +87,7 @@ export function firstContact(start,end,bodies,except,out,physical=true,radii) {
   for (let i=0;i<bodies.length;i++) {
     const b=bodies[i];
     if (b===except || !(b.radius>0)) continue;
-    const r=radii ? radii[i] : physical ? contactRadius(b) : b.radius;
+    const r=radii ? radii[i] : physical ? contactCeiling(b) : b.radius+(hasRelief(b)?reliefLimit(b.id):0);
     const u=b.position[0]-start[0];
     if (Math.abs(u)>Math.abs(x)+r+1e-7) continue;
     const v=b.position[1]-start[1], w=b.position[2]-start[2];
@@ -45,7 +102,11 @@ export function firstContact(start,end,bodies,except,out,physical=true,radii) {
       t=gap/(projection+Math.sqrt(chord2*d2));
       if (t>1+32*Number.EPSILON) continue;
       t=Math.min(t,1);
-    } else if (physical && gap>=-2*r*1e-7 && projection<=0 &&
+    }
+    if (hasRelief(b)) {
+      t=terrainEntry(b,u,v,w,x,y,z,d2,projection,r,t,physical);
+      if (!Number.isFinite(t)) continue;
+    } else if (physical && gap<=0 && gap>=-2*r*1e-7 && projection<=0 &&
                (d2>0 || !capability(b).surface)) continue;
     if (t<fraction || (t===fraction && tieKey(b)<tieKey(closest))) {
       closest=b;
@@ -78,9 +139,11 @@ export function slide(s,body,normal,dt,tuning) {
   const p=s.position, v=s.velocity;
   const drag=capability(body).surface==='ice' ? cfg.iceFriction : capability(body).surface==='rock' ? 2.4 : cfg.waterFriction;
   const a=s.braking ? tuning.brakeAccel : s.slowing ? tuning.slowAccel : 0;
-  const radius=contactRadius(body);
-  const normalAccel=dot(s.engine,normal), damping=Math.exp(-drag*dt);
-  for (let j=0;j<3;j++) v[j]=v[j]*damping+(s.engine[j]-normalAccel*normal[j])*dt;
+  const radius=contactRadius(body,normal);
+  const uneven=hasRelief(body);
+  const surface=uneven ? reliefNormal(body.id,normal) : normal;
+  const normalAccel=dot(s.engine,surface), damping=Math.exp(-drag*dt);
+  for (let j=0;j<3;j++) v[j]=v[j]*damping+(s.engine[j]-normalAccel*surface[j])*dt;
   const speed=length(v);
   const end=Math.max(0,speed-a*dt);
   s.settleTicks=end<cfg.settleSpeed ? s.settleTicks+1 : 0;
@@ -92,12 +155,32 @@ export function slide(s,body,normal,dt,tuning) {
     s.throttle=s.cruise=0;
     return;
   }
-  const angle=end*dt/radius;
+  if (!end) {v.fill(0);return;}
+  // Only the horizontal component advances the radial direction. After
+  // resampling, transport momentum onto the new terrain tangent plane.
+  const vertical=uneven ? dot(v,normal) : 0;
+  const horizontal=uneven ? Math.sqrt(Math.max(0,speed*speed-vertical*vertical)) : speed;
+  const angle=end*dt/radius*(horizontal/speed);
   const c=Math.cos(angle), d=Math.sin(angle);
+  const next=uneven ? [0,0,0] : null;
   for (let j=0;j<3;j++) {
-    const u=speed ? v[j]/speed : 0;
-    p[j]=body.position[j]+radius*(c*normal[j]+d*u);
-    v[j]=end*(c*u-d*normal[j]);
+    const u=horizontal ? (v[j]-normal[j]*vertical)/horizontal : 0;
+    const n=c*normal[j]+d*u;
+    if (uneven) next[j]=n;
+    else {
+      p[j]=body.position[j]+radius*n;
+      v[j]=end*(c*u-d*normal[j]);
+    }
+  }
+  if (uneven) {
+    const r=contactRadius(body,next), slope=reliefNormal(body.id,next);
+    const rise=dot(v,slope);
+    for (let j=0;j<3;j++) {
+      p[j]=body.position[j]+r*next[j];
+      v[j]-=rise*slope[j];
+    }
+    const scale=end/Math.max(length(v),1e-12);
+    for (let j=0;j<3;j++) v[j]*=scale;
   }
   if (end*end/radius>cfg.adhesion+(body.mu || 0)/(radius*radius)) s.sliding=null;
 }
@@ -124,7 +207,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
   function closest(p) {
     let gap=Infinity, at=-1;
     for (let i=0;i<solids.length;i++) {
-      const b=solids[i], h=distance(p,b.position)-contactRadius(b);
+      const b=solids[i], h=distance(p,b.position)-contactRadius(b)-elevationAt(b,p);
       if (h<gap) {gap=h;at=i;}
     }
     return {gap,at};
@@ -132,7 +215,9 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
   function clear(p,margin,except) {
     for (let i=0;i<solids.length;i++) {
       const b=solids[i], c=b.position;
-      if (b!==except && (p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2 < (contactRadius(b)+margin)**2) return false;
+      if (b===except) continue;
+      const d2=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;
+      if (d2<(contactCeiling(b)+margin)**2 && d2<(contactRadius(b)+elevationAt(b,p)+margin)**2) return false;
     }
     return true;
   }
@@ -152,7 +237,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     return lo>=b.radius+.94 && hi<=b.radius+13 && hi-lo<.1;
   }
   function orbitClear(s,b) {
-    return orbit(s,b) && solids.every(o=>o===b || distance(o.position,b.position)>contactRadius(o)+b.radius+13);
+    return orbit(s,b) && solids.every(o=>o===b || distance(o.position,b.position)>contactCeiling(o)+b.radius+13);
   }
   function sample(s) {
     const h=s.history;
@@ -180,6 +265,9 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
       s.safeRevision++;
     }
     if (s.tick%period || s.landed || s.sliding || s.warning || s.recoveryFailed) return;
+    // Never offer an in-flight high-speed drive state as an engine-off
+    // checkpoint. Keep the previous safe pose until local flight resumes.
+    if ((s.transit||s.transitRelease) && length(s.velocity)>cruiseSpeed) return;
     const nearest=closest(s.position);
     if (nearest.gap<cfg.clearance || !vector(s.position) || !vector(s.velocity)) return;
     const k=stride*((h.start+h.count)%capacity);
@@ -207,8 +295,22 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     if (point.kind==='landed') {
       if (!b || !capability(b).surface || !vector(point.normal) || Math.abs(length(point.normal)-1)>1e-7 ||
           length(point.velocity)>1e-9) return 'support';
-      const pad=b.position.map((v,j)=>v+contactRadius(b)*point.normal[j]);
-      if (distance(pad,point.position)>1e-6 || !clear(pad,0,b)) return 'pad';
+      const r=contactRadius(b,point.normal);
+      const pad=b.position.map((v,j)=>v+r*point.normal[j]);
+      // v0.10 landed anchors used the reference sphere. Lift that exact
+      // legacy position at its saved latitude, never an arbitrary bad pad.
+      if (distance(pad,point.position)>1e-6) {
+        const legacy=b.position.map((v,j)=>v+contactRadius(b)*point.normal[j]);
+        if (distance(legacy,point.position)>1e-6) {
+          if(!hasRelief(b))return 'pad';
+          // v0.11 already had relief. Only accept that exact prior
+          // surface, even where erosion has lowered the new landmark.
+          const h=legacyReliefHeight(b.id,point.normal);
+          const oldPad=legacy.map((x,j)=>x+h*point.normal[j]);
+          if(distance(oldPad,point.position)>1e-6)return 'pad';
+        }
+      }
+      if (!clear(pad,0,b)) return 'pad';
       point.position=pad;
       return null;
     }
@@ -233,7 +335,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
         const x=p[0]-b.position[0],y=p[1]-b.position[1],z=p[2]-b.position[2];
         const toward=-(x*v[0]+y*v[1]+z*v[2]);
         if (toward>0 && toward<v2*cfg.preferredAge &&
-            (x*x+y*y+z*z-contactRadius(b)**2)*v2<toward*toward) return 'inbound';
+            (x*x+y*y+z*z-contactCeiling(b)**2)*v2<toward*toward) return 'inbound';
       }
     }
     return null;
@@ -306,7 +408,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     // the next Kepler periapsis above both media. Conservation of energy
     // and angular momentum gives vT² at the release radius r. No engine
     // input, continued thrust or collision grace period is involved.
-    const r=contactRadius(b)+cfg.localHeight, peri=b.radius+cfg.safePeriapsis;
+    const r=contactRadius(b,n)+cfg.localHeight, peri=b.radius+cfg.safePeriapsis;
     const vt=Math.sqrt((cfg.escapeSpeed**2+2*b.mu*(1/peri-1/r))/((r/peri)**2-1));
     const along=dot(entry,n);
     let t=entry.map((v,j)=>v-n[j]*along);
@@ -333,7 +435,8 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
       return point;
     }
     if (b && (event.kind==='hard' || event.kind==='pressure')) {
-      const local={kind:'local',position:b.position.map((x,j)=>x+n[j]*(contactRadius(b)+cfg.localHeight)),
+      const r=contactRadius(b,n)+cfg.localHeight;
+      const local={kind:'local',position:b.position.map((x,j)=>x+n[j]*r),
         quaternion:s.quaternion.slice(),velocity:localVelocity(b,n,s.velocity)};
       const result=attempt(local,'local',true);
       if (result) return result;

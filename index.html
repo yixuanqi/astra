@@ -12,6 +12,13 @@
   <link rel="stylesheet" href="./src/research.css">
   <link rel="stylesheet" href="./src/surface-lab.css">
   <link rel="stylesheet" href="./src/flight-lab.css">
+  <link rel="stylesheet" href="./src/cruise.css">
+  <link rel="stylesheet" href="./src/deep-lab.css">
+  <link rel="stylesheet" href="./src/deep-atlas.css">
+  <link rel="stylesheet" href="./src/routes.css">
+  <link rel="stylesheet" href="./src/voyage.css">
+  <link rel="stylesheet" href="./src/outpost.css">
+  <link rel="stylesheet" href="./src/galactic.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -136,6 +143,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8m-6 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>
           <span></span>
         </button>
+        <button id="readTerrain" title="沿车头方向测量地形剖面 (N)" aria-label="记录地貌剖面">测地形 <kbd>N</kbd></button>
       </div>
       <div id="roverHome">
         <div id="roverBay" hidden>
@@ -182,6 +190,8 @@
   </section>
   <dialog id="panel" aria-label="ASTRA">
     <button id="close" aria-label="继续飞行">×</button>
+    <section id="galactic" hidden></section>
+    <section id="outposts" hidden></section>
     <section id="research" hidden>
       <canvas id="labSky" aria-hidden="true" width="1440" height="900"></canvas>
       <header id="labHeader">
@@ -202,7 +212,10 @@
     </section>
     <section id="book">
       <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
-      <button id="bookLab" class="labDoor">进入科研舱 <kbd>K</kbd></button>
+      <div class="bookDoors">
+        <button id="bookLab" class="labDoor">进入科研舱 <kbd>K</kbd></button>
+        <button id="bookOutposts" class="labDoor" aria-keyshortcuts="1">星际前哨 <kbd>1</kbd></button>
+      </div>
       <p id="bookLabHint" hidden></p>
       <details id="science">
         <summary>科学发现 <span id="tpTotal"></span></summary>
@@ -227,7 +240,7 @@
       <header id="starBar">
         <div id="starTitle">
           <svg viewBox="0 0 36 36" aria-hidden="true"><ellipse cx="18" cy="18" rx="18" ry="8" transform="rotate(-36 18 18)"/><path d="M18 4Q19 17 29 18Q19 19 18 32Q17 19 7 18Q17 17 18 4" fill="currentColor" stroke="none"/><circle cx="29" cy="7" r="2" fill="currentColor"/></svg>
-          <h1>星图</h1><span>ASTRA</span>
+          <h1>星图</h1><button id="starRoutes">航线</button><button id="starGalaxy" aria-keyshortcuts="2">银河</button>
         </div>
         <div id="starFinder">
           <label id="searchBox">
@@ -276,8 +289,9 @@
       </div>
       <div id="chartHint">拖动平移　·　滚轮缩放　·　双击聚焦</div>
     </section>
+    <section id="routes" hidden></section>
     <section id="planner">
-      <small>ASTRA　/　MANEUVER</small><h1>轨道与着陆</h1>
+      <small>ASTRA　/　MANEUVER</small><h1>轨道与着陆<button id="routeDoor">星际航线 ↗</button></h1>
       <div id="destinations" class="segments" role="group" aria-label="机动目标"></div>
       <button id="flybyToggle" hidden aria-expanded="false" aria-controls="flybyPanel">比较掠行路线</button>
       <div id="flybyPanel" hidden>
@@ -297,6 +311,11 @@
         <label for="height">轨道高度 <output id="heightLabel"></output></label>
         <input type="range" id="height" min="1" max="12" step=".5" value="4">
         <button id="direction" aria-label="更换轨道方向">顺行 ↻</button>
+      </div>
+      <div id="sitePicker" hidden>
+        <label for="landingSite">地貌落点</label>
+        <select id="landingSite"></select>
+        <small id="siteInfo"></small>
       </div>
       <div id="missionModes"></div>
       <p id="planHelp"></p>
@@ -324,6 +343,9 @@
         <button id="log" aria-label="观测日志" aria-keyshortcuts="L" title="观测日志 (L)">
           <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg><span>日志</span>
         </button>
+        <button id="guideOutposts" title="星际前哨 (1)" aria-label="星际前哨" aria-keyshortcuts="1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h20M5 20v-4a7 7 0 0 1 14 0v4M3 16h18M12 9V4m-3 0a3 3 0 0 0 6 0M7 3a5 5 0 0 0 10 0"/></svg><span>前哨</span>
+        </button>
         <button id="hide" title="隐藏仪表，双击画面恢复 (H)" aria-keyshortcuts="H">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H3v5m13-5h5v5M3 15v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="1.5"/></svg><span>隐藏仪表</span>
         </button>
@@ -341,12 +363,14 @@
             <dt>空格 / Ctrl</dt><dd>上升 / 下降</dd><dt>X / Z</dt><dd>急停 / 手动逆推</dd>
             <dt>右键 / C</dt><dd>环视 / 回正</dd><dt>Shift</dt><dd>按住巡航</dd>
             <dt>B</dt><dd>对准标记</dd><dt>滚轮</dt><dd>调整远近</dd>
-            <dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
-            <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>M / T</dt><dd>星图 / 预测</dd>
+            <dt>飞行中 Y</dt><dd>星际航线与返航</dd><dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
+            <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>T</dt><dd>预测航迹</dd>
             <dt>按住 F</dt><dd>扫描船首或着陆点</dd><dt>L</dt><dd>观测日志与科技点</dd>
-            <dt>K</dt><dd>科研舱</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
+            <dt>K</dt><dd>科研舱、星际精炼与冰海回声档案</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
+            <dt>M</dt><dd>星图 → 深空，切换波段与双站测向</dd>
             <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
             <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
+            <dt>1</dt><dd>星际前哨与补给</dd><dt>2</dt><dd>银河星图与测光</dd>
           </dl>
           <p class="touchHelp">触屏可用左摇杆转向，右手按住推进或巡航。轻点星空转向，拖动环视，双指缩放。入轨或降落时，先打开设置中的「机动」，再选择目标。</p>
         </div>
@@ -356,6 +380,7 @@
             <dt>W / S</dt><dd>前进 / 倒车</dd><dt>A / D</dt><dd>转向</dd>
             <dt>Shift</dt><dd>加速</dd><dt>X</dt><dd>制动</dd>
             <dt>按住 F</dt><dd>采集样本</dd><dt>L</dt><dd>观测日志</dd>
+            <dt>N</dt><dd>测地形剖面</dd><dt>1</dt><dd>星际前哨与补给</dd><dt>2</dt><dd>银河星图与测光</dd>
             <dt>G</dt><dd>回声测绘</dd><dt>I</dt><dd>投放或收回信标</dd>
             <dt>V / J</dt><dd>潜浮 / 紧急上浮</dd><dt>[ / ]</dt><dd>调浅 / 调深</dd>
             <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>

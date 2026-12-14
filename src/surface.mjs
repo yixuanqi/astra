@@ -1,5 +1,8 @@
 import {canyonHome,canyonRight,canyonForward} from './rock.mjs';
 import * as THREE from 'three';
+import {createCubeSphere} from './cube-sphere.mjs';
+import {hasRelief,lagoonCenter} from './relief.mjs';
+import {gloamMaterial,remoteLand,remoteSky} from './remote-material.mjs';
 import {bayRight,bayForward,echoBayNormal,bayReefs} from './echo-bay.mjs';
 
 // Bake the collision footprints, once, into the close and distant surface
@@ -12,7 +15,7 @@ const reefSilhouettes=bayReefs.map(({normal,radius})=>{
 }).join('\n');
 
 // Back faces provide conservative ray coverage outside and inside each shell.
-// The actual surface and its depth are analytic, even at landing height.
+// The analytic datum fills the sea and bare patches between raised terrain.
 const vertexShader = /* glsl */ `
   varying vec3 vRay;
   uniform vec3 uEye;
@@ -123,7 +126,119 @@ const common = /* glsl */ `
   }
 `;
 
+const reliefVertex = /* glsl */ `
+  uniform vec3 uEye;
+  uniform float uRadius;
+  attribute vec4 region;
+  varying vec4 vRegion;
+  varying vec3 vRay, vSlope;
+  varying float vSteep;
+  void main(){
+    float scale=1.-smoothstep(18.,32.,length(uEye)/uRadius);
+    vec3 base=normalize(position)*uRadius;
+    vec3 point=mix(base,position,scale);
+    vRegion=region;
+    vSlope=normal;
+    vSteep=1.-dot(normal,normalize(position));
+    vRay=point-uEye;
+    gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*vRay,1.);
+  }
+`;
+
 const ground = common + /* glsl */ `
+  #ifdef REMOTE
+  ${remoteLand}
+  #endif
+  #ifdef RELIEF
+  varying vec3 vSlope;
+  varying vec4 vRegion;
+  varying float vSteep;
+
+  // Read height and inclination from the same displaced vertices that
+  // write depth. No rotating texture coordinates on land or on snow.
+  vec3 highlands(vec3 color,vec3 p,vec3 n,float height,float range,float limb){
+    vec3 face=normalize(vSlope);
+    float steep=mix(1.-max(0.,dot(n,face)),vSteep,.76);
+    float slope=smoothstep(.004,.105,steep);
+    float day=smoothstep(-.35,.4,dot(n,uSun));
+    float sun=max(0.,dot(face,uSun));
+    float diffuse=.24+.31*day+.69*sun;
+    vec3 key=normalize(vec3(.73,.51,-.45)+.18*n);
+    float edge=clamp(dot(face-n,key)*1.8,-.55,.58);
+    float fine=filaments(p*17.);
+    float grit=filaments(p*145.);
+    float vein=sin(83.*height+fine*5.5+1.5*grit+3.*filaments(5.*p));
+    float local=1.-smoothstep(1.7,13.,range);
+    float grain=.85+.24*fine+.20*(grit-.5)*local;
+    vec3 stone;
+    if(uRock) {
+      vec3 sand=mix(vec3(.34,.083,.036),vec3(.84,.36,.13),.55+.32*vein+.13*fine);
+      vec3 cliff=mix(vec3(.19,.043,.023),vec3(.54,.174,.075),smoothstep(-.74,.58,vein));
+      stone=mix(sand,cliff,slope);
+      stone=mix(stone,vec3(.92,.64,.35),.58*smoothstep(.31,.44,height)*(1.-slope));
+      stone=mix(color,stone*grain*diffuse,.33+.36*slope);
+      // Oxidized terraces, charred vent rock and pale ejecta. The lava
+      // seam follows the same inclined channel as the physical relief.
+      vec3 terrace=mix(vec3(.27,.075,.038),vec3(.95,.49,.20),smoothstep(-.83,.64,vein));
+      stone=mix(stone,terrace*grain*diffuse,.43*vRegion.y);
+      vec3 ash=mix(vec3(.20,.13,.105),vec3(.84,.59,.38),.5+.26*vein+.21*grit);
+      stone=mix(stone,ash*diffuse,.64*vRegion.w);
+      if(vRegion.z>0.){
+        float run=dot(p,vec3(-.6,0.,-.8))*uRadius/length(p);
+        float path=abs(n.y*uRadius-.18*sin(4.*run)-.21*sin(2.*run));
+        float flow=(1.-smoothstep(.035,.16,path+.063*(fine-.5)))*
+          smoothstep(.69,1.04,run)*(1.-smoothstep(1.6,2.29,run));
+        float throat=1.-smoothstep(.18,.34,height);
+        vec3 basalt=mix(vec3(.055,.032,.034),vec3(.40,.127,.061),.55+.38*vein);
+        float vent=length(n-vec3(-.8,0.,.6))*uRadius;
+        float caldera=1.-smoothstep(.16,.47,vent);
+        float embers=smoothstep(.61,.87,fine+.19*(grit-.5))*throat;
+        float fracture=abs(filaments(p*6.5+.32*grit)-.52);
+        float edgeHeat=1.-smoothstep(.018,.072,fracture);
+        float heat=(.22+.62*edgeHeat+.2*grit)*(flow+caldera*throat);
+        vec3 hot=vec3(1.2,.112,.008)*(.62+.48*grit)*(heat+.33*embers);
+        hot+=vec3(.58,.31,.035)*heat*heat;
+        float flank=1.-smoothstep(1.86,2.35,vent);
+        stone=mix(stone,basalt*grain*diffuse+hot,.87*vRegion.z*flank);
+      }
+      stone*=1.+edge;
+    } else if(uWater) {
+      float wet=smoothstep(.002,.021,height);
+      vec3 beach=mix(vec3(.12,.60,.53),vec3(.91,.74,.47),wet);
+      vec3 grass=mix(vec3(.026,.167,.108),vec3(.24,.46,.19),smoothstep(.24,.76,fine));
+      vec3 bluff=mix(vec3(.094,.088,.075),vec3(.42,.34,.24),.44+.27*vein+.25*grit);
+      stone=mix(beach,grass,smoothstep(.022,.068,height+.012*(fine-.5)));
+      stone=mix(stone,bluff,max(slope,smoothstep(.15,.29,height)));
+      vec3 coral=mix(vec3(.89,.75,.54),vec3(.025,.36,.225),smoothstep(.26,.7,fine+.14*vein));
+      stone=mix(stone,coral,.78*vRegion.z*smoothstep(.009,.07,height));
+      stone=mix(stone,mix(vec3(.98,.82,.57),vec3(.32,.43,.18),fine),.66*vRegion.w);
+      stone*=grain*diffuse*(1.+edge);
+      float breaker=sin(height*510.+uTime*1.5+fine*7.);
+      stone+=vec3(.43,.62,.65)*smoothstep(.46,.99,breaker)*
+        (1.-smoothstep(.002,.014,height))*(.53+.47*day);
+      stone+=vec3(.21,.35,.27)*(1.-smoothstep(.002,.010,height))*(.45+.55*day);
+      vec4 deck=weather(uEye,normalize(vRay),range);
+      stone=stone*(1.-deck.a)+deck.rgb;
+      stone=mix(stone,color,.29*smoothstep(5.,14.,range));
+    } else {
+      vec3 snow=mix(vec3(.22,.51,.69),vec3(.81,.93,1.),smoothstep(.028,.23,height));
+      vec3 ice=mix(vec3(.014,.068,.16),vec3(.034,.41,.61),.42+.27*vein+.29*fine);
+      stone=mix(snow,ice,slope)*grain*(.15+.38*day+.67*sun);
+      stone=mix(color,stone,.48+.23*slope)*(1.+edge);
+      vec3 ledge=mix(vec3(.09,.45,.68),vec3(.86,.97,1.),smoothstep(.24,.85,1.-slope+.21*vein));
+      stone=mix(stone,ledge*(.36+.64*diffuse)*grain,.77*vRegion.w);
+      float fissure=vRegion.z*(1.-smoothstep(.048,.108,height));
+      vec3 glass=mix(vec3(.007,.045,.122),vec3(.018,.59,.85),smoothstep(.024,.11,height));
+      float hairline=1.-smoothstep(.002,.043,abs(fine+.12*grit-.56));
+      stone=mix(stone,glass*(.53+.56*day)+vec3(.11,.44,.54)*hairline*.45,.88*fissure);
+      stone+=vec3(.01,.063,.082)*(1.-day)*(1.-slope);
+    }
+    float air=(1.-exp(-.20*range))*(.45+.44*limb);
+    vec3 haze=uRock?vec3(.56,.245,.117):uWater?vec3(.25,.59,.79):vec3(.09,.25,.38);
+    stone=mix(stone,haze*(.22+.78*day),air*local);
+    return mix(color,stone,smoothstep(.0001,uWater?.002:.02,height));
+  }
+  #endif
   uniform mat4 projectionMatrix;
 
   // Screen-space differential of a world-anchored height field. This avoids
@@ -363,6 +478,12 @@ const ground = common + /* glsl */ `
   void main() {
     vec3 eye = uEye;
     vec3 ray = normalize(vRay);
+    #ifdef RELIEF
+    float distance=length(vRay);
+    vec3 p=eye+vRay;
+    float height=length(p)-uRadius;
+    if(height<=.00003)discard;
+    #else
     float b = dot(eye,ray);
     float c = dot(eye,eye)-uRadius*uRadius;
     vec3 offset = eye-ray*b;
@@ -372,11 +493,19 @@ const ground = common + /* glsl */ `
     // Keep the extension finite even for discarded rays just above the horizon.
     float distance = c / max(.0001,-b+sqrt(max(0.,disc)));
     vec3 p = eye+ray*distance;
+    #endif
     vec3 n = normalize(p);
     float alt = length(eye)-uRadius;
     float nearMix = 1.-smoothstep(.052,.38,alt/uRadius);
     float solar = dot(n,uSun);
     float limb = 1.-clamp(-dot(n,ray),0.,1.);
+    #ifdef REMOTE
+      #ifdef RELIEF
+        vec3 color=remoteSurface(p,n,normalize(vSlope),vRegion,distance,limb);
+      #else
+        vec3 color=remoteSurface(p,n,n,vec4(0.),distance,limb);
+      #endif
+    #else
     vec3 color = vec3(0.);
     if (nearMix<1.) {
       // Match the mean albedo while the weather is still sub-pixel.
@@ -417,14 +546,33 @@ const ground = common + /* glsl */ `
       }
       color = mix(color,compress(mix(surface,haze,amount)),nearMix);
     }
+    if(uWater){
+      float d=length(n-vec3(${vector(lagoonCenter)}))*uRadius;
+      if(d<2.8){
+        float ripples=filaments(p*8.+vec3(0.,.034*uTime,0.));
+        float reef=1.-smoothstep(.96,1.72,d);
+        float shoal=1.-smoothstep(2.23,2.8,d);
+        vec3 turquoise=mix(vec3(.008,.27,.39),vec3(.08,.78,.67),ripples);
+        color=mix(color,turquoise*(.39+.61*smoothstep(-.1,.57,solar)),(.26*shoal+.51*reef)*(1.-.59*limb));
+      }
+    }
+    #ifdef RELIEF
+    color=highlands(color,p,n,height,distance,limb);
+    #endif
+    #endif
+    #ifndef RELIEF
     vec4 clip = projectionMatrix * vec4(mat3(viewMatrix)*ray*distance,1.);
     gl_FragDepth = clamp(.5+.5*clip.z/clip.w,0.,1.);
+    #endif
     gl_FragColor = vec4(color*uTransmission,1.);
     #include <colorspace_fragment>
   }
 `;
 
 const atmosphere = common + /* glsl */ `
+  #ifdef REMOTE
+  ${remoteSky}
+  #endif
   void main() {
     vec3 eye = uEye;
     vec3 ray = normalize(vRay);
@@ -440,6 +588,11 @@ const atmosphere = common + /* glsl */ `
     float day = smoothstep(-.28,.45,solar);
     float alpha = (.81*exp(-68.*height)+.19*exp(-17.*height))
                 * (1.-smoothstep(.09,.16,height))*(.09+.91*day);
+    #ifdef REMOTE
+    vec4 shell=remoteAtmosphere(ray,up,day,height,local);
+    vec3 color=shell.rgb;
+    float opacity=shell.a;
+    #else
     vec3 sky = mix(vec3(.016,.18,1.),vec3(.27,.94,1.),exp(-66.*height));
     sky = mix(sky,vec3(.94,.32,.094),exp(-90.*solar*solar));
     if (uRock) {
@@ -472,6 +625,7 @@ const atmosphere = common + /* glsl */ `
         opacity = (.045+.4*exp(-7.*max(0.,h))+.6*glow.g)*local;
       }
     }
+    #endif
     gl_FragColor = vec4(color*uTransmission,clamp(opacity,0.,1.));
     #include <colorspace_fragment>
     // Thin sky at orbital distance adds a halo. Near the surface the
@@ -480,28 +634,38 @@ const atmosphere = common + /* glsl */ `
   }
 `;
 
-export function addSurface(scene,body,shared) {
+export function addSurface(scene,body,shared,host) {
   const center = new THREE.Vector3().fromArray(body.position);
+  const defines=body.system&&body.lightFrom?{REMOTE:1}:{};
   const uniforms = {
     ...shared.uniforms,
     uDetail:shared.detail.get(body),
     uWater:{value:body.kind==='ocean'},
     uRock:{value:body.kind==='rock'},
+    uGloam:{value:gloamMaterial(body.id)},
     uRadius:{value:body.radius},
     uEye:shared.eye(center),
     uAxis:{value:new THREE.Vector3().fromArray(body.axis ?? [.19,1.,-.21]).normalize()},
   };
+  if(host?.kind==='star')uniforms.uSun={value:new THREE.Vector3().fromArray(host.position).sub(center).normalize()};
   const solid = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({
-    uniforms, vertexShader, fragmentShader:ground, side:THREE.BackSide,
+    uniforms, defines, vertexShader, fragmentShader:ground, side:THREE.BackSide,
   }));
   solid.name = body.id;
   solid.position.copy(center);
   solid.scale.setScalar(body.radius*1.01);
   const shell = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({
-    uniforms, vertexShader, fragmentShader:atmosphere, side:THREE.BackSide,
+    uniforms, defines, vertexShader, fragmentShader:atmosphere, side:THREE.BackSide,
     transparent:true, depthWrite:false, premultipliedAlpha:true,
   }));
   shell.position.copy(center);
   shell.scale.setScalar(body.radius*1.17);
   scene.add(solid,shell);
+  if(hasRelief(body)){
+    const terrain=createCubeSphere(body,new THREE.ShaderMaterial({
+      uniforms,defines:{...defines,RELIEF:1},vertexShader:reliefVertex,fragmentShader:ground
+    }));
+    scene.add(terrain.mesh);
+    return terrain;
+  }
 }

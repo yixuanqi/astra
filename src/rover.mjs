@@ -1,6 +1,9 @@
 import {rockAxis,rockRadius,rockSamples,rockField,canyonHome,outcrop} from './rock.mjs';
 import {flightConfig} from './tuning.mjs';
+import {galaxy} from './catalog.mjs';
 import {eachFormation} from './landforms.mjs';
+import {reliefHeight,reliefNormal,terrainKind} from './relief.mjs';
+import {fieldSite} from './field-research.mjs';
 import {bayReading,echoBayNormal} from './echo-bay.mjs';
 import {diveConfig,diveCommand,advanceDive,surfaceForReturn} from './dive.mjs';
 
@@ -12,10 +15,63 @@ export const roverConfig=Object.freeze({
   footprint:.013, lookAhead:.34, wheelRadius:.0045, scanSeconds:2, sampleSpacing:.2, sampleLimit:96,
   speed:.23, boost:.60, reverse:.65, brake:1.2, turnRate:2.15,
   waterAccel:.42, iceAccel:.32, waterDrag:.27, iceDrag:.095,
+  steepGrade:28, slipGrade:12,
 });
 const cfg=roverConfig, hz=flightConfig.stepHz, dt=1/hz, degrees=180/Math.PI;
 const transferTicks=Math.round(cfg.transferSeconds*hz), fadeTicks=Math.round(cfg.fadeSeconds*hz);
 const key='astra:specimens:1';
+
+// Contact patches change the pulling force, rolling resistance and speed
+// ceiling. Braking and the positive drive of the launch rail stay independent.
+// Kind comes from the height field; specimen regions keep their older IDs.
+const solid={accel:.53,drag:.55,limit:1,hint:''};
+const floats={accel:cfg.waterAccel,drag:cfg.waterDrag,limit:1,hint:''};
+const iceSheet={accel:cfg.iceAccel,drag:cfg.iceDrag,limit:1,hint:''};
+const contactPatches={
+  dune:{
+    1:{accel:.31,drag:.85,limit:.71,hint:'松砂增阻'},
+    2:{accel:.27,drag:1.02,limit:.65,slipGrade:9,hint:'沙垄下陷'},
+    3:{accel:.44,drag:.64,limit:.89,hint:'洼底硬砾'},
+    4:{accel:.39,drag:.74,limit:.81,hint:'岩脊颠簸'}
+  },
+  caldera:{
+    1:{accel:.39,drag:.73,limit:.85,hint:'浮渣增阻'},
+    2:{accel:.52,drag:.38,limit:1,hint:'玻璃岩面'},
+    3:{accel:.32,drag:.84,limit:.76,slipGrade:9,hint:'火口松砾'},
+    4:{accel:.44,drag:.57,limit:.90,hint:'柱台硬岩'}
+  },
+  brine:{
+    1:{accel:.39,drag:.33,limit:.92,hint:'盐层开裂'},
+    2:{accel:.30,drag:.16,limit:.83,slipGrade:8,hint:'浅滩易滑'},
+    3:{accel:.45,drag:.53,limit:.92,hint:'干燥盐阶'},
+    4:{accel:.21,drag:.082,limit:.74,slipGrade:6,hint:'薄壳滑行'}
+  },
+  amber:{
+    1:{accel:.34,drag:.78,limit:.78,hint:'浮砂下陷'},
+    2:{accel:.31,drag:.93,limit:.72,hint:'细砂减速'},
+    3:{accel:.44,drag:.67,limit:.88,hint:'碎岩增阻'},
+    4:{accel:.5,drag:.39,limit:1,hint:'硬盐壳'}
+  },
+  prism:{
+    1:iceSheet,
+    2:{accel:.27,drag:.056,limit:1,slipGrade:7,hint:'冰原滑行'},
+    3:{accel:.33,drag:.2,limit:.82,hint:'晶棱增阻'},
+    4:{accel:.24,drag:.08,limit:.74,slipGrade:8,hint:'井缘易滑'}
+  },
+  blue:{
+    1:{accel:.34,drag:.98,limit:.73,hint:'软沙减速'},
+    3:{accel:.43,drag:.76,limit:.86,hint:'礁岩粗糙'},
+  },
+  drift:{
+    2:{accel:cfg.iceAccel,drag:.17,limit:1,hint:'冰脊增阻'},
+    3:{accel:.22,drag:.048,limit:.83,slipGrade:7,hint:'冰隙易滑'},
+    4:{accel:.26,drag:.061,limit:1,slipGrade:9,hint:'冰台滑行'},
+  },
+  ochre:{
+    3:{accel:.41,drag:.87,limit:.9,slipGrade:10,hint:'火山松砾'},
+    4:{accel:.38,drag:.79,limit:.8,hint:'坑壁碎屑'},
+  },
+};
 
 // Integral of smoothstep velocity over each 15% ramp. The central 70%
 // rolls at a constant speed. At either end both speed and acceleration
@@ -74,6 +130,11 @@ function geography(radius,axis) {
 // Same polar axes and light source as the planetary surface shaders.
 const geo={blue:geography(10,[.19,1,-.21]),drift:geography(6.5,[.32,1,.24]),
   ochre:geography(rockRadius,[...rockAxis])};
+for(const world of galaxy.filter(b=>b.lightFrom&&Object.hasOwn(contactPatches,b.id))){
+  const id=world.id,star=galaxy.find(b=>b.id===world.lightFrom);
+  const light=normalize(star.position.map((x,i)=>x-world.position[i]));
+  geo[id]={...geography(world.radius,[...world.axis]),light};
+}
 const localWater={};
 const sun=normalize([.86,.51,-.34]);
 const sea=[
@@ -90,6 +151,45 @@ const ice=[
   ['晶脉丘','针状冰晶','透亮晶针沿同一方向生长，折射出细长光带。'],
   ['风积雪脊','疏松雪粒','迎风面上的细雪压实成了薄壳。'],
 ];
+// The scoop collects loose surface material while the geological sampler
+// takes a separate, deeper core at the mapped sites.
+const remoteSpecimens={
+  dune:[
+    ['砂原基底','赤褐砂粒','风把细尘吹走，露出较大的砂粒。'],
+    ['风纹沙原','磨蚀岩粒','颗粒表面有方向一致的棱面。'],
+    ['长风沙垄','细铁砂','相同粒径的暗红细砂聚集在沙垄背风侧。'],
+    ['风蚀洼地','圆砾薄片','风吹细砂反复打磨洼底，砾石表面露出一层光亮的薄皮。'],
+    ['列岩走廊','风纹岩屑','交替的深浅纹层从柱壁延伸到碎石的断面。']
+  ],
+  caldera:[
+    ['熔岩基底','暗色岩屑','黑色岩屑上保留着熔融后冷却的痕迹。'],
+    ['裂隙熔原','火山灰','灰白火山尘附着在暗色的岩粒上。'],
+    ['熔脉平原','玻璃质碎片','冷却的熔岩碎片边缘透出褐色薄光，断口呈贝壳状。'],
+    ['赤环火口','泡沫岩屑','气泡在冷却前未能逸出，留下密集的空腔。'],
+    ['玄武柱台','致密岩芯','细小的晶粒聚成深色岩芯，表面留有冷却节理。']
+  ],
+  brine:[
+    ['盐盆基底','盐屑','薄薄的盐屑在探针上结成小块。'],
+    ['盐壳平原','白色盐粒','干燥处的盐粒疏松易碎。'],
+    ['碧盐浅滩','青色晶片','透明晶格中散布着青绿色的液体包裹体。'],
+    ['潮痕阶地','石膏薄片','片状晶体沿着旧岸线一层层叠生。'],
+    ['雾心盐湖','卤滴','取出的卤滴在容器边缘析出细密的晶花。']
+  ],
+  amber:[
+    ['荒漠基底','岩粉','岩粒中的铁质微粒随探针移动。'],
+    ['流沙带','磨圆砂砾','细砾边角光滑，颗粒表面密布细小凹痕。'],
+    ['新月沙丘','金色细砂','筛网留下透明的金色砂粒，风在沙脊两侧分选了不同粒径。'],
+    ['风蚀崖面','赤褐岩屑','岩屑断口密布孔洞，细薄的硬壳包住较软的砂粒。'],
+    ['盐壳边缘','方形盐晶','放大后可见平整的立方晶面，表层夹着少量风沙。']
+  ],
+  prism:[
+    ['冰面基底','霜尘','薄霜附着在探针表面。'],
+    ['寒霜台','层纹薄冰','薄冰内部有两层细密的气泡。'],
+    ['弦光冰原','蓝紫冰片','冰片表面几乎没有沟纹，转动时显出蓝紫色反光。'],
+    ['晶脊表面','棱柱碎晶','平行晶面沿同一方向延伸，末端保留六边形截面。'],
+    ['冰井底层','气泡冰芯','一串细泡从冰芯深处延伸到断面，越靠近表层间距越大。']
+  ]
+};
 
 export function surfaceNormal(id,lat,lon,out=[]) {
   const g=geo[id], a=lat/degrees, b=lon/degrees;
@@ -113,21 +213,39 @@ export function surfaceField(id,normal,out={}) {
   out.local=local;
   out.value=v;
   out.zone=zone;
+  if(remoteSpecimens[id]){
+    out.elevation=reliefHeight(id,n);
+    out.zone=terrainKind(id,n,out.elevation);
+    out.thickness=id==='amber'?2+39*out.elevation+9*local:7+51*out.elevation+11*local;
+  }
   return id==='ochre'?rockField(n,out):out;
 }
 export function surfaceRegion(id,normal,out={}) {
   const n=xyz(normal), g=geo[id], water=id==='blue';
   const {value:v,zone,local}=surfaceField(id,n,out);
   const lat=clamp(dot(n,g.north)), east=dot(n,g.east), meridian=dot(n,g.meridian);
-  const solar=dot(n,sun), polar=Math.abs(lat);
+  const solar=dot(n,g.light??sun), polar=Math.abs(lat);
   out.water=water;
   out.lat=Math.asin(lat)*degrees;
   out.lon=Math.abs(east)+Math.abs(meridian)<1e-12?0:Math.atan2(east,meridian)*degrees;
-  const region=(water?sea:id==='ochre'?rockSamples:ice)[zone];
+  const region=(water?sea:id==='ochre'?rockSamples:remoteSpecimens[id]??ice)[zone];
   out.site=region[0];
   out.material=region[1];
   out.detail=region[2];
-  if(id==='ochre'){
+  if(id==='caldera'){
+    const heat=24+48*solar+158*(1-v)+(zone===3?115:0)-97*out.elevation;
+    out.reading='岩温 '+heat.toFixed(1)+' °C · 气孔率 '+(4+local*(zone===3?48:11)).toFixed(1)+'%';
+  } else if(id==='brine'){
+    const salt=128+63*v+(zone===4?99:0)-91*out.elevation;
+    out.reading='盐度 '+salt.toFixed(1)+'‰ · 盐壳 '+(.17+out.elevation*11+.12*local).toFixed(2)+' m';
+  } else if(id==='dune'){
+    const wind=7+14*v+19*out.elevation-(zone===3?5:0);
+    out.reading='风速 '+wind.toFixed(1)+' m/s · 含铁量 '+(4+23*local).toFixed(1)+'%';
+  } else if(remoteSpecimens[id]){
+    const desert=id==='amber';
+    const temp=(desert?15+62*solar:-104+32*solar)-13*polar+8*(v-.5);
+    out.reading=(desert?'砂温 ':'冰温 ')+temp.toFixed(1)+' °C · '+(desert?'砂层 ':'冰厚 ')+out.thickness.toFixed(1)+' m';
+  } else if(id==='ochre'){
     const temp=-18+65*solar-18*polar+6*(local-.5);
     out.reading='岩温 '+temp.toFixed(1)+' °C · '+(zone===4?'富石英':'粒径 '+(.1+local**2*6).toFixed(1)+' mm');
   } else if(water) {
@@ -265,10 +383,21 @@ function slide(s,direction,arc,radius) {
   s.wheel+=Math.sign(s.speed)*arc/cfg.wheelRadius;
 }
 
+// The driving frame stays tangent to the reference sphere. Resolve the
+// terrain normal in that frame so crossing the same hill in reverse swaps
+// the uphill/downhill response but does not reverse gravity's side force.
+function incline(s) {
+  const up=s.groundNormal, radial=dot(up,s.normal);
+  s.grade=Math.atan2(-dot(up,s.forward),radial)*degrees;
+  s.bank=Math.atan2(-dot(up,s.right),radial)*degrees;
+  s.slope=Math.acos(clamp(radial))*degrees;
+}
+
 export function createRover(bodies,storage=()=>localStorage,research) {
   const index=new Map(bodies.filter(b=>Object.hasOwn(geo,b.id) && b.radius>0).map(b=>[b.id,b]));
   const specimens=createCollection(index,storage);
-  let s=null, radius=0, scanTicks=0, sequence=0;
+  let s=null, radius=0, scanTicks=0, sequence=0, patch;
+  let fieldTicks=0, fieldKey=null;
   let backing=false, obstacle=null, avoidanceSide=0, lastImpact=-Infinity;
   const centre=[0,0,0], tangent=[0,0,0], stage=[], stageForward=[];
   const current={};
@@ -276,6 +405,32 @@ export function createRover(bodies,storage=()=>localStorage,research) {
   const axisMask=cmd=>(cmd.drive?1:0)|(cmd.turn?2:0)|(cmd.brake?4:0)|(cmd.boost?8:0)|(cmd.scan?16:0);
   function readSite() {
     surfaceRegion(s.id,s.normal,s);
+    if(remoteSpecimens[s.id])s.terrainKind=s.zone;
+    else{
+      s.elevation=reliefHeight(s.id,s.normal);
+      s.terrainKind=terrainKind(s.id,s.normal,s.elevation);
+    }
+    patch=contactPatches[s.id][s.terrainKind]??
+      (s.id==='drift'?iceSheet:s.id==='blue' && !s.elevation?floats:solid);
+    s.tractionHint=patch.hint;
+    if(s.elevation>0) {
+      reliefNormal(s.id,s.normal,s.groundNormal);
+      incline(s);
+    } else {
+      for(let j=0;j<3;j++)s.groundNormal[j]=s.normal[j];
+      s.grade=s.bank=s.slope=0;
+    }
+    // Keep the historic six ocean specimen keys intact. Islands have
+    // wheels and an altimeter but no water intake or seabed measurements.
+    if(s.id==='blue' && s.elevation>0) {
+      s.water=false;
+      s.site=s.elevation<.024?'潮间岩岸':s.slope>20?'海蚀坡':'岛屿高地';
+      s.reading='陆地 · 浮筒已收起';
+      s.material=s.detail='';
+      s.feature='';
+      s.sampled=false;s.sampleKey=null;
+      return;
+    }
     // Keep the original sample classification and region IDs across saves.
     // The local landmark and water motion are additional observations.
     s.feature='';
@@ -300,9 +455,10 @@ export function createRover(bodies,storage=()=>localStorage,research) {
     transferTick=fadeTick=held=0;
     skipDock=false;
     s={id:body.id,phase:'deploy',home,bay:forward.slice(),normal:home.slice(),forward,right:normalize(cross(forward,home)),
+      groundNormal:[],elevation:0,grade:0,bank:0,slope:0,slip:0,
       tick:0,departureTick:ship.tick ?? 0,speed:0,turn:0,wheel:0,distance:0,range:0,bearing:0,
       deployment:0,transfer:0,fade:0,recallProgress:0,aligning:false,
-      progress:0,sampled:false,sampleKey:null,sampleSeq:sequence,
+      progress:0,sampled:false,sampleKey:null,sampleSeq:sequence,fieldSample:null,
       contact:null,bump:0,avoiding:false,dive:null};
     railPose(cfg.rolloutRange,stage,stageForward);
     readSite();
@@ -323,9 +479,9 @@ export function createRover(bodies,storage=()=>localStorage,research) {
   }
   function beginDock() {
     s.phase='dock';
-    s.speed=s.turn=0;
+    s.speed=s.turn=s.slip=0;
     s.aligning=s.avoiding=false;
-    s.progress=scanTicks=0;
+    s.progress=scanTicks=fieldTicks=0;
   }
   function recall() {
     if(!s || s.phase==='dock' || s.phase==='recall') return false;
@@ -338,7 +494,7 @@ export function createRover(bodies,storage=()=>localStorage,research) {
     backing=s.range<=cfg.quickRange && dot(s.forward,stageForward)>.86 &&
       dot(s.normal,stageForward)>0 && dot(s.forward,stage)<0;
     s.phase='return';
-    s.progress=scanTicks=0;
+    s.progress=scanTicks=fieldTicks=0;
     return true;
   }
   function dock() {
@@ -349,12 +505,12 @@ export function createRover(bodies,storage=()=>localStorage,research) {
     fadeTick=0;
     s.phase='recall';
     s.aligning=s.avoiding=false;
-    s.speed=s.turn=s.progress=scanTicks=0;
+    s.speed=s.turn=s.slip=s.progress=scanTicks=fieldTicks=0;
     return true;
   }
   function reset() {
     s=null;
-    scanTicks=0;
+    scanTicks=fieldTicks=0;
   }
   function transfer(command) {
     transferTick=Math.max(0,transferTick+(s.phase==='deploy'?1:-1));
@@ -449,6 +605,27 @@ export function createRover(bodies,storage=()=>localStorage,research) {
     if(fresh) s.speed*=Math.abs(side);
     slide(s,tangent,(Math.abs(arc)-travelled)*Math.abs(side),radius);
   }
+  function driveSlope(brake) {
+    // Braking and automated return compensate for sideslip. A rolling
+    // chassis on a cross-slope loses lateral grip, never a parked one.
+    // The same swept obstacle test is used for the combined step.
+    const slip=brake || s.phase==='return' ? 0 :
+      -Math.sign(s.bank)*Math.min(.32,Math.max(0,Math.abs(s.bank)-(patch.slipGrade??cfg.slipGrade))*.013);
+    const yaw=Math.atan(slip)*Math.sign(s.speed);
+    if(yaw)steer(s,yaw);
+    const pitch=Math.atan2(-dot(s.groundNormal,s.forward),dot(s.groundNormal,s.normal));
+    const projection=Math.cos(pitch)*radius/(radius+s.elevation);
+    const before=s.distance;
+    travel(s.speed*dt*projection);
+    if(yaw)steer(s,-yaw);
+    // The map and collision caps use reference arcs. The odometer and
+    // wheel rotation use the longer, inclined path at the actual radius.
+    const arc=s.distance-before;
+    const path=arc/projection;
+    s.slip=Math.sign(s.speed)*Math.sin(yaw)*path/dt;
+    s.distance+=path-arc;
+    s.wheel+=Math.sign(s.speed)*(path*Math.cos(yaw)-arc)/cfg.wheelRadius;
+  }
   function move(drive,turn,brake,boost) {
     const rate=cfg.turnRate*(1-.4*Math.abs(s.speed)/cfg.boost);
     if(s.feature && s.phase==='drive' && !brake && drive) {
@@ -458,7 +635,8 @@ export function createRover(bodies,storage=()=>localStorage,research) {
       turn=clamp(turn+(s.dive?.025:.135)*drift);
     }
     // Loose scree and a dry channel require a slower traverse than the ridge.
-    const traction=s.id!=='ochre'?1:s.zone===2?.48:s.zone===3?.76:1;
+    // Two descriptions of the same loose material must not compound drag.
+    const traction=Math.min(patch.limit,s.id!=='ochre'?1:s.zone===2?.48:s.zone===3?.76:1);
     const top=s.dive?(boost?diveConfig.boost:diveConfig.cruise):traction*(boost?cfg.boost:cfg.speed);
     let target=drive*top*(drive<0?cfg.reverse:1);
     if(s.phase==='return') {
@@ -492,15 +670,28 @@ export function createRover(bodies,storage=()=>localStorage,research) {
       const n=Math.max(1,Math.ceil(Math.sqrt(.25+2*distance/(cfg.brake*dt*dt))-.5));
       const stopping=distance/(dt*n)+.5*cfg.brake*dt*(n-1);
       const limit=backing ? cfg.speed*cfg.reverse : s.avoiding ? .38 : cfg.boost;
-      target=Math.abs(error)<.08 ? (backing?-1:1)*Math.min(limit,stopping) : 0;
+      target=Math.abs(error)<.08 ? (backing?-1:1)*Math.min(limit,stopping,cfg.boost*patch.limit) : 0;
       brake=target*s.speed<0 || Math.abs(target)<Math.abs(s.speed);
     }
     s.turn=turn;
     if(turn) steer(s,turn*rate*dt);
-    const acceleration=s.water?cfg.waterAccel:s.id==='ochre'?.53:cfg.iceAccel;
-    const drag=s.water?cfg.waterDrag:s.id==='ochre'?.55:cfg.iceDrag;
+    const {accel:acceleration,drag}=patch;
     if(brake && s.phase==='drive') target=0;
-    const impulse=(brake ? cfg.brake : target ? acceleration : drag)*dt;
+    s.slip=0;
+    let torque=1;
+    if(s.elevation>0 && target) {
+      if(turn)incline(s);
+      const climb=s.grade*Math.sign(target);
+      // Low gear keeps even a steep return route traversable. Do not
+      // amplify the docking controller's exact stopping speed downhill.
+      const factor=climb>0 ? Math.max(.22,1-.005*climb-.00125*Math.max(0,climb-cfg.slipGrade)**2) :
+        s.phase==='return'?1:Math.min(1.35,1-.014*climb);
+      const limit=climb>=cfg.steepGrade ? .12 : cfg.boost;
+      target=Math.sign(target)*Math.min(limit,Math.abs(target)*factor);
+      torque=Math.max(.35,Math.min(1.5,1-.019*climb));
+      if(Math.abs(target)<Math.abs(s.speed))torque=cfg.brake/acceleration;
+    }
+    const impulse=(brake ? cfg.brake : target ? acceleration*torque : drag)*dt;
     s.speed+=Math.max(-impulse,Math.min(impulse,target-s.speed));
     if(s.dive){
       advanceDive(s,research,travel,s.speed*dt,cfg.footprint);
@@ -508,10 +699,11 @@ export function createRover(bodies,storage=()=>localStorage,research) {
       // of its forward axis. Keep the basis tangent for the surface pilot.
       normalize(cross(s.forward,s.normal,s.right));
       cross(s.normal,s.right,s.forward);
-    }else travel(s.speed*dt);
+    }else if(s.elevation>0 && s.speed)driveSlope(brake);
+    else travel(s.speed*dt);
   }
-  function collect(held) {
-    if(!held) {s.progress=scanTicks=0;return;}
+  function collectRegion() {
+    if(s.id==='blue'&&!s.water) {s.progress=scanTicks=0;return;}
     if(s.sampled) {scanTicks=0;s.progress=1;return;}
     s.progress=++scanTicks/(hz*cfg.scanSeconds);
     if(s.progress<1) return;
@@ -520,6 +712,24 @@ export function createRover(bodies,storage=()=>localStorage,research) {
     s.sampleKey=record.key;
     if(fresh) s.sampleSeq=++sequence;
     scanTicks=0;
+  }
+  function collect(held) {
+    if(!held) {s.progress=scanTicks=fieldTicks=0;return;}
+    // A single hold can fill both containers. The regional sampler keeps
+    // its own spacing and clock. A field core needs two continuous seconds
+    // inside one site, even when a regional specimen is already nearby.
+    collectRegion();
+    const site=research?.collectField&&!s.dive&&fieldSite(s.id,s.normal);
+    if(!site||research.field(site.key).sample) {fieldTicks=0;return;}
+    if(fieldKey!==site.key) {
+      fieldKey=site.key;
+      fieldTicks=0;
+    }
+    s.progress=++fieldTicks/(hz*cfg.scanSeconds);
+    if(s.progress<1)return;
+    const sample=research.collectField(s);
+    if(sample)s.fieldSample=sample;
+    fieldTicks=0;
   }
   function step(command={}) {
     if(!s) return null;

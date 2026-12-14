@@ -2,6 +2,10 @@
 const paths={
   N1:'M4 20 15 4l-1 10-10 6Zm10-6 6 2-5-12M2 9a9 9 0 0 1 8-7m12 8a10 10 0 0 1-11 12',
   N2:'M3 20Q8 5 21 7M4 14Q9 2 18 2M17 4l4 3-3 4M19 17a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  N3:'M2 16l4-4-4-4M7 16l4-4-4-4M11 3l11 9-11 9 5-9Z',
+  A4:'M2 12l3-5h6l3 5-3 5H5Zm9-5 3-5h6l3 5-3 5h-6m-3 5 3 5h6l3-5-3-5M6 12h4m5-5h4m-4 10h4',
+  C4:'M12 2l5 6v8l-5 6-5-6V8ZM7 8h10M7 16h10M12 8v8M2 6v12m20-12v12M2 12h3m14 0h3',
+  N4:'M8 3h8l6 6v6l-6 6H8l-6-6V9ZM12 3V1m0 20v2M10 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0h4m5 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M9 7h6m-6 10h6',
   S1:'M10 4h4l3 5H7l3-5Zm-3 9q5 5 10 0M4 16q8 9 16 0M12 9v3',
   M1:'M12 2 21 6v6q-1 7-9 10-8-3-9-10V6l9-4ZM6 12h3l2-4 3 8 1-4h3',
   V1:'M3 16q2-2 4 0t4 0 4 0 4 0l2 1M4 20q2-2 4 0t4 0 4 0 4 0M8 13l2-4h4l2 4M12 9V3M7 3q-2 2 0 4m10-4q2 2 0 4',
@@ -9,8 +13,36 @@ const paths={
   P1:'M2 12h3l2-6 3 13 3-16 3 13 2-7 1 3h3',
   P2:'M7 5a9 9 0 1 1-4 11M2 10h2l2-5 3 10 2-5h2V6m0 4 4 4M12 1h3',
   V2:'M2 4q2-2 5 0t5 0 5 0 5 0M6 13h11q5 0 5 3t-5 3H6l-4 2v-9l4 2M9 13v-3h6v3M12 10V7h2M16 16h2M10 16h1',
+  B2:'M2 14h4l3-6 4-3 4 5 2 4h3M5 14h6m5 0h3M2 18q2-2 5 0t5 0 5 0 5 0M12 2v19',
+  S2:'M2 19l6-9 4 5 5-11 5 15H2Zm5-1 1-3m7-4 3 2 2-3M4 6h6M7 3v6',
+  S3:'M2 13h6M8 16l4-12 7 15H5l1-3M13 10l9-7M15 12l7-3M16 14l6 1',
+  S4:'M2 12 17 3l4 7-16 6zM14 5l4 7M11 14l-4 7M11 14l6 7M3 15l-2 1M19 3h4M21 1v4',
+  P3:'M5 14l7-9 7 9M6 18h12M7 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM23 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM14 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+  M2:'M2 18l5-2 3-7 5 3 4-7 3 2M2 22l7-3 2-5 5 2 4-6 2 2M3 4h6M6 1v10m-2-2 2 2 2-2',
+  G3:'M2 4v16h20M5 16l4-4 5 2 7-8M5 11l6-7 5 6 5 2M5 7l6 9 5-3 5 3',
 };
 export const glyph=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
+
+// Use the first instrument readings on all three worlds. More sites add to
+// the archive, but never change the comparison already made in the cabin.
+export function fieldComparison(lines){
+  const low=Math.min(0,...lines.map(l=>l.section.low));
+  const high=Math.max(...lines.map(l=>l.section.high));
+  const range=Math.max(.001,high-low);
+  const y=v=>96-86*(v-low)/range;
+  const curves=lines.map(({section:{profile},code})=>{
+    const points=polyline(profile.length,(t,i)=>[20+260*t,y(profile[i])]);
+    return `<g data-branch="${code}"><polyline points="${points}"/>
+      <circle cx="150" cy="${y(profile[(profile.length-1)/2])}" r="2.6"/></g>`;
+  }).join('');
+  const key=lines.map(({code,label,section})=>
+    `<span data-branch="${code}"><b>${label}</b>高差 ${(section.high-section.low).toFixed(3)} u</span>`).join('');
+  return `<div id="fieldComparison"><svg viewBox="0 0 300 122" role="img" aria-label="三条同尺度地形剖面，圆点为车下位置">
+    <path d="M20 10H280M20 53H280M20 96H280M150 10V96" stroke="#48627a" stroke-dasharray="3 4"/>
+    ${curves}<g fill="#b4cadd" stroke="none" font-size="11" text-anchor="middle">
+    <text x="20" y="114">−1.2 u</text><text x="150" y="114">车下</text><text x="280" y="114">+1.2 u</text>
+    </g></svg>${key}</div>`;
+}
 const tau=Math.PI*2;
 function polyline(count,fn){
   return Array.from({length:count},(_,i)=>fn(i/(count-1),i).map(v=>v.toFixed(2)).join(',')).join(' ');
@@ -55,6 +87,29 @@ export function plate(k){
     path('M0 18H300M130 12h40l-6 7h-28Z');
     for(let i=1;i<5;i++)path('M'+(150-12*i)+' '+(18+i*8)+'q'+12*i+' '+i*7+' '+24*i+' 0','opacity="'+(1-.16*i)+'"');
     path('M150 18v48','stroke-dasharray="2 4"');dot(150,depth(.5),3,'fill="#ffdb9a" stroke="none"');
+  }else if(k==='S3'){
+    for(let i=0;i<3;i++){
+      const color=['#9ddcfc','#ffbd85','#b39eff'][i];
+      const spike=(t,center)=>Math.exp(-(((t-center)/.032)**2));
+      wave(t=>30*(i+1)+5-4*Math.sin(40*t+i)-2*Math.sin(83*t)-13*spike(t,.27)
+        -(6+i*6)*spike(t,.62)-8*spike(t,.79),'stroke="'+color+'"');
+    }
+    path('M186 9v92M80 14v87M237 14v87','stroke-dasharray="2 5" opacity=".55"');
+  }else if(k==='S4'){
+    for(let i=0;i<5;i++)path('M'+(32+i*10)+' 84l98 -58','stroke="#ffb170" opacity=".35"');
+    path('M36 73L138 13 156 42 52 99Z M114 28L132 55M76 50L93 77M90 81L73 105M90 81L114 105','stroke-width="2"');
+    for(const [x,y,r,c] of [[216,52,10,'#ffb070'],[255,74,4,'#81eafe']]){
+      for(let i=1;i<4;i++)dot(x,y,r*i,'stroke="'+c+'" opacity="'+(1/i)+'"');
+      dot(x,y,r*.6,'fill="'+c+'"');
+    }
+    path('M183 52H248M216 18V90M224 57 255 74','stroke-dasharray="3 4" opacity=".6"');
+  }else if(k==='P3'){
+    path('M47 88H255M179 20V88','stroke-dasharray="3 4" opacity=".6"');
+    path('M47 88L179 20 255 88','stroke-width="2"');
+    path('M78 88a31 31 0 0 0-3.5-14.1M224 88a31 31 0 0 1 8-21','stroke="#ffce80"');
+    for(const x of [47,255]){dot(x,88,7,'fill="#153348"');dot(x,88,2,'fill="currentColor"')}
+    for(const r of [12,19])dot(179,20,r,'stroke="#ffce80" opacity=".44"');
+    dot(179,20,3,'stroke="#ffce80" fill="#ffce80"');
   }else if(k==='V2'){
     for(let i=0;i<3;i++)wave(t=>8+i*4+2*Math.cos(t*32+i*.55),'opacity=".5"');
     for(let i=0;i<6;i++)wave(t=>47+39/(1+Math.exp(-(t-.29)*30))+6*Math.sin(13*t+i*.15)+4*i,'opacity=".56"');
@@ -74,6 +129,13 @@ export function plate(k){
     path('M18 15Q150 136 276 86','stroke-dasharray="5 5" stroke="#ffda99"');
     path('M270 26l11-2-5 11M266 82l10 4-8 6');
     dot(19,15,3,'fill="#f9ffff"');dot(156,65,3,'fill="#ffda99"');
+  }else if(k==='N3'){
+    for(let i=0;i<18;i++)path('M'+(16+i*15)+' 94v'+(i%4?-4:-9),'opacity=".6"');
+    path('M16 94H285M16 16V94M125 17V94M225 17V94','opacity=".36" stroke-dasharray="2 3"');
+    path('M16 94C66 94 63 26 125 26H199Q219 26 232 46T257 85Q266 94 281 94','stroke-width="2"');
+    path('M199 26Q219 26 232 46T257 85Q266 94 281 94','stroke="#ffce80" stroke-width="2"');
+    path('M118 20l8 6-8 6M225 47l8 1 2-9','stroke-width="2"');
+    dot(16,94,3,'fill="currentColor"');dot(281,94,3,'fill="#ffce80" stroke="#ffce80"');
   }else if(k==='M1'){
     for(let i=0;i<13;i++)path('M-5 '+(9+i*8)+'Q92 '+(8+i*8)+' 120 '+(22+i*5)+'T168 '+(22+i*5)+'T310 '+(8+i*8),'opacity=".6"');
     path('M154 7Q84 50 154 99L200 68V36Z','fill="#162d42"');path('M136 31Q115 52 136 76','stroke="#ffc781" stroke-width="3"');
@@ -107,10 +169,15 @@ export function plate(k){
 
 const grains=[[32,28],[66,26],[23,54],[51,50],[75,59],[44,78]];
 export function grain(sample,i) {
-  const ice=sample.id==='drift';
+  const ice=sample.id==='drift'||sample.id==='prism';
   const shape=(i+Number(sample.key.split(':').at(-1)))%3;
-  if(sample.id==='ochre'){
-    const label=['棱角碎屑','平行薄层','柱状晶粒'][shape];
+  const mineral={
+    amber:['透亮砂粒','风蚀薄片','盐晶解理'],ochre:['棱角碎屑','平行薄层','柱状晶粒'],
+    dune:['铁锈色砂粒','风蚀磨面','交错层纹'],caldera:['玻璃断口','气孔壁','玄武晶柱'],
+    brine:['立方盐晶','蒸发薄层','针状石膏']
+  }[sample.id];
+  if(mineral){
+    const label=mineral[shape];
     const outline=['M6 29 14 10 33 5 48 23 36 46 13 40Z',
       'M4 28 12 15 43 11 49 32 36 42 8 39Z','M15 13 23 4 36 8 40 40 31 50 17 41Z'][shape];
     const facets=['M14 10 21 24 33 5M21 24 36 46M6 29 21 24 48 23',

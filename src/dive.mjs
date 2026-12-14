@@ -1,5 +1,6 @@
 import {archCenter,archSpan,bayNormal,bayReading,bayReefs} from './echo-bay.mjs';
 import {flightConfig} from './tuning.mjs';
+import {reliefHeight} from './relief.mjs';
 
 // Body-fixed coordinates are in u. Depth and clearances are metres below
 // the mean water surface. The vehicle position is its pressure hull centre.
@@ -89,11 +90,11 @@ export function diveCommand(s,action,research) {
   if(s?.phase!=='drive'||s.id!=='blue'||!research?.has?.('V2'))return false;
   const d=s.dive;
   if(!d) {
-    if(action!=='toggle')return false;
+    if(action!=='toggle'||reliefHeight('blue',s.normal)>0)return false;
     const water=bayReading(s.normal);
     s.dive={water,depth:0,vertical:0,target:cfg.initial,ballast:.5,pitch:0,
       bottom:water.depth,pressure:.1013,blocked:'',inArch:false,emergency:false,
-      progress:0,done:false,award:0,returning:''};
+      progress:0,done:false,award:0,returning:'',previous:[]};
     s.sonar=s.echoPing=s.beacon=null;
     s.speed=Math.max(-cfg.boost,Math.min(cfg.boost,s.speed));
     return true;
@@ -156,9 +157,17 @@ export function advanceDive(s,research,travel,arcStep,footprint) {
     // Preserve the tangent heading when the bow hits the vertical face.
     // At maximum speed each fixed step covers less than 0.002 u.
     const near=covered(r,footprint+cfg.boost*dt);
-    const before=near?s.normal.slice():null,distance=s.distance,wheel=s.wheel;
+    const before=d.previous,distance=s.distance,wheel=s.wheel;
+    for(let i=0;i<3;i++)before[i]=s.normal[i];
     travel(arcStep);
-    if(near && !d.inArch && d.depth>above) {
+    // Test the final position including any sideways deflection from a
+    // reef. An amphibious crossing is allowed only after surfacing.
+    if(reliefHeight('blue',s.normal)>0) {
+      for(let i=0;i<3;i++)s.normal[i]=before[i];
+      s.distance=distance;s.wheel=wheel;
+      s.speed=0;
+      d.blocked='coast';
+    } else if(near && !d.inArch && d.depth>above) {
       bayReading(s.normal,r);
       if(covered(r,footprint) && d.depth<below(r.x,footprint)) {
         for(let i=0;i<3;i++)s.normal[i]=before[i];
@@ -178,8 +187,10 @@ export function advanceDive(s,research,travel,arcStep,footprint) {
     sound(s,s.right,footprint),sound(s,s.right,-footprint)):d.bottom;
   const max=roof&&!d.inArch?above:Math.min(cfg.limit,bed-cfg.clearance);
   const target=Math.min(max,Math.max(min,d.target));
-  if(target>d.target || (roof&&!d.inArch&&target<d.target))d.blocked='arch';
-  else if(target<d.target)d.blocked='bottom';
+  if(!d.blocked) {
+    if(target>d.target || (roof&&!d.inArch&&target<d.target))d.blocked='arch';
+    else if(target<d.target)d.blocked='bottom';
+  }
 
   // Pump response and drag lag the controller. Pressure, pitch and the
   // seabed constraint all follow measured depth, never the requested dial.

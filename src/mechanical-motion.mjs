@@ -1,5 +1,15 @@
 import {flightConfig as cfg} from './tuning.mjs';
-import {createVehicleMotion} from './vehicle-motion.mjs';
+import {bodies} from './catalog.mjs';
+import {reliefHeight} from './relief.mjs';
+import {createVehicleMotion,contactMaterial} from './vehicle-motion.mjs';
+
+const ocean=bodies.find(b=>b.id==='blue');
+function waterTouch(state) {
+  if(!ocean || !state.position)return true;
+  const p=ocean.position.map((x,i)=>state.position[i]-x);
+  const length=Math.hypot(...p);
+  return !length || reliefHeight('blue',p.map(x=>x/length))===0;
+}
 
 const clamp=x=>Math.min(1,Math.max(0,x));
 
@@ -63,7 +73,8 @@ export function createMechanicalMotion(emit) {
     }
     if(!first && onSurface && !landed && !sliding) {
       const weight=clamp((state.contact?.normalSpeed??0)/cfg.touchdownSpeed);
-      emit(onSurface==='blue'?'waterLand':onSurface==='ochre'?'rockLand':'iceLand',(.84+.16*weight)*(state.sliding ? .64 : 1));
+      const material=contactMaterial(onSurface,onSurface==='blue'&&waterTouch(state));
+      emit(material+'Land',(.84+.16*weight)*(state.sliding ? .64 : 1));
     } else if(sliding && state.landed && !first) emit('settle');
     out.vehicle=vehicle.update(rover);
 
@@ -76,7 +87,7 @@ export function createMechanicalMotion(emit) {
       if(state.records.length>records) emit('discovery');
       else if(scan && (!held || (id && id!==scanId))) emit('scan',id?1:.45);
       if(rover && sequence!==undefined && rover.sampleSeq>sequence) {
-        emit(rover.water?'waterSample':rover.id==='ochre'?'rockSample':'iceSample');
+        emit(contactMaterial(rover.id,rover.water)+'Sample');
       } else if(sampling && !probe) emit('probe');
       else if(probe && !sampling && rover) emit('retract');
     }

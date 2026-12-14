@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import {mkdirSync,writeFileSync} from 'node:fs';
-import {bodies,layoutId} from '../src/catalog.mjs';
+import {flightGalaxy as bodies,systems,layoutId} from '../src/catalog.mjs';
+import {transitPlan,transitLimits} from '../src/transit.mjs';
 import {createFlightSession} from '../src/flight.mjs';
 import {flightConfig,recoveryConfig} from '../src/tuning.mjs';
 
 const runs=120;
-const report={layoutId,platform:process.platform,cpu:os.cpus()[0]?.model,node:process.version,runs,
+const report={layoutId,bodyCount:bodies.length,platform:process.platform,cpu:os.cpus()[0]?.model,node:process.version,runs,
   stepHz:flightConfig.stepHz,unit:'ms',thresholds:{warning:4,rescue:16},samples:{}};
 function measure(name,prepare,act,verify) {
   const values=[];
@@ -34,6 +35,22 @@ const inbound={position:star.position.map((x,j)=>x-60*unit[j]),velocity:unit.map
 const path=new Float64Array(129*3);
 const frame=sim=>{sim.advance(1/60);return sim.snapshot();};
 measure('ordinaryFrame',()=>launch(),frame,s=>assert.equal(s.tick,2));
+for(const [name,gear,cap] of [
+  ['transitFrame',new Set(),transitLimits.speed],
+  ['upgradedTransitFrame',new Set(['A4','C4','N4']),320],
+]){
+  const passage=launch();
+  const maneuver=transitPlan(passage.snapshot(),systems[1],gear);
+  const autopilot=()=>({mode:'explore',maneuver});
+  passage.advance(4,autopilot);
+  measure(name,()=>passage,sim=>{
+    sim.advance(1/60,autopilot);
+    return sim.snapshot();
+  },s=>{
+    assert.ok(s.transit&&!s.warning&&!s.recoveries);
+    assert.ok(Math.abs(Math.hypot(...s.velocity)-cap)<.5);
+  });
+}
 measure('twoStarWarningFrame',()=>launch(inbound),frame,s=>{
   assert.equal(s.warning.id,'dawn');
   assert.equal(s.warning.urgent,false);

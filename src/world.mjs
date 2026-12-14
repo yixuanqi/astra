@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {sceneryQuality} from './catalog.mjs';
+import {sceneryQuality,systems} from './catalog.mjs';
 import {createStarLanes} from './starlanes.mjs';
 import {addPhenomenon} from './phenomena.mjs';
 import {addSurface} from './surface.mjs';
@@ -133,18 +133,86 @@ function debris(center, marker) {
   return {belt,normal};
 }
 
+// A warm molecular cloud surrounds Gloam's three planets. Intersect two
+// concentric layers in the star system's frame so flight through the system
+// separates the dark rifts from the more distant lit edges. The outer edge
+// fades before the camera crosses it, and all planets occlude the cloud.
+function gloamDust(scene,field){
+  const center=new V().fromArray(systems.find(s=>s.id==='gloam').position);
+  const uOpacity={value:0},uObserver={value:new V()};
+  const material=new THREE.ShaderMaterial({
+    uniforms:{uField:{value:field},uOpacity,uObserver},
+    side:THREE.BackSide,transparent:true,premultipliedAlpha:true,depthWrite:false,
+    vertexShader:/* glsl */`
+      uniform vec3 uObserver;
+      varying vec3 vRay;
+      void main(){
+        vRay=position-uObserver;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*vRay*950.,1.);
+      }
+    `,
+    fragmentShader:/* glsl */`
+      uniform highp sampler3D uField;
+      uniform vec3 uObserver;
+      uniform float uOpacity;
+      varying vec3 vRay;
+      float dust(vec3 p){return textureLod(uField,p/64.,0.).r;}
+      void main(){
+        vec3 ray=normalize(vRay);
+        vec3 closest=uObserver-ray*dot(uObserver,ray);
+        float offset=dot(closest,closest);
+        vec3 farLayer=closest+ray*sqrt(max(0.,1.-offset));
+        vec3 nearLayer=closest+ray*sqrt(max(0.,.81-offset));
+        vec3 q=vec3(5.,9.,5.)*farLayer;
+        float plume=dust(q);
+        float grain=dust(2.7*q+1.73*plume);
+        float wisps=dust(7.2*q+1.47*grain);
+        float eddy=(plume-.5)*.36+(grain-.5)*.21+(wisps-.5)*.085;
+        float y=farLayer.y+.24*farLayer.x-.17*farLayer.z+eddy;
+        float limb=exp(-48.*abs(y-.109));
+        float gas=exp(-10.*y*y)*(.23+.77*plume);
+        float veil=nearLayer.y+.24*nearLayer.x-.17*nearLayer.z+.106+
+          .40*(dust(nearLayer*8.+2.*wisps)-.5);
+        float rift=exp(-17.*abs(veil))*(.32+.68*grain);
+        vec3 light=mix(vec3(.29,.093,.325),vec3(.87,.277,.121),smoothstep(-.34,.28,y));
+        light*=gas*(.21+.32*wisps)+.24*limb;
+        light+=vec3(.19,.076,.033)*limb*grain;
+        gl_FragColor=vec4(light*(1.-.85*rift),.25*gas+.64*rift)*uOpacity;
+      }
+    `
+  });
+  const cloud=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),material);
+  cloud.name='gloam-dust';
+  cloud.position.copy(center);cloud.scale.setScalar(950);
+  cloud.visible=false;cloud.renderOrder=-2;
+  scene.add(cloud);
+  return camera=>{
+    uObserver.value.subVectors(camera.position,center);
+    uOpacity.value=1-THREE.MathUtils.smoothstep(uObserver.value.length(),320,825);
+    cloud.visible=uOpacity.value>0;
+    uObserver.value.multiplyScalar(1/950);
+  };
+}
+
 export function createWorld(bodies) {
   const scene = new THREE.Scene();
-  const uTime = {value:0}, uLayers = {value:6}, uSamples = {value:24};
+  const uTime = {value:0}, uWeatherTime = {value:0}, uLayers = {value:6}, uSamples = {value:24};
   const field = noiseVolume();
   const eyes = [];
   const byId = new Map(bodies.map(b => [b.id,b]));
+  const dustBank=byId.has('gloam')?gloamDust(scene,field):null;
   const spray = createSpray(byId,generator(452),uTime);
   const transmission = new V(1,1,1);
   const distant = createDistantLights(bodies,transmission);
+  const rings=new Map();
   const shared = {
     sphere:new THREE.SphereGeometry(1,112,64), detail:distant.detail,
-    uniforms:{uTime,uLayers,uSamples,uSun:{value:SUN},uField:{value:field},
+    ring(inner,outer) {
+      const key=inner+':'+outer;
+      if (!rings.has(key)) rings.set(key,new THREE.RingGeometry(inner,outer,192));
+      return rings.get(key);
+    },
+    uniforms:{uTime,uWeatherTime,uLayers,uSamples,uSun:{value:SUN},uField:{value:field},
       uTransmission:{value:transmission},uContact:spray.points.material.uniforms.uContact},
     eye(center) {
       const offset = new V();
@@ -152,9 +220,16 @@ export function createWorld(bodies) {
       return {value:offset};
     },
   };
-  const animate = [], belts = [];
+  const animate = [], belts = [], terrain = [], outer = [];
   for (const body of bodies) {
-    if (body.kind === 'ocean' || body.kind === 'rogue' || body.kind === 'rock') addSurface(scene,body,shared);
+    if (body.generated) {
+      // Until optically resolved, these worlds cost one vertex each in the
+      // existing distant-light batch. Keep the flight catalogue untouched.
+      outer.push({level:distant.detail.get(body)});
+    } else if (body.kind === 'ocean' || body.kind === 'rogue' || body.kind === 'rock') {
+      const relief=addSurface(scene,body,shared,byId.get(body.system));
+      if(relief)terrain.push(relief);
+    }
     else if (body.kind === 'belt') {
       const parent = byId.get(body.parent);
       const {belt,normal} = debris(new V().fromArray(parent.position),new V().fromArray(body.position));
@@ -180,7 +255,7 @@ export function createWorld(bodies) {
   scene.traverse(o => {
     if (o.geometry===shared.sphere) spheres.push(o);
     const level = o.material?.uniforms?.uDetail ?? distant.detail.get(byId.get(o.name));
-    if (o.parent===scene && level) roots.push({object:o,level});
+    if (o.parent===scene && level && !o.material?.defines?.RELIEF) roots.push({object:o,level});
   });
   scene.onBeforeRender = (renderer,scene,camera) => {
     const ratio = renderer.getPixelRatio?.() ?? 1;
@@ -193,20 +268,46 @@ export function createWorld(bodies) {
       const detailed = uniforms.uDetail?.detailed ?? focal*mesh.scale.x>=32*uniforms.uEye.value.length();
       mesh.geometry = detailed ? shared.sphere : small;
     }
+    for (const entry of outer) {
+      const {level}=entry;
+      if (!level.resolved) {
+        if (entry.root) entry.root.visible=false;
+        continue;
+      }
+      if (!entry.root) {
+        const root=entry.root=new THREE.Group();
+        const eye=entry.eye={value:new V()};
+        entry.step=addPhenomenon(scene,level.body,byId,{...shared,eye:()=>eye},root);
+        // Three updates world matrices before this hook. The new body must
+        // appear at its absolute coordinates on its very first frame.
+        root.updateMatrixWorld(true);
+        root.traverse(o=>{o.matrixAutoUpdate=false;});
+      }
+      entry.root.visible=true;
+      entry.eye.value.copy(level.eye).negate();
+      entry.step?.();
+      for (const mesh of entry.root.children) {
+        if (mesh.geometry===shared.sphere || mesh.geometry===small)
+          mesh.geometry=level.detailed?shared.sphere:small;
+      }
+    }
     for (const belt of belts) belt.visible = camera.position.distanceToSquared(belt.position)<465**2;
   };
 
   function update(seconds,state,quality='high',motion=true,camera) {
     const settings = sceneryQuality[quality];
     uTime.value = seconds;
+    if(motion)uWeatherTime.value=seconds;
     uLayers.value = settings.cloudLayers;
     uSamples.value = settings.nebulaSamples;
     spray.update(state,quality);
     const dust = state?.environment?.dust ?? 0;
     transmission.set(1-.62*dust,1-.78*dust,1-.85*dust);
     if (camera) {
+      dustBank?.(camera);
       // Subtract in CPU double precision before uploading the offset.
       for (const {center,offset} of eyes) offset.subVectors(camera.position,center);
+      for (const tiles of terrain) tiles.update(camera,quality);
     }
     for (const step of animate) step(seconds);
     lanes.update(state,settings,motion,camera);

@@ -1,3 +1,5 @@
+import {generateSector as createSector} from './galactic-seed.mjs';
+
 // The simulation, renderer, map and journal share these identifiers and centres.
 // radius is the solid capture sphere. Diffuse structures have no such boundary.
 const features = (orbit, surface, hazard) => Object.freeze({orbit, surface, hazard});
@@ -98,6 +100,55 @@ export function expandLayout() {
   });
 }
 export const bodies=expandLayout();
+
+// Keep the original B1 frame and indices. Each port is an empty approach
+// point. Multiple planets can share a port, with a default target on arrival.
+export const gloamPlanets=Object.freeze(['dune','caldera','brine']);
+export const systems=Object.freeze([
+  {id:'home',name:'本地星系',position:[0,0,0],planet:'blue',color:'#69e6db'},
+  {id:'cinder',name:'烬红星系',position:[-3048,580,-3369],planet:'amber',color:'#ffb36f'},
+  {id:'frost',name:'霜白星系',position:[2767,414,3450],planet:'prism',color:'#b8acff'},
+  {id:'gloam',name:'暮尘星系',position:[4910,-740,-3470],planet:'dune',planets:gloamPlanets,color:'#ff9986'}
+].map(s=>Object.freeze({...s,position:Object.freeze(s.position),planets:s.planets??Object.freeze([s.planet])})));
+export const galaxy=[...bodies,
+  {id:'cinder',system:'cinder',group:'cinder',kind:'star',name:'烬红星',position:[-2900,640,-3450],
+    mu:17,radius:8,scanRange:56,color:'#ff8b51',phenomenon:'长波热辐射',
+    note:'星光映在珀沙星的盐层上。从不同角度望去，沙丘的长影时隐时现。'},
+  {id:'amber',system:'cinder',group:'cinder',kind:'rock',name:'珀沙星',position:[-3091,588,-3441],
+    mu:5,radius:8,scanRange:45,color:'#ffc275',axis:[.18,1,-.26],lightFrom:'cinder',
+    phenomenon:'风蚀地貌与盐晶沉积',note:'从琥珀色沙丘越过风蚀长壁，在低处寻找一片发亮的盐地。'},
+  {id:'frost',system:'frost',group:'frost',kind:'star',name:'霜白星',position:[2600,450,3540],
+    mu:20,radius:6.2,scanRange:54,color:'#9ecbff',phenomenon:'蓝白连续光谱',
+    note:'冰原把短波星光反射回太空。逆光看去，冰脊的轮廓最清楚。'},
+  {id:'prism',system:'frost',group:'frost',kind:'rogue',name:'晶潮星',position:[2808,423,3525],
+    mu:4,radius:6.5,scanRange:41,color:'#b8a4ff',axis:[.32,1,.24],lightFrom:'frost',
+    phenomenon:'六棱晶脊与深冰井',note:'冰原背后升起成排晶脊。减速越过脊线，在深井边缘测出冰面落差。'},
+  {id:'gloam',system:'gloam',group:'gloam',kind:'star',name:'暮尘星',position:[4890,-569,-3457],
+    mu:19,radius:7.4,scanRange:54,color:'#ffae89',phenomenon:'暗尘消光与红外再辐射',
+    note:'尘埃吸收星光，转而发出红外辐射。穿过暗带，可以看清三颗行星彼此分离的轮廓。'},
+  {id:'dune',system:'gloam',group:'gloam',kind:'rock',name:'岚砂星',position:[4910,-755,-3551],
+    mu:5,radius:8,scanRange:45,color:'#e7a153',axis:[-.28,1,.11],lightFrom:'gloam',
+    phenomenon:'沙暴与风蚀岩廊',note:'强风把富铁的沙粒吹过洼地，露出平行的岩脊。顺着沙垄驶入岩廊，观察风磨留下的条纹。'},
+  {id:'caldera',system:'gloam',group:'gloam',kind:'rock',name:'焰脊星',position:[4989,-740,-3452],
+    mu:5,radius:8,scanRange:45,color:'#fa7050',axis:[.31,1,.12],lightFrom:'gloam',
+    phenomenon:'环形火口与柱状节理',note:'火山熔流冷却成漆黑的玻璃。跨过火口边缘，对比多孔浮岩和柱台上的致密岩层。'},
+  {id:'brine',system:'gloam',group:'gloam',kind:'rogue',name:'雾海星',position:[4845,-751,-3425],
+    mu:4,radius:6.5,scanRange:41,color:'#71e4ca',axis:[-.13,1,-.31],lightFrom:'gloam',
+    phenomenon:'盐雾与退水阶地',note:'淡青色盐壳下仍有卤水。沿着一层层旧岸线驶向盐湖，在低地采集高浓度卤浆。'}
+];
+// Keep the authored catalogue and its ordering for historical layouts,
+// instruments and surface surveys. The flight solver also sees the outer arms.
+export function generateSector(seed){return createSector(seed,systems,galaxy)}
+export const sector=generateSector();
+export const flightSystems=Object.freeze([...systems,...sector.systems]);
+export const flightGalaxy=Object.freeze([...galaxy,...sector.bodies]);
+export function systemAt(point){
+  for(let i=1;i<flightSystems.length;i++){
+    const p=flightSystems[i].position;
+    if(Math.abs(point[0]-p[0])<=600&&Math.hypot(point[0]-p[0],point[1]-p[1],point[2]-p[2])<=600)return flightSystems[i];
+  }
+  return systems[0];
+}
 
 export const sceneryQuality = {
   high:{raySteps:120, rayStride:.118, nebulaSamples:24, streaks:1050, midfield:6100, wispSamples:7, cloudLayers:6},

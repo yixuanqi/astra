@@ -100,11 +100,13 @@ export function createEnvironment(bodies) {
   const physical=volumes.filter(s=>s.link || ['pulsar','ocean','giant'].includes(s.b.kind));
   const p=[0,0,0];
   function sample(position,time,out={},velocity,forcesOnly=false) {
+    out.generatedGiant=0;
     out.drag=out.ax=out.ay=out.az=out.atmosphere=out.cloud=out.pressure=out.ring=0;
     out.aurora=out.pulse=out.beam=out.stream=out.eclipse=out.dust=out.belt=out.tide=out.heat=0;
     const list=forcesOnly?physical:volumes;
     for(let i=0;i<list.length;i++) {
       const spec=list[i], {b,origin,axis,range}=spec;
+      if(Math.abs(position[0]-origin[0])>=range)continue;
       for(let j=0;j<3;j++) p[j]=position[j]-origin[j];
       const d2=dot(p,p);
       if(d2>=range*range) continue;
@@ -115,7 +117,9 @@ export function createEnvironment(bodies) {
           out.cloud=ramp(.24,.32,h)*(1-ramp(.34,.43,h));
           break;
         case 'rogue':
-          out.aurora=Math.exp(-23*Math.abs(Math.abs(dot(p,axis)/d)-.78))*(1-ramp(.57,3,h));
+          // The journal's aurora crossing is a discovery on ASTR-009.
+          // Prism's optical curtains have no corresponding magnetic survey.
+          if(b.id==='drift')out.aurora=Math.exp(-23*Math.abs(Math.abs(dot(p,axis)/d)-.78))*(1-ramp(.57,3,h));
           break;
         case 'lens':
           out.tide=(1-ramp(70,80,d))*Math.min(1,(b.radius/d)**3);
@@ -123,13 +127,15 @@ export function createEnvironment(bodies) {
         case 'giant': {
           out.pressure=1-ramp(0,limits.giantCloudTop,h);
           if(forcesOnly) break;
+          out.generatedGiant=b.generated?1:0;
+          out.cloud=1-ramp(.15,limits.giantCloudTop,h);
+          if(b.ring===false)break;
           const height=dot(p,axis);
           const radius=Math.sqrt(Math.max(0,d2-height*height))/b.radius;
           const [inner,outer]=b.rings ?? [1.27,2.36], f=(radius-inner)/(outer-inner);
           const gap=ramp(.025,.035,Math.abs(f-.61))*(.36+.64*ramp(.003,.011,Math.abs(f-.8)));
           out.ring=(1-ramp(.03,.44,Math.abs(height)))*ramp(0,.08,f)*(1-ramp(.84,1,f))*gap
             *(.83+.17*Math.sin(68*f));
-          out.cloud=1-ramp(.15,limits.giantCloudTop,h);
           break;
         }
         case 'pulsar': {
@@ -192,7 +198,10 @@ export function trackCrossings(state,field) {
     const marker=state.fields[key], active=field[key]>1e-6;
     // At cruise speed a cloud or beam can disappear between display frames.
     // Only primitives enter the reusable public snapshot, never a trajectory reference.
-    if (!marker.seenTick && field[key]>.2 && (key!=='cloud' || field.atmosphere>0)) {
+    // Encounters elsewhere still affect drag, audio and the display. Only
+    // the original planet can supply the local ring and pressure studies.
+    const foreign=field.generatedGiant&&(key==='ring'||key==='pressure');
+    if (!foreign && !marker.seenTick && field[key]>.2 && (key!=='cloud' || field.atmosphere>0)) {
       marker.seenTick=state.tick;
       [marker.x,marker.y,marker.z]=state.position;
     }

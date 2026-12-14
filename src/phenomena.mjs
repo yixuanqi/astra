@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {mediumConfig} from './tuning.mjs';
+import {flightSystems} from './catalog.mjs';
 
 const V = THREE.Vector3;
 const Y = new V(0,1,0);
@@ -38,6 +39,10 @@ const header = /* glsl */ `
   uniform vec3 uEye, uSun, uAxis, uTransmission;
   uniform vec2 uDetail;
   uniform float uRadius;
+  #ifdef GALACTIC_GIANT
+    uniform vec3 uPigment, uSunlight, uCyclone;
+    uniform vec4 uBands;
+  #endif
   float noiseAt(vec3 p) { return textureLod(uField, p/64., 0.).r; }
   float filaments(vec3 p) {
     return .55 * noiseAt(p) + .29 * noiseAt(2.1*p.yzx+12.) + .16 * noiseAt(4.1*p.zxy+23.);
@@ -73,11 +78,20 @@ const giant = ringProfile + /* glsl */ `
     vec3 view = normalize(-vRay);
     float lat = dot(uAxis,n);
     float a = .27*sin(11.*lat) - .04*uTime;
+    #ifdef GALACTIC_GIANT
+      // Differential rotation bends fine filaments. Keep the long-lived
+      // storm close to its original meridian while the cloud belts move.
+      a=.23*sin(11.*lat*uBands.x + uBands.y + .14*uTime);
+    #endif
     vec3 flow = n*cos(a) + cross(uAxis,n)*sin(a) + uAxis*lat*(1.-cos(a));
     float small = 1. - smoothstep(.003,.018,fwidth(lat));
     // An elliptical cyclone wrapped into the same zonal flow as its belt.
     // Keep polar coordinates local to the storm to avoid a longitude seam.
-    vec3 eye=normalize(vec3(.66,.14,.71));
+    #ifdef GALACTIC_GIANT
+      vec3 eye=uCyclone;
+    #else
+      vec3 eye=normalize(vec3(.66,.14,.71));
+    #endif
     vec3 east=normalize(cross(uAxis,eye)),north=cross(eye,east);
     vec2 p=vec2(dot(flow,east),1.64*dot(flow,north));
     float r=length(p);
@@ -87,6 +101,9 @@ const giant = ringProfile + /* glsl */ `
     flow+=east*(spiral.x-p.x)+north*(spiral.y-p.y)*.61;
     float eddies = filaments(11.*flow);
     float latitude = lat + .044 * (eddies-.5)+.42*(spiral.y-p.y);
+    #ifdef GALACTIC_GIANT
+      latitude=latitude*uBands.x + .05*uBands.y + .022*sin(17.*latitude+uBands.z);
+    #endif
     float band = .56 + .24*sin(latitude*21.) + .14*sin(latitude*43.)
                     + small*(.12*sin(latitude*147.) + .30*(eddies-.5));
     vec3 warm = mix(vec3(.24,.083,.053),vec3(1.,.76,.48),clamp(band,0.,1.));
@@ -94,15 +111,35 @@ const giant = ringProfile + /* glsl */ `
     float wall=r+.053*(eddies-.5);
     vec3 storm=mix(vec3(.44,.093,.082),vec3(.91,.4,.14),smoothstep(.014,.115,wall));
     storm+=vec3(.38,.52,.45)*exp(-38.*abs(wall-.134));
+    #ifdef GALACTIC_GIANT
+      vec3 vapor=mix(uPigment,vec3(1.),.32);
+      vec3 trough=uPigment*uPigment*.49+vec3(.012,.014,.022);
+      float polar=smoothstep(.50,.93,abs(lat)+.13*(eddies-.5));
+      surface=mix(trough,vapor,smoothstep(.14,.94,band));
+      surface=mix(surface,.34*uPigment + .16*trough,polar);
+      vec3 flecks=filaments(32.*flow+uBands.y)*vapor;
+      surface+=small*(.2*flecks-.07*vapor);
+      storm=mix(trough*.7,vapor,smoothstep(.03,.105,wall));
+      storm+=.34*vapor*exp(-45.*abs(wall-.13));
+    #endif
     surface=mix(surface,storm*(.68+.7*eddies),cyclone*.84);
     // Project each cloud top sunwards onto the plane, reusing the visible ring profile.
     float d = dot(uSun,uAxis);
     float hit = -lat / (abs(d)<.001 ? .001 : d);
     float shade = lanes(length(n + uSun*hit)) * step(.0,hit);
+    #ifdef GALACTIC_GIANT
+      shade*=uBands.w;
+    #endif
     float light = max(.0, dot(n,uSun));
     vec3 color = surface * (vec3(.038,.045,.08) + pow(light,.65)*(1.-.86*shade));
+    #ifdef GALACTIC_GIANT
+      float limb=pow(1.-clamp(dot(n,view),0.,1.),3.5);
+      color+=sqrt(uPigment)*limb*(.14+.78*light) + .035*surface;
+      color=mix(uPigment*(.14+.86*light),color,uDetail.y)*uSunlight;
+    #else
     color += vec3(.81,.43,.20) * pow(1.-clamp(dot(n,view),0.,1.),4.)*(.09+light);
     color = mix(vec3(.86,.46,.23)*(.12+.88*light),color,uDetail.y);
+    #endif
     gl_FragColor = vec4(color*uTransmission*uDetail.x,1.);
     #include <colorspace_fragment>
   }
@@ -116,6 +153,9 @@ const rings = ringProfile + /* glsl */ `
     float shadow = length(p - uSun*min(dot(p,uSun),0.));
     float lit = smoothstep(.97,1.04,shadow);
     vec3 color = mix(vec3(.27,.17,.16), vec3(.98,.81,.58), density);
+    #ifdef GALACTIC_GIANT
+      color=mix(.23*sqrt(uPigment),mix(vec3(1.),uPigment,.21),density)*uSunlight;
+    #endif
     color *= mix(vec3(.047,.055,.09), vec3(.94,.94,1.),lit);
     gl_FragColor = vec4(color*uTransmission,density*uDetail.x);
     #include <colorspace_fragment>
@@ -159,6 +199,9 @@ const storm = /* glsl */ `
       float tau = depth*(.13+density)*(ds*9.+pressure*pressure*3./float(uLayers));
       float opacity = 1.-exp(-tau);
       vec3 light = mix(vec3(.06,.014,.044),vec3(1.,.76,.47),smoothstep(.30,.66,billow));
+      #ifdef GALACTIC_GIANT
+        light=mix(.12*uPigment,sqrt(uPigment),smoothstep(.30,.66,billow))*uSunlight;
+      #endif
       float daylight = smoothstep(-.22,.48,dot(n,uSun));
       color += trans*opacity*light*(.22+.78*daylight)*(1.-.65*pressure);
       // Diffuse lightning confined to a moving bank, with a dimmer
@@ -191,22 +234,46 @@ const storm = /* glsl */ `
   }
 `;
 
-function planet(root, body, uniforms, sphere) {
-  const belt = body.rings;
-  uniforms.uRings = {value:new THREE.Vector2(...belt)};
-  const globe = surface(root,sphere,uniforms,giant);
+function weather(body,star,uniforms,belt) {
+  const seed=body.seed>>>0;
+  const port=flightSystems.find(s=>s.id===body.system);
+  const axis=uniforms.uAxis.value, sun=uniforms.uSun.value;
+  // Place the storm between the sunlit meridian and the approach vector.
+  // Clamp its latitude away from the poles so the local east is defined.
+  const spot=new V().fromArray(port?.position??body.position)
+    .sub(new V().fromArray(body.position)).normalize().add(sun).normalize();
+  const latitude=THREE.MathUtils.clamp(.76*spot.dot(axis)+.07*((seed>>>24)/128-1),-.63,.63);
+  spot.projectOnPlane(axis);
+  if (spot.lengthSq()<1e-8) spot.crossVectors(axis,Math.abs(axis.y)<.9?Y:new V(1,0,0));
+  spot.setLength(Math.sqrt(1-latitude*latitude)).addScaledVector(axis,latitude);
+  uniforms.uCyclone={value:spot};
+  uniforms.uPigment={value:new THREE.Color(body.color)};
+  uniforms.uSunlight={value:new THREE.Color(star?.color??0xffffff).lerp(new THREE.Color(1,1,1),.74)};
+  uniforms.uBands={value:new THREE.Vector4(.72+.68*(seed&255)/255,
+    ((seed>>>8)&255)*Math.PI/128,((seed>>>16)&255)*Math.PI/128,belt?1:0)};
+  uniforms.uTime=uniforms.uWeatherTime;
+}
+
+function planet(root,body,uniforms,shared,star) {
+  const belt=body.rings??(body.ring?[1.27,2.36]:null);
+  const defines=body.generated?{GALACTIC_GIANT:1}:{};
+  if (body.generated) weather(body,star,uniforms,belt);
+  uniforms.uRings = {value:new THREE.Vector2(...(belt??[1,2]))};
+  const globe = surface(root,shared.sphere,uniforms,giant,{defines});
   globe.scale.setScalar(body.radius);
-  const ring = surface(root,new THREE.RingGeometry(belt[0],belt[1],192),uniforms,rings,{
-    transparent:true, side:THREE.DoubleSide, forceSinglePass:true, depthWrite:false,
-  });
-  ring.scale.copy(globe.scale);
-  ring.quaternion.setFromUnitVectors(new V(0,0,1),uniforms.uAxis.value);
+  if (belt) {
+    const ring = surface(root,shared.ring(...belt),uniforms,rings,{
+      defines,transparent:true, side:THREE.DoubleSide, forceSinglePass:true, depthWrite:false,
+    });
+    ring.scale.copy(globe.scale);
+    ring.quaternion.setFromUnitVectors(new V(0,0,1),uniforms.uAxis.value);
+  }
   uniforms.uCloudHeight = {value:mediumConfig.giantCloudTop};
   uniforms.uNear = {value:0};
   // Active only within the innermost ring gap. The visible chord lies
   // completely in front of the pressure boundary at these distances.
-  const deck = surface(root,sphere,uniforms,storm,{
-    defines:{GIANT_CLOUDS:1},
+  const deck = surface(root,shared.sphere,uniforms,storm,{
+    defines:{...defines,GIANT_CLOUDS:1},
     transparent:true,depthWrite:false,depthTest:false,side:THREE.BackSide,
   });
   deck.onBeforeRender = (renderer,scene,camera) => { uniforms.uNear.value = camera.near; };
@@ -339,8 +406,7 @@ const cloud = /* glsl */ `
   }
 `;
 
-export function addPhenomenon(scene, body, byId, shared) {
-  const root = new THREE.Group();
+export function addPhenomenon(scene, body, byId, shared, root = new THREE.Group()) {
   root.position.fromArray(body.position);
   root.name = body.id;
   scene.add(root);
@@ -357,7 +423,7 @@ export function addPhenomenon(scene, body, byId, shared) {
   }
   switch (body.kind) {
     case 'giant':
-      return planet(root,body,uniforms,shared.sphere);
+      return planet(root,body,uniforms,shared,byId.get(body.lightFrom));
     case 'star':
     case 'pulsar':
       return star(root, body, uniforms, shared.sphere, byId.get(body.companion));

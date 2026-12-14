@@ -5,7 +5,9 @@ import {capability} from './catalog.mjs';
 import {createEnvironment,applyMedium,createCrossings,trackCrossings} from './environment.mjs';
 import {createFlybySystem,failFlyby,flybyFailureText} from './flyby.mjs';
 import {createGravity,createPilot} from './orbit.mjs';
-import {contactRadius,firstContact,classifyContact,createRescue,slide} from './recovery.mjs';
+import {transitLimits} from './transit.mjs';
+import {contactRadius,contactCeiling,elevationAt,firstContact,classifyContact,createRescue,slide} from './recovery.mjs';
+import {hasRelief,reliefNormal} from './relief.mjs';
 
 const neutral = Object.freeze({});
 const idle = () => neutral;
@@ -141,6 +143,25 @@ export function createFlightSession(options = {}) {
   const pilot = createPilot(bodies), byId = new Map(bodies.filter(b=>b.id!=null).map(b=>[b.id,b]));
   const gravity = createGravity(bodies), acceleration = [0,0,0];
   const medium = createEnvironment(bodies), forces = {};
+  const solids=bodies.filter(b=>b.radius>0), radii=solids.map(contactCeiling);
+  // Remote gravity vanishes at 600 u. Cache the bodies that can reach a
+  // 256 u box around the current pose. Flight, previews and recovery probes
+  // share this cache, checking both halves of each integration step.
+  const remote=bodies.filter(b=>b.generated);
+  const center=[Infinity,Infinity,Infinity];
+  const outside=(p,q,r)=>Math.abs(p[0]-q[0])>r||Math.abs(p[1]-q[1])>r||Math.abs(p[2]-q[2])>r;
+  const core=bodies.filter(b=>!b.generated);
+  const fields=list=>{
+    const local=list.filter(b=>b.radius>0);
+    return {gravity:createGravity(list),medium:createEnvironment(list),solids:local,radii:local.map(contactCeiling)};
+  };
+  const inner=remote.length?fields(core):null;
+  let region={gravity,medium,solids,radii};
+  function selectRegion(p){
+    copy(p,center);
+    const near=remote.filter(b=>!outside(p,b.position,856));
+    region=near.length?fields(core.concat(near)):inner;
+  }
   const spawn = {
     position: [...(options.position ?? [0, 0, 0])],
     velocity: [...(options.velocity ?? [0, 0, 0])],
@@ -151,7 +172,7 @@ export function createFlightSession(options = {}) {
   for (const b of bodies) {
     if (!(b.radius>0)) continue;
     const offset=spawn.position.map((x,i)=>x-b.position[i]);
-    const d=Math.hypot(...offset), r=contactRadius(b);
+    const d=Math.hypot(...offset), r=contactRadius(b)+elevationAt(b,spawn.position);
     if (d<r-1e-7) throw new RangeError('Spawn inside contact layer: '+(b.id??b.position));
     if (d<r) for(let j=0;j<3;j++) spawn.position[j]=b.position[j]+offset[j]*r/d;
   }
@@ -161,6 +182,8 @@ export function createFlightSession(options = {}) {
     s.angularVelocity.fill(0);
     s.throttle = s.cruise = 0;
     s.braking = s.slowing = s.piloting = false;
+    s.transit = s.transitRelease = false;
+    s.drive = transitLimits;
     s.strafe = s.lift = 0;
     s.approachId = s.landed = s.sliding = s.departure = null;
     s.engine.fill(0);
@@ -200,7 +223,8 @@ export function createFlightSession(options = {}) {
   // lossless, and narrow beams use the actual simulation time at each end.
   function kick(s,begin) {
     const p = s.position, v = s.velocity;
-    medium.sample(p,(begin ? s.tick-1 : s.tick)*dt,forces,v,!s.fields);
+    if(remote.length&&outside(p,center,256))selectRegion(p);
+    region.medium.sample(p,(begin ? s.tick-1 : s.tick)*dt,forces,v,!s.fields);
     // Hold brief crossings for the HUD and sound only. Ballistic forecasts
     // use scratch states without sensors and cannot affect the current ship.
     if (begin && s.peaks) {
@@ -208,13 +232,17 @@ export function createFlightSession(options = {}) {
       s.peaks.ring=Math.max(forces.ring,s.peaks.ring-peakDecay);
     }
     if (begin && forces.drag) applyMedium(v,forces,halfStep);
-    gravity(p,acceleration);
+    region.gravity(p,acceleration);
     acceleration[0]+=forces.ax;
     acceleration[1]+=forces.ay;
     acceleration[2]+=forces.az;
     for (let j=0;j<3;j++) v[j] += acceleration[j] * halfStep;
 
-    let limitSq = cruiseSpeed * cruiseSpeed;
+    // Disengaging a high-speed leg sheds its excess speed over a finite
+    // distance. The ship can still turn, brake and redirect during release.
+    const cap=s.transit?s.drive.speed:s.transitRelease?
+      Math.max(cruiseSpeed,Math.sqrt(lengthSq(v))-transitLimits.release*halfStep):cruiseSpeed;
+    let limitSq = cap * cap;
     if (s.braking || s.slowing) {
       // Vector braking can cancel a lateral drift and hold against weak gravity.
       // Limit the impulse by remaining speed to prevent reverse oscillation.
@@ -236,11 +264,14 @@ export function createFlightSession(options = {}) {
   }
 
   const next = [0, 0, 0], intersection = {};
-  const solids=bodies.filter(b=>b.radius>0), radii=solids.map(contactRadius);
   function move(s, leaving) {
     kick(s,true);
     for (let j = 0; j < 3; j++) next[j] = s.position[j] + s.velocity[j] * dt;
-    const hit = firstContact(s.position,next,solids,leaving,intersection,true,radii);
+    // Even a custom initial velocity crossing the cache boundary must be
+    // tested along its entire segment, including the far endpoint.
+    const longStep=remote.length&&outside(next,s.position,256);
+    const hit=firstContact(s.position,next,longStep?solids:region.solids,leaving,
+      intersection,true,longStep?radii:region.radii);
     if (hit) {
       for (let j=0;j<3;j++) s.position[j] += (next[j]-s.position[j])*intersection.fraction;
       return hit;
@@ -261,13 +292,15 @@ export function createFlightSession(options = {}) {
       const d2 = x*x+y*y+z*z, d = Math.sqrt(d2);
       const along = x*s.forward[0]+y*s.forward[1]+z*s.forward[2];
       const toward = x*v[0]+y*v[1]+z*v[2], closing = toward/d;
-      const safe = contactRadius(b);
+      const safe = contactCeiling(b);
       const rayHit = along>0 && d2-along*along<safe*safe;
       const pathHit = toward>0 && (d2-safe*safe)*speedSq<toward*toward;
       // Once braking, retain the cap until neither velocity nor thrust
       // points inward. A tangential pass naturally releases the cap.
       if (!rayHit && !pathHit && !(previous===b.id && (closing>0 || along>0))) continue;
-      const gap = Math.max(0,d-b.radius-tuning.approachHeight);
+      // Cruise holds on a constant-radius shell (as do orbital targets),
+      // always clear of the highest possible support even in custom modes.
+      const gap = Math.max(0,d-Math.max(safe,b.radius+tuning.approachHeight));
       const speed = Math.min(gap,Math.sqrt(brakeAccel*gap));
       const tangentSq = Math.max(0,speedSq-closing*closing);
       const limit = Math.max(-brakeAccel,(speed-closing)*5-(b.mu || 0)/d2+tangentSq/d);
@@ -293,6 +326,10 @@ export function createFlightSession(options = {}) {
     s.piloting = pilot(s,command,engine);
     if(command.maneuver?.kind==='flyby' && enabled())
       s.piloting = flyby.drive(s,command,refresh);
+    const powered=s.piloting&&command.maneuver?.kind==='transit';
+    s.transitRelease=!!(!powered&&(s.transit||s.transitRelease)&&lengthSq(s.velocity)>cruiseSpeed*cruiseSpeed);
+    s.transit=powered;
+    if(powered)s.drive=command.maneuver.limits??transitLimits;
     s.braking = !s.piloting && Boolean(command.brake);
     s.slowing = !s.piloting && !s.braking && Boolean(command.slow);
     if (s.piloting) {
@@ -326,7 +363,10 @@ export function createFlightSession(options = {}) {
     if (explore && thrust > 0) approach(s,previous,thrust);
   }
 
-  const radial = [0,0,0];
+  const radial = [0,0,0], slope=[0,0,0];
+  function supportNormal(b) {
+    return hasRelief(b) ? reliefNormal(b.id,radial,slope) : radial;
+  }
   function outward(p,b) {
     for (let j=0;j<3;j++) radial[j] = p[j]-b.position[j];
     const radius = Math.sqrt(lengthSq(radial));
@@ -367,13 +407,14 @@ export function createFlightSession(options = {}) {
     trackCrossings(s,medium.sample(s.position,s.tick*dt,forces));
   }
   function supportStep(s,ground,command) {
-    outward(s.position,ground);
+    const radius=outward(s.position,ground);
     if (!s.piloting && !s.braking && !s.slowing && command.lift>0) {
       copy(radial,s.engine);
       scale(s.engine,input(command.lift)*tuning.strafeAccel);
       s.departure=ground.id;
     } else s.departure=null;
-    if (dot(s.engine,radial)>(ground.mu || 0)/(contactRadius(ground)**2)) {
+    const normal=lengthSq(s.engine) ? supportNormal(ground) : radial;
+    if (dot(s.engine,normal)>(ground.mu || 0)*dot(radial,normal)/(radius*radius)) {
       s.landed=s.sliding=null;
       return false;
     }
@@ -401,20 +442,22 @@ export function createFlightSession(options = {}) {
     if (!hit) return;
     trackCrossings(s,medium.sample(s.position,s.tick*dt,forces));
     outward(s.position,hit);
-    const event=s.contact=classifyContact(s,hit,radial,tuning.touchdownSpeed);
+    const normal=supportNormal(hit);
+    const event=s.contact=classifyContact(s,hit,normal,tuning.touchdownSpeed);
     event.seq=++s.eventSeq;
     event.fraction=intersection.fraction;
     event.inputEpoch=s.inputEpoch;
     if (event.kind==='land' || event.kind==='skim') {
-      for (let j=0;j<3;j++) s.position[j]=hit.position[j]+radial[j]*contactRadius(hit);
+      const radius=contactRadius(hit,radial);
+      for (let j=0;j<3;j++) s.position[j]=hit.position[j]+radial[j]*radius;
       release(s);
       s.warning=null;
       s.settleTicks=0;
       if (event.kind==='skim') {
-        const inward=dot(s.velocity,radial);
+        const inward=dot(s.velocity,normal);
         const surface=capability(hit).surface;
         const retention=surface==='rock'?.55:surface==='ice'?recoveryConfig.iceRetention:recoveryConfig.waterRetention;
-        for (let j=0;j<3;j++) s.velocity[j]=(s.velocity[j]-inward*radial[j])*retention;
+        for (let j=0;j<3;j++) s.velocity[j]=(s.velocity[j]-inward*normal[j])*retention;
         s.sliding=hit.id;
         event.result='sliding';
       } else {
@@ -545,6 +588,8 @@ export function createFlightSession(options = {}) {
     out.approachId = s.approachId;
     out.engine = copy(s.engine,out.engine);
     out.piloting = s.piloting;
+    out.transit = s.transit;
+    out.transitRelease = s.transitRelease;
     out.flybyPhase=s.flybyPhase??'';
     out.flybyFailure=s.flybyFailure??'';
     out.flybyRecording=!!s.flybyRecording;
@@ -594,6 +639,7 @@ export function createFlightSession(options = {}) {
     copy(state.position, coast.position);
     copy(state.velocity, coast.velocity);
     coast.tick=state.tick;
+    coast.transitRelease=state.transit||state.transitRelease;
     coast.sliding=state.sliding;
     coast.settleTicks=state.settleTicks;
     coast.landed=state.landed;
@@ -617,7 +663,8 @@ export function createFlightSession(options = {}) {
   function forecastContact(out={},seconds=8) {
     if (state.landed) return null;
     const coast={position:state.position.slice(),velocity:state.velocity.slice(),tick:state.tick,
-      engine:[0,0,0],sliding:state.sliding,settleTicks:state.settleTicks};
+      engine:[0,0,0],sliding:state.sliding,settleTicks:state.settleTicks,
+      transitRelease:state.transit||state.transitRelease};
     for(let i=0;i<tickCount(seconds,residual);i++) {
       coast.tick++;
       if(coast.sliding) {
@@ -628,7 +675,7 @@ export function createFlightSession(options = {}) {
       const hit=move(coast);
       if(!hit) continue;
       outward(coast.position,hit);
-      return Object.assign(out,classifyContact(coast,hit,radial,tuning.touchdownSpeed),
+      return Object.assign(out,classifyContact(coast,hit,supportNormal(hit),tuning.touchdownSpeed),
         {time:(i+intersection.fraction)*dt,fraction:intersection.fraction,position:coast.position.slice()});
     }
     return null;
@@ -660,12 +707,17 @@ export function createFlightSession(options = {}) {
     risk.tick=s.tick;
     risk.throttle=s.throttle;
     risk.cruise=s.cruise;
+    risk.transit=s.transit;
+    risk.transitRelease=s.transitRelease;
     risk.approachId=s.approachId;
     risk.flybyToken=s.flybyToken;
     risk.flybyPhase=s.flybyPhase;
     risk.burnTicks=s.burnTicks;
     const assisted=command.mode ? command.mode!=='manual' : command.assist ?? assist;
-    const limit=Math.ceil(6*stepHz);
+    // At 320 u/s the reaction interval, release and local braking take
+    // about 6.6 seconds combined. Keep the full stop in the forecast.
+    const fast=(s.transit||s.transitRelease)&&s.drive.speed>transitLimits.speed;
+    const limit=Math.ceil((fast?7:6)*stepHz);
     for(let k=0;k<limit;k++) {
       const input=k>=brakeTick ? emergency : command;
       risk.tick++;
@@ -674,7 +726,7 @@ export function createFlightSession(options = {}) {
       const hit=move(risk);
       if (hit) {
         outward(risk.position,hit);
-        const impact=classifyContact(risk,hit,radial,tuning.touchdownSpeed);
+        const impact=classifyContact(risk,hit,supportNormal(hit),tuning.touchdownSpeed);
         if (impact.kind==='land' || impact.kind==='skim') return null;
         return {hit,time:(k+intersection.fraction)*dt};
       }
@@ -682,22 +734,34 @@ export function createFlightSession(options = {}) {
     }
     return null;
   }
+  // A manual brake during transit first sheds excess velocity, then uses
+  // the local thrusters. Integrate the two bounds separately so a distant
+  // star does not trigger thousands of needless forecast steps.
+  function brakeRange(speed,g,high){
+    const normal=Math.max(.001,brakeAccel-g);
+    if(!high||speed<=cruiseSpeed)return speed*speed/(2*normal);
+    const low=cruiseSpeed*cruiseSpeed;
+    return low/(2*normal)+(speed*speed-low)/(2*Math.max(.001,transitLimits.release-g));
+  }
   function checkRisk(s,command) {
     const v=s.velocity,p=s.position,speed=Math.sqrt(lengthSq(v));
-    const a=command.cruise || s.piloting ? cruiseAccel : Math.max(Math.sqrt(lengthSq(s.engine)),
+    const high=s.transit||s.transitRelease;
+    const limit=s.transit?s.drive.speed:command.cruise || s.piloting ?
+      Math.max(speed,cruiseSpeed):Math.max(speed,maxSpeed);
+    const a=s.transit?s.drive.accel:command.cruise || s.piloting ? cruiseAccel : Math.max(Math.sqrt(lengthSq(s.engine)),
       Math.abs(command.throttle || 0)*thrustAccel);
     let near=false;
-    for(const b of solids) {
+    for(let i=0;i<solids.length;i++) {
+      const b=solids[i];
       const r=contactRadius(b);
       const x=p[0]-b.position[0],y=p[1]-b.position[1],z=p[2]-b.position[2];
-      const d=Math.sqrt(x*x+y*y+z*z), gap=d-r;
+      const d=Math.sqrt(x*x+y*y+z*z), gap=d-radii[i];
       const g=(b.mu||0)/(r*r);
       const incoming=Math.max(0,-(x*v[0]+y*v[1]+z*v[2])/d);
-      const limit=command.cruise || s.piloting ? cruiseSpeed:Math.max(speed,maxSpeed);
       const stop=brakeAccel-g, accel=a+g;
-      const vr=Math.min(limit,incoming+accel*reaction);
+      const vr=Math.min(limit,(high?speed:incoming)+accel*reaction);
       const bound=incoming*reaction+.5*accel*reaction*reaction+2;
-      if (stop>0 && gap>bound+vr*vr/(2*stop)) continue;
+      if (stop>0 && gap>bound+brakeRange(vr,g,high)) continue;
       if (!a && incoming<.005 && (b.mu||0)>0 && speed*speed*d>=(b.mu||0)*.996 && gap>.15) continue;
       near=true;
       break;
@@ -708,18 +772,19 @@ export function createFlightSession(options = {}) {
     const held=warningPath(s,command,Infinity);
     if (!held) return null;
     const immediate=warningPath(s,command,0);
-    const {hit,time}=held, r=contactRadius(hit);
+    const {hit,time}=held, r=contactRadius(hit)+elevationAt(hit,p);
     const x=p[0]-hit.position[0],y=p[1]-hit.position[1],z=p[2]-hit.position[2];
     const d=Math.sqrt(x*x+y*y+z*z),gap=d-r;
     const closing=Math.max(0,-(x*v[0]+y*v[1]+z*v[2])/d);
-    const stop=closing**2/(2*Math.max(.001,brakeAccel-(hit.mu||0)/(r*r)));
+    const stop=brakeRange(high?speed:closing,(hit.mu||0)/(r*r),high);
     return {id:hit.id,closing,gap,stop,margin:gap-stop,time,urgent:!!immediate,tick:s.tick};
   }
   function updateWarning(s,command) {
     if (!solids.length || s.landed || s.sliding) {s.warning=null;return;}
     const mask=(command.cruise?1:0)|(command.throttle?2:0)|(command.brake?4:0)|
       (command.slow?8:0)|(s.piloting?16:0)|(command.strafe?32:0)|(command.lift?64:0)|
-      (command.pitch || command.yaw ?128:0)|(command.aim?256:0)|(command.throttle<0?512:0);
+      (command.pitch || command.yaw ?128:0)|(command.aim?256:0)|(command.throttle<0?512:0)|
+      (s.transit?1024:0)|(s.transitRelease?2048:0);
     if (s.tick-s.riskTick<recoveryConfig.warningInterval && s.riskMask===mask) return;
     s.riskMask=mask;
     s.riskTick=s.tick;

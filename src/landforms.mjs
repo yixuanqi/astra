@@ -15,7 +15,7 @@ function scramble(a) {
 // Under-wheel relief, also sampled by the surface material. No time input:
 // waves move over the sand and the ice beneath a stopped rover stays still.
 export function terrainHeight(id,normal) {
-  const ice=id==='drift', R=ice?6.5:id==='ochre'?8:10;
+  const ice=id==='drift'||id==='prism'||id==='brine', R=ice?6.5:id==='blue'?10:8;
   const x=normal[0]*R,y=normal[1]*R,z=normal[2]*R;
   return (ice?.0014:.0008)*(.65*Math.sin(32*x+43*y-54*z)*Math.cos(39*x-25*y+17*z)
     +.35*Math.sin(92*x-68*y-41*z));
@@ -55,8 +55,23 @@ export function eachSite(R,normal,range,pitch,visit,jitter=.49) {
 // acquires new collision surfaces from these rover-only features.
 export function eachFormation(body,normal,home,range,visit) {
   const R=body.radius;
-  const ice=body.kind==='rogue' || body.id==='drift';
+  const ice=body.kind==='rogue' || body.id==='drift' || body.id==='prism' || body.id==='brine';
   const reserved=home ? Math.cos(.26/R) : 2;
+  if(body.id==='amber'||body.id==='prism'||body.system==='gloam'){
+    // The same cap query provides the collision cylinders and the map.
+    // Keep the landing ramp clear even for a player-chosen landing point.
+    const ridges=body.id==='caldera',sparse=body.id==='brine'||body.id==='dune';
+    eachSite(R,normal,range+.11,sparse?.40:ice?.34:.37,(x,y,z,id)=>{
+      if(home&&x*home[0]+y*home[1]+z*home[2]>reserved)return;
+      const size=((id>>>8)&255)/256,angle=TAU*(id>>>16)/65536;
+      const chance=(id&255)/256;
+      if(chance>(ice?.62:.5))return;
+      const kind=chance<(ridges?.20:ice?.17:.078)?6:chance<(ridges?.31:ice?.42:.19)?1:0;
+      const radius=kind===6?.045+.035*size:kind===1?.012+.013*size:.023+.025*size;
+      visit(x,y,z,radius,id,kind,angle);
+    },.18);
+    return;
+  }
   if(body.id==='ochre') {
     const dot=(x,y,z,n)=>x*n[0]+y*n[1]+z*n[2];
     const cutoff=Math.cos(Math.min(Math.PI,(range+.17)/R));

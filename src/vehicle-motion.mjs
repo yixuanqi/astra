@@ -1,6 +1,13 @@
 import {mechanism,onRamp} from './bay.mjs';
 import {roverConfig} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
+import {galaxy,capability} from './catalog.mjs';
+
+const icy=new Set(galaxy.filter(b=>capability(b).surface==='ice').map(b=>b.id));
+// Liquid contact is local, as the ocean world also has solid islands.
+export function contactMaterial(id,water) {
+  return water?'water':icy.has(id)?'ice':'rock';
+}
 
 // Follow the rendered door, slides and wheel travel in both directions.
 // The rover mutates in place, so retain scalar measurements between frames.
@@ -36,7 +43,7 @@ export function createVehicleMotion(emit) {
       if(rail && !extension) emit('railIn',1,-.05);
       // Front axle descending or rear axle backing onto the incline.
       // Match the spring compression peaks in buggy.mjs.
-      if(range<.064 && travel>=.064) emit(s.water?'waterTouch':s.id==='ochre'?'rockTouch':'iceTouch',1,.14);
+      if(range<.064 && travel>=.064) emit(contactMaterial(s.id,s.water)+'Touch',1,.14);
       if(range<.074 && travel>=.074) emit('axle',.81,-.16,1.15);
       if(range<.084 && travel>=.084) emit('axle',.96,.15,.93);
       if(range>.084 && travel<=.084) emit('board',1,.12);
