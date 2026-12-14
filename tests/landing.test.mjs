@@ -6,7 +6,165 @@ import {createRover} from '../src/rover.mjs';
 import {createRocket} from '../src/rocket.mjs';
 import {createGroundStage} from '../src/ground.mjs';
 import {createRig} from '../src/camera.mjs';
-import {contactRadius} from '../src/recovery.mjs';
+import {contactRadius,elevationAt} from '../src/recovery.mjs';
+import {createTracking} from '../src/orbit.mjs';
+import {createFlightSession} from '../src/flight.mjs';
+import {flightConfig} from '../src/tuning.mjs';
+
+test('the world camera and the projected nozzle travel continuously from cruise to touchdown',t=>{
+  const rig=createRig(bodies),rocket=createRocket(),ship=new T.Scene();
+  ship.add(rocket.root);
+  const stage=createGroundStage(bodies,rocket,ship);
+  const nozzle=rocket.root.getObjectByName('nozzle-anchor');
+  try {
+    for(const [id,hz] of [['blue',30],['drift',60],['ochre',120]]){
+      const body=bodies.find(b=>b.id===id),center=new T.Vector3(...body.position);
+      const sim=createFlightSession({...flightConfig,bodies}),track=createTracking(bodies);
+      const cmd={mode:'guided',maneuver:{kind:'land',id,height:4,direction:1},burn:true};
+      rig.resize(1366,768);rig.center();
+      let prior,landed,handovers=0,peak=0,turn=0,nozzleStep=0;
+      for(let i=0;i<100*hz;i++){
+        sim.advance(1/hz,(_,s)=>track(s,cmd));
+        const s=sim.snapshot(),pos=new T.Vector3(...s.position);
+        const gap=pos.distanceTo(center)-body.radius-elevationAt(body,s.position);
+        if(gap>=2)continue;
+        assert.equal(s.recoveries,0);
+        s.gear=T.MathUtils.clamp((1.6-gap)/1.35,0,1);
+        s.time=s.tick/flightConfig.stepHz;
+        rig.update(s,1/hz,true,false);
+        stage.update(s,rig,null,'low',true,false,true);
+        if(!stage.shared)rocket.root.position.y=.034*(1-s.gear)*Math.sin(s.time*1.9);
+        rocket.update(s.time,s);
+        const view=stage.shared?rig.camera:rig.chase;
+        view.updateMatrixWorld();
+        const anchor=nozzle.getWorldPosition(new T.Vector3()).project(view);
+        const offset=rig.camera.position.clone().sub(pos),q=rig.camera.quaternion.clone();
+        if(prior){
+          peak=Math.max(peak,offset.distanceTo(prior.offset));
+          turn=Math.max(turn,q.angleTo(prior.q));
+          if(prior.shared!==stage.shared){
+            handovers++;
+            nozzleStep=Math.hypot(anchor.x-prior.anchor.x,anchor.y-prior.anchor.y);
+          }
+        }
+        prior={offset,q,anchor,shared:stage.shared};
+        if(s.landed){landed=s.landed;break;}
+      }
+      t.diagnostic(id+' '+hz+' Hz: offset='+peak+' u, turn='+turn+' rad, nozzle='+nozzleStep+' NDC');
+      assert.equal(landed,id);
+      assert.equal(handovers,1);
+      assert.ok(peak<1/hz,'world camera jumped relative to the ship');
+      assert.ok(turn<2/hz,'camera turned abruptly');
+      assert.ok(nozzleStep<.003,'perspective changed at the handoff');
+      stage.reset();
+    }
+  } finally {stage.dispose();rocket.dispose();}
+});
+
+test('a fast pass stays in flight view and a low-speed retreat reverses the existing pose',()=>{
+  const rig=createRig(bodies),rocket=createRocket(),ship=new T.Scene();
+  ship.add(rocket.root);
+  const stage=createGroundStage(bodies,rocket,ship);
+  const b=bodies.find(b=>b.id==='blue'),center=new T.Vector3(...b.position);
+  rig.resize(844,390);
+  function draw(gap,velocity,retreatProgress){
+    const p=center.clone().add(new T.Vector3(0,0,b.radius+gap));
+    const s={position:p.toArray(),velocity,quaternion:[0,0,0,1],forward:[0,0,-1],
+      time:1,retreat:retreatProgress!==undefined,retreatProgress};
+    rig.update(s,.025,false,false);
+    stage.update(s,rig,null,'low',false,false,true);
+    return {weight:s.groundWeight,offset:rig.camera.position.clone().sub(p),q:rig.camera.quaternion.clone()};
+  }
+  try{
+    for(const v of [[0,0,-32],[6,0,-.1]]){
+      for(const gap of [1.6,.9,.51,.151,.045]){
+        const pose=draw(gap,v);
+        assert.equal(stage.shared,false);
+        assert.equal(pose.offset.length(),0);
+        assert.equal(pose.q.angleTo(new T.Quaternion()),0);
+      }
+      assert.equal(draw(.045,[0,0,0],0).offset.length(),0);
+      assert.equal(draw(.42,[0,0,0],.3).offset.length(),0);
+    }
+    for(const speed of [.5,.8,1.1]){
+      let last=draw(.08,[0,0,-speed]);
+      assert.ok(last.weight>0);
+      // About 0.87 seconds to the local release height at 25 ms/frame.
+      for(let i=0;i<=35;i++){
+        const t=T.MathUtils.smoothstep(i,0,35),pose=draw(.08+2.42*t,[0,0,.35],t);
+        if(i===0)assert.ok(pose.offset.distanceTo(last.offset)<1e-9);
+        assert.ok(pose.weight<=last.weight);
+        assert.ok(pose.q.angleTo(last.q)<.16);
+        assert.ok(pose.offset.distanceTo(last.offset)<.045);
+        last=pose;
+      }
+      assert.equal(last.offset.length(),0);
+      assert.equal(stage.shared,false);
+    }
+  } finally {stage.dispose();rocket.dispose();}
+});
+
+test('water and ice skims settle continuously through the initial speed loss and hard braking',()=>{
+  const rig=createRig(bodies),rocket=createRocket(),ship=new T.Scene();
+  ship.add(rocket.root);
+  const stage=createGroundStage(bodies,rocket,ship);
+  rig.resize(844,390);
+  try{
+    for(const id of ['blue','drift']){
+      const b=bodies.find(b=>b.id===id);
+      const position=new T.Vector3(...b.position).add(new T.Vector3(0,0,b.radius+.043)).toArray();
+      const sim=createFlightSession({bodies:[{...b,mu:0}],position,velocity:[1.25,0,-.2]});
+      let previous,settled=false;
+      for(let i=0;i<60;i++){
+        if(i)sim.advance(.025,()=>({brake:i>1}));
+        const s=sim.snapshot();
+        s.time=s.tick/flightConfig.stepHz;
+        rig.update(s,.025,true,false);
+        stage.update(s,rig,null,'low',true,false,true);
+        if(i===1)assert.equal(s.sliding,id);
+        if(previous)assert.ok(previous.angleTo(rig.camera.quaternion)<.11);
+        previous=rig.camera.quaternion.clone();
+        if(s.landed===id && s.groundWeight===1){settled=true;break;}
+      }
+      assert.ok(settled);
+      stage.reset();rig.center();
+    }
+  } finally {stage.dispose();rocket.dispose();}
+});
+
+test('a zoomed reverse view stays above the surface and nozzle illumination follows model scale',()=>{
+  const rig=createRig(bodies),rocket=createRocket(),ship=new T.Scene();
+  ship.add(rocket.root);
+  const stage=createGroundStage(bodies,rocket,ship);
+  const b=bodies.find(b=>b.id==='blue'),center=new T.Vector3(...b.position);
+  const light=rocket.root.getObjectByName('nozzle-light');
+  rig.resize(844,390);rig.look(Math.PI,.65);rig.magnify(.32);
+  try {
+    let previous,brightness,range;
+    for(let i=0;i<=160;i++){
+      const pos=center.clone().add(new T.Vector3(0,0,b.radius+1.64-i*.01));
+      const s={position:pos.toArray(),velocity:[0,0,-.5],quaternion:[0,0,0,1],
+        forward:[0,0,-1],time:i/50,throttle:.4};
+      rig.update(s,.02,false,false);
+      stage.update(s,rig,null,'low',false,false,true);
+      rocket.update(0,s);
+      const scale=rocket.root.scale.x;
+      brightness??=light.intensity;
+      range??=light.distance;
+      assert.ok(Math.abs(light.intensity/scale**2-brightness)<1e-10);
+      assert.ok(Math.abs(light.distance/scale-range)<1e-10);
+      const eye=rig.camera.position,q=rig.camera.quaternion;
+      assert.ok(eye.distanceTo(center)>b.radius+rig.camera.near);
+      if(previous){
+        assert.ok(eye.distanceTo(previous.eye)<.04);
+        assert.ok(q.angleTo(previous.q)<.10);
+      }
+      previous={eye:eye.clone(),q:q.clone()};
+    }
+    assert.ok(stage.shared);
+    assert.equal(rig.zoom,.32);
+  } finally {stage.dispose();rocket.dispose();}
+});
 
 test('the three actual foot pad soles touch the planet at every compression, pole and camera angle',()=>{
   const rig=createRig(bodies),rocket=createRocket(),ship=new T.Scene();

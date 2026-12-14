@@ -454,6 +454,19 @@ function drillStages(){
   return steps;
 }
 
+for(const version of ['0.24.0','0.24.1'])test('v'+version+' full ice archive keeps all 80 records and the science balance on import',()=>{
+  const file=JSON.parse(drillStages().at(-1).text);
+  file.version=version;
+  const storage=memory(),client=storage.open();
+  assert.equal(client.preview(JSON.stringify(file)).version,version);
+  client.confirm();client.dispose();
+  const reloaded=storage.open();
+  assert.equal(Object.keys(file.records).length,80);
+  assert.equal(play(reloaded).r.balance,127);
+  assert.deepEqual(JSON.parse(reloaded.exportFile()).records,file.records);
+  reloaded.dispose();
+});
+
 test('N3/S1 / single ice transfers preserve a 0 m mark, partial views and both explicit judgments independently',()=>{
   const stages=drillStages(),target=memory(),before=JSON.parse(oldIce).records;
   assert.deepEqual(stages[2].status,[1,1,0,false,false]);

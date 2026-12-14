@@ -170,9 +170,10 @@ export function plate(k){
 const grains=[[32,28],[66,26],[23,54],[51,50],[75,59],[44,78]];
 export function grainPosition(i){return {x:grains[i][0],y:grains[i][1]}}
 export function grain(sample,i) {
-  const ice=sample.id==='drift'||sample.id==='prism';
+  const ice=sample.id==='drift'||sample.id==='prism'||sample.id==='rime';
   const shape=(i+Number(sample.key.split(':').at(-1)))%3;
   const mineral={
+    kiln:['玻璃断口','焊结层纹','尖角岩屑'],shoal:['细粉团聚体','细粒包层','棱角碎砾'],
     amber:['透亮砂粒','风蚀薄片','盐晶解理'],ochre:['棱角碎屑','平行薄层','柱状晶粒'],
     dune:['铁锈色砂粒','风蚀磨面','交错层纹'],caldera:['玻璃断口','气孔壁','玄武晶柱'],
     brine:['立方盐晶','蒸发薄层','针状石膏']

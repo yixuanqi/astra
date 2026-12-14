@@ -271,20 +271,21 @@ function build(scene){
   return {root,place,animate,dispose};
 }
 
-// The closest two sites on one world are over 3 u apart. A single reusable
-// model covers the whole near-ground view, even with all 24 sites occupied.
+// Survey footprints overlap on the small moons. Use the nearest anchor,
+// independent of construction order, and reuse the same model.
 export function createOutpostModel(scene){
   let model,placed;
   const axis=new V(),ray=new V(),offset=new V(),target=new V();
   function hide(){if(model)model.root.visible=false;}
   function update(network,body,normal,player,camera,time,motion){
-    let station;
+    let station,best=1.12**2;
     for(const s of network.stations){
-      if(s.id===body.id && axis.fromArray(s.anchor).distanceToSquared(normal)*body.radius**2<1.12**2){
-        station=s;break;
-      }
+      if(s.id!==body.id)continue;
+      const d2=axis.fromArray(s.anchor).distanceToSquared(normal)*body.radius**2;
+      if(d2<best){station=s;best=d2;}
     }
     if(!station){hide();return;}
+    axis.fromArray(station.anchor);
     model??=build(scene);
     if(placed!==station){
       model.place(body,station);

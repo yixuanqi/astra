@@ -1,5 +1,5 @@
 import {createPhotometry} from './galactic-survey.mjs';
-import {flightGalaxy as galaxy,flightSystems as systems,layoutId,systemAt} from './catalog.mjs';
+import {flightGalaxy as galaxy,flightSystems as systems,layoutId,systemAt,localTargets} from './catalog.mjs';
 import {arrivalLog} from './arrivals.mjs';
 import {bearing,triangulate,snapshot} from './deep-space.mjs';
 import {allFieldSites} from './field-research.mjs';
@@ -8,7 +8,7 @@ export const stageNames=Object.freeze({
   hidden:'未探测',anomaly:'异常信号',candidate:'候选天体',located:'已定位',surveyed:'已调查'
 });
 const remote=systems.slice(1);
-const hosts=new Map(remote.flatMap(s=>[s.id,...s.planets].map(id=>[id,s])));
+const hosts=new Map(remote.flatMap(s=>[s.id,...localTargets(s)].map(id=>[id,s])));
 const catalog=new Map(galaxy.map(b=>[b.id,b]));
 const host=id=>hosts.get(id);
 const body=id=>catalog.get(id);
@@ -28,7 +28,7 @@ export function createSurvey({discovery,field,deep,has,record,read,write,archive
   const pairedEvidence=id=>!body(id)?.generated&&allFieldSites.some(s=>s.id===id&&(field(s.key).sample||field(s.key).section));
   const studied=id=>info(id).scanned||info(id).landed||info(id).samples>0||pairedEvidence(id);
   const visited=s=>encounters.has(s.id)||arrivals.has(s.id)||info(s.id).seen||
-    s.planets.some(id=>info(id).seen||pairedEvidence(id));
+    localTargets(s).some(id=>info(id).seen||pairedEvidence(id));
   const independent=id=>encounters.get(host(id)?.id)?.independent===true;
   const fix=id=>id==='frost'?record('P3:frost')??null:null;
   const imaged=id=>!!record('S4:'+id);
@@ -37,7 +37,7 @@ export function createSurvey({discovery,field,deep,has,record,read,write,archive
     if(s?.generated)return visited(s)||(has('S4')&&light.solved(s.id));
     return !!s&&(visited(s)||imaged(id===s.id?s.planet:id));
   }
-  const surveyed=s=>studied(s.id)||s.planets.some(studied);
+  const surveyed=s=>studied(s.id)||localTargets(s).some(studied);
   function status(id){
     const s=host(id);
     if(!s)return id==='home'?'located':!body(id)?'hidden':studied(id)?'surveyed':'located';
@@ -68,7 +68,7 @@ export function createSurvey({discovery,field,deep,has,record,read,write,archive
     if(!s)return id==='home'?systems[0].name:discovery.name?.(id)??'';
     if(stage==='hidden')return '未探测';
     if(s.generated&&stage==='anomaly')return '未识别星光';
-    if(s.generated&&stage==='candidate')return id===s.id?'候选恒星':'候选行星';
+    if(s.generated&&stage==='candidate')return id===s.id?'候选恒星':body(id)?.satellite?'候选伴体':'候选行星';
     if(id==='gloam'&&stage==='anomaly')return '暗尘带';
     if(id==='gloam'&&stage==='candidate')return '复合热源';
     if(stage==='anomaly')return s.id==='cinder'?'微弱光斑':'微弱蓝光';
@@ -84,6 +84,7 @@ export function createSurvey({discovery,field,deep,has,record,read,write,archive
       if(stage==='anomaly')return '采集蓝、绿、红和近红外四个波段的星光。';
       if(stage==='candidate'&&id===s.id)return '拟合光谱以确定恒星温度和距离。';
       if(!resolved(id))return '飞抵星系或安装 S4 后可分辨行星。';
+      if(localTargets(s).length>s.planets.length)return '按 O 选择巨行星环绕或卫星着陆。抵达后按 M 可预览地标。';
       return '抵达后按 O 选择环绕，按 B 对准并按住 F 扫描。';
     }
     if(s.id==='gloam'){

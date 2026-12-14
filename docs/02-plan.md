@@ -2,6 +2,10 @@
 
 **后续开发入口**　[路线与当前接力点](40-roadmap.md) · [第一章《一滴海水》与宇宙设定（含剧透）](41-first-drop.md) · [自检矩阵与交接模板](42-agent-checks.md)。下方按版本记录已有模块。
 
+[巨行星的旅伴](51-satellites.md) · [catalog.mjs](../src/catalog.mjs) 在原始星区后追加三颗固定位置的伴随天体。星系局部列表用 `localTargets`，模拟和前哨用 `flightGalaxy`。地形、接触和调查共享 [relief.mjs](../src/relief.mjs) 的地表与 [field-research.mjs](../src/field-research.mjs) 的地标。[satellite-material.mjs](../src/satellite-material.mjs) 提供地貌材质。[satellite-science.mjs](../src/satellite-science.mjs) 从样本和剖面复核判读，[satellite-desk.mjs](../src/satellite-desk.mjs) 管理读图、标记和落点预览。见[三条实飞回放](../tests/satellites.mjs)。
+
+[星图与归航](50-atlas-return.md) · [atlas.mjs](../src/atlas.mjs) 根据当前星系、真实扫描距离与野外档案显示推荐和地标，复用机动面板预览。[atlas-fog.mjs](../src/atlas-fog.mjs) 在二维画布绘制可关闭的迷雾。[reentry.mjs](../src/reentry.mjs) 只为渲染提供救援过渡姿态。[camera.mjs](../src/camera.mjs) 与 [ground.mjs](../src/ground.mjs) 分段对齐前景、真实地形和船模投影。见[星图回放](../tests/atlas-explore.mjs)和[降落回放](../tests/landing-continuity.mjs)。
+
 [冰下世界](49-under-ice.md) · [ice-core.mjs](../src/ice-core.mjs)把层冰台中心孔与实际探测车位姿分开记录，按地标对、分层样本、B1 图、标记、层位判断、实际引用的旧图重建依赖。[ice-desk.mjs](../src/ice-desk.mjs)管理日志与科研舱的切换、导航预览和双场会话。[ice-art.mjs](../src/ice-art.mjs)绘制深度剖面，与已有显微仪共用环形轮廓。见[分层单测](../tests/ice-core.test.mjs)、[实飞与触控](../tests/ice-browser.mjs)及[跨星复核](../tests/ice-cross-browser.mjs)。
 
 [生命微光](48-faint-life.md) · [micro.mjs](../src/micro.mjs)按来源和粒号重放 B1 双场证据、气泡参照和玩家判断，引用中层原读数。[micro-desk.mjs](../src/micro-desk.mjs)管理显微、并列比对与缺证提示，[micro-art.mjs](../src/micro-art.mjs)绘制视野及可旋转的叠片。保留原有科研首测、奖励和物理步进。[专项回放](../tests/micro-browser.mjs)含[两份水样和叠片复测](../tests/micro-stack-browser.mjs)。

@@ -12,6 +12,8 @@ function ramp(lo,hi,value) {
 }
 export function hasRelief(body){
   if(!body)return false;
+  if(body.id==='kiln'||body.id==='shoal')return body.kind==='rock'&&body.radius===(body.id==='kiln'?5:3.2);
+  if(body.id==='rime')return body.kind==='rogue'&&body.radius===4.5;
   return body.id==='ochre'||body.id==='amber'||body.id==='dune'||body.id==='caldera' ? body.kind==='rock' && body.radius===8 :
     body.id==='drift'||body.id==='prism'||body.id==='brine' ? body.kind==='rogue' && body.radius===6.5 :
     body.id==='blue' && body.kind==='ocean' && body.radius===10;
@@ -21,7 +23,8 @@ export function reliefLimit(id){
   // Ochre's summit is at most .508, the ice rim .329, and the islands .37.
   return id==='ochre' ? .51 : id==='drift' ? .34 : id==='blue' ? .38 :
     id==='amber' ? .46 : id==='prism' ? .42 :
-    id==='dune' ? .42 : id==='caldera' ? .5 : id==='brine' ? .36 : 0;
+    id==='dune' ? .42 : id==='caldera' ? .5 : id==='brine' ? .36 :
+    id==='kiln' ? .39 : id==='rime' ? .38 : id==='shoal' ? .40 : 0;
 }
 
 // Chord distances, so relief remains continuous through the poles. A volcanic
@@ -100,14 +103,45 @@ const remoteSites=[
   ['brine',3,tiers.center,'潮痕阶地'],
   ['brine',4,lagoon.center,'雾心盐湖']
 ];
+// The three low sites face their respective interstellar ports. The rim,
+// ray, adjacent ice sheets and rubble saddle can all be reached by driving.
+const impact=frame([12,-44,39],5),ejecta=impact.offset(2.6,0);
+const crack=frame([-6,49,40],4.5),suture=frame(crack.offset(2.26,.08),4.5),sheet=crack.offset(-2.33,-.26);
+const hollowDust=frame([-23,-62,4],3.2);
+const talus=frame(hollowDust.offset(-1.92,.12),3.2),saddle=frame(hollowDust.offset(2.11,.15),3.2);
+export const satelliteTerrainSites=Object.freeze([
+  ['kiln',2,impact.center,'熔镜洼'],
+  ['kiln',3,impact.offset(-1.25,0),'碎冠环'],
+  ['kiln',4,ejecta,'星芒坡'],
+  ['rime',2,crack.center,'断蓝谷'],
+  ['rime',3,suture.center,'合拢脊'],
+  ['rime',4,sheet,'平光原'],
+  ['shoal',2,hollowDust.center,'聚砂坳'],
+  ['shoal',3,talus.center,'滚石岸'],
+  ['shoal',4,saddle.center,'双丘鞍']
+].map(([id,kind,normal,name])=>Object.freeze({id,kind,normal:Object.freeze(normal),name})));
 export const allTerrainSites=Object.freeze([...terrainSites,...remoteSites.map(([id,kind,normal,name])=>
-  Object.freeze({id,kind,normal:Object.freeze(normal),name}))]);
+  Object.freeze({id,kind,normal:Object.freeze(normal),name})),...satelliteTerrainSites]);
 
 // Zero designates the datum surface. Higher codes are specific to each
 // world, and can reuse a height already computed for terrain or the wheels.
 export function terrainKind(id,n,h=reliefHeight(id,n)){
   if(!(h>0))return 0;
   const x=n[0],y=n[1],z=n[2];
+  if(id==='kiln'){
+    const d=chord(x,y,z,impact.center,5);
+    return d<.74?2:d<1.93?3:d<3.52?4:1;
+  }
+  if(id==='rime'){
+    if(chord(x,y,z,crack.center,4.5)<1.09)return 2;
+    if(chord(x,y,z,suture.center,4.5)<1.05)return 3;
+    return chord(x,y,z,sheet,4.5)<1.04?4:1;
+  }
+  if(id==='shoal'){
+    if(chord(x,y,z,hollowDust.center,3.2)<.95)return 2;
+    if(chord(x,y,z,talus.center,3.2)<1.02)return 3;
+    return chord(x,y,z,saddle.center,3.2)<1.21?4:1;
+  }
   if(id==='amber'){
     if(chord(x,y,z,wall.center,8)<1.86)return 3;
     if(chord(x,y,z,salt,8)<1.64)return 4;
@@ -462,7 +496,90 @@ function brine(x,y,z){
   return h;
 }
 
+// Melt pools on the floor, a broken annular crest outside, then fingers
+// of ejecta. The azimuth is used only on an annulus where it is defined.
+function kiln(x,y,z){
+  const grain=.5+.25*cos(26*x-19*y+16*z)+.25*sin(31*y+15*z);
+  const plates=.5+.5*sin(9*z-7*x+1.8*cos(8*y));
+  const base=.036+.077*grain+.111*plates;
+  const d=chord(x,y,z,impact.center,5);
+  if(d>=3.92)return base;
+  const u=5*dot(x,y,z,impact.east),v=5*dot(x,y,z,impact.north);
+  const gap=ramp(.52,1.01,v)*(1-ramp(.24,.81,abs(u-.19)));
+  const rim=ramp(.39,.94,d)*(1-ramp(1.58,2.21,d));
+  let h=.039+.005*grain+.333*rim*(1-.65*gap);
+  if(d>1.66){
+    const ray=.5+.5*cos(16*Math.atan2(v,u)+.35*sin(2*d));
+    const tail=.036+.185*ray*(1-.47*ramp(2.14,3.56,d))+.048*grain;
+    h+=(tail-h)*ramp(1.66,2.20,d);
+    // The distal apron flattens where material from adjacent rays meets.
+    h+=(.147+.005*grain-h)*(1-ramp(.32,.61,chord(x,y,z,ejecta,5)));
+  }
+  return h+(base-h)*ramp(3.23,3.92,d);
+}
+
+// Tension leaves a recessed fracture, compression stacks two plates.
+// The transverse cuts end gradually instead of mirroring at the antipode.
+function rime(x,y,z){
+  const grain=.5+.25*cos(19*x+13*z)+.25*sin(17*y-8*z);
+  const slab=.5+.5*cos(8*x-7*y+sin(11*z));
+  let h=.044+.086*grain+.115*slab*ramp(.08,.73,abs(sin(22*y+12*x+sin(5*z))));
+  const trough=chord(x,y,z,crack.center,4.5);
+  if(trough<1.86){
+    const v=4.5*dot(x,y,z,crack.north);
+    const u=4.5*dot(x,y,z,crack.east)-.10*sin(2.4*v);
+    const cut=.032+.006*grain+.212*ramp(.33,.76,abs(u))+.125*ramp(.4,1.04,abs(v));
+    h+=(cut-h)*(1-ramp(.86,1.86,trough));
+  }
+  const ridge=chord(x,y,z,suture.center,4.5);
+  if(ridge<1.69){
+    const v=4.5*dot(x,y,z,suture.north);
+    const u=4.5*dot(x,y,z,suture.east)-.08*sin(3.2*v);
+    const stack=.064+.008*grain+(.122*(1-ramp(.72,1.06,abs(u)))+
+      .178*(1-ramp(.32,.63,abs(u))))*(1-.62*ramp(.62,1.24,abs(v)));
+    h+=(stack-h)*(1-ramp(.79,1.69,ridge));
+  }
+  const plain=chord(x,y,z,sheet,4.5);
+  if(plain<1.42){
+    const plate=.156+.003*grain+.114*ramp(.56,.89,plain);
+    h+=(plate-h)*(1-ramp(.92,1.42,plain));
+  }
+  return h;
+}
+
+// Two lobes of an irregular rubble pile. Fines settle in a low hollow;
+// the higher exposed shoulder breaks into several short shelves.
+function shoal(x,y,z){
+  const grains=.5+.25*sin(19*x-9*z)+.25*cos(17*y-15*x);
+  const ridge=.5+.5*cos(4*x-3*y+1.63*sin(3*z));
+  const scarp=abs(sin(7*y+2*z+cos(9*x)));
+  let h=.032+.158*ridge+.072*grains+.069*ramp(.24,.79,scarp);
+  const floor=chord(x,y,z,hollowDust.center,3.2);
+  if(floor<1.37){
+    const basin=.026+.004*grains+.154*ramp(.34,.97,floor);
+    h+=(basin-h)*(1-ramp(.86,1.37,floor));
+  }
+  const bank=chord(x,y,z,talus.center,3.2);
+  if(bank<1.61){
+    const u=3.2*dot(x,y,z,talus.east),v=3.2*dot(x,y,z,talus.north);
+    const step=bank+.041*sin(7*u)+.046*sin(9*v);
+    const face=.044+.009*grains+.172*(1-ramp(.39,.73,step))+.138*(1-ramp(.79,1.21,step));
+    h+=(face-h)*(1-ramp(.76,1.61,bank));
+  }
+  const neck=chord(x,y,z,saddle.center,3.2);
+  if(neck<1.64){
+    const u=3.2*dot(x,y,z,saddle.east),v=3.2*dot(x,y,z,saddle.north);
+    const lobes=.151+.008*grains+.228*ramp(.32,.87,abs(u))*(1-ramp(.092,.78,abs(v)))-
+      .128*ramp(.34,.82,abs(v));
+    h+=(lobes-h)*(1-ramp(1.03,1.64,neck));
+  }
+  return h;
+}
+
 function sample(id,x,y,z,legacy=false) {
+  if(id==='kiln')return kiln(x,y,z);
+  if(id==='rime')return rime(x,y,z);
+  if(id==='shoal')return shoal(x,y,z);
   if(id==='amber')return amber(x,y,z);
   if(id==='prism')return prism(x,y,z);
   if(id==='dune')return dune(x,y,z);
@@ -483,7 +600,8 @@ export function legacyReliefHeight(id,n){
 // of a radial graph is radial minus its intrinsic slope in each direction.
 export function reliefNormal(id,n,out=[]){
   const x=n[0],y=n[1],z=n[2];
-  const r=id==='blue'?10:id==='drift'||id==='prism'||id==='brine'?6.5:8;
+  const r=id==='blue'?10:id==='drift'||id==='prism'||id==='brine'?6.5:
+    id==='kiln'?5:id==='rime'?4.5:id==='shoal'?3.2:8;
   const step=.001/r,c=1/sqrt(1+step*step),s=c*step;
   const nearPole=abs(y)>.9;
   const l=1/sqrt(nearPole?y*y+x*x:x*x+z*z);

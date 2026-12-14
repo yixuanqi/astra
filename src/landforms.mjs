@@ -1,3 +1,4 @@
+import {terrainKind} from './relief.mjs';
 import {canyonHome,canyonRocks} from './rock.mjs';
 import {bayReefs,echoBayNormal,archCenter,archSpan,bayRight} from './echo-bay.mjs';
 
@@ -15,7 +16,8 @@ function scramble(a) {
 // Under-wheel relief, also sampled by the surface material. No time input:
 // waves move over the sand and the ice beneath a stopped rover stays still.
 export function terrainHeight(id,normal) {
-  const ice=id==='drift'||id==='prism'||id==='brine', R=ice?6.5:id==='blue'?10:8;
+  const ice=id==='drift'||id==='prism'||id==='brine'||id==='rime';
+  const R=id==='kiln'?5:id==='rime'?4.5:id==='shoal'?3.2:ice?6.5:id==='blue'?10:8;
   const x=normal[0]*R,y=normal[1]*R,z=normal[2]*R;
   return (ice?.0014:.0008)*(.65*Math.sin(32*x+43*y-54*z)*Math.cos(39*x-25*y+17*z)
     +.35*Math.sin(92*x-68*y-41*z));
@@ -57,7 +59,7 @@ export function eachFormation(body,normal,home,range,visit) {
   const R=body.radius;
   const ice=body.kind==='rogue' || body.id==='drift' || body.id==='prism' || body.id==='brine';
   const reserved=home ? Math.cos(.26/R) : 2;
-  if(body.id==='amber'||body.id==='prism'||body.system==='gloam'){
+  if(body.id==='amber'||body.id==='prism'||body.system==='gloam'||body.satellite){
     // The same cap query provides the collision cylinders and the map.
     // Keep the landing ramp clear even for a player-chosen landing point.
     const ridges=body.id==='caldera',sparse=body.id==='brine'||body.id==='dune';
@@ -65,6 +67,20 @@ export function eachFormation(body,normal,home,range,visit) {
       if(home&&x*home[0]+y*home[1]+z*home[2]>reserved)return;
       const size=((id>>>8)&255)/256,angle=TAU*(id>>>16)/65536;
       const chance=(id&255)/256;
+      if(body.satellite){
+        // Angular blocks concentrate on Shoal's talus. The smoother melt
+        // hollow, level ice and fine dust pocket have smaller, sparser rocks.
+        const region=terrainKind(body.id,[x,y,z]);
+        const flat=ice?region===4:region===2;
+        const coarse=region===3;
+        if(chance>(flat?.29:coarse?.70:.54))return;
+        const slabChance=flat ? 0 : coarse ? .36 : .13;
+        const kind=chance<slabChance ? 6 : chance<.25 ? 1 : 0;
+        const radius=flat?.011+.009*size:kind===6?.044+.033*size:.017+.021*size;
+        // On the ice the compressed slabs all trend along the same rift.
+        visit(x,y,z,radius,id,kind,ice?.45*(size-.5):angle);
+        return;
+      }
       if(chance>(ice?.62:.5))return;
       const kind=chance<(ridges?.20:ice?.17:.078)?6:chance<(ridges?.31:ice?.42:.19)?1:0;
       const radius=kind===6?.045+.035*size:kind===1?.012+.013*size:.023+.025*size;

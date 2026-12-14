@@ -227,7 +227,7 @@ export function createWorld(bodies) {
       // existing distant-light batch. Keep the flight catalogue untouched.
       outer.push({level:distant.detail.get(body)});
     } else if (body.kind === 'ocean' || body.kind === 'rogue' || body.kind === 'rock') {
-      const relief=addSurface(scene,body,shared,byId.get(body.system));
+      const relief=addSurface(scene,body,shared,byId.get(body.system),byId.get(body.parent));
       if(relief)terrain.push(relief);
     }
     else if (body.kind === 'belt') {

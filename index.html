@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="./src/strata.css">
   <link rel="stylesheet" href="./src/micro.css">
   <link rel="stylesheet" href="./src/ice.css">
+  <link rel="stylesheet" href="./src/satellite.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -281,6 +282,7 @@
           <div><small id="starStage"></small><h2 id="starName"></h2><div id="starDistance"></div></div>
         </div>
         <div id="starMembers" role="group" aria-label="同组天体"></div>
+        <div id="starSites" role="group" aria-label="地标与降落预览" hidden></div>
         <div id="starFacts" hidden></div>
         <div id="starActions">
           <button id="starDetails" aria-expanded="false" aria-controls="starFacts">详情</button>
@@ -293,7 +295,7 @@
           <button id="globalMap" title="显示全域 (0)" aria-label="显示全域">
             <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
-          <button id="localMap" title="回到飞船" aria-label="回到飞船">
+          <button id="localMap" title="放大飞船周围" aria-label="放大飞船周围">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M2 12h4m12 0h4M12 2v4m0 12v4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
           </button>
           <button id="starOut" aria-label="缩小星图">−</button>
@@ -303,6 +305,11 @@
         <div id="legend"></div>
       </div>
       <div id="chartHint">拖动平移　·　滚轮缩放　·　双击聚焦</div>
+      <div id="starTools">
+        <button id="starFog" aria-pressed="true" title="切换探索迷雾，保留扫描进度">迷雾</button>
+        <button id="starGuide" aria-expanded="false" aria-controls="starDestinations">去哪里</button>
+      </div>
+      <aside id="starDestinations" aria-label="探索推荐" hidden></aside>
     </section>
     <section id="routes" hidden></section>
     <section id="planner">

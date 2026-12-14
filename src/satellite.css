@@ -1,0 +1,82 @@
+#research #openSatellites{
+  width:100%;min-height:46px;margin:0 0 12px;padding:9px 13px;
+  background:linear-gradient(112deg,#214155,#132435 80%);border-color:#6bdece66;color:#baf0eb;font-size:13px
+}
+#openSatellites b{font-weight:500;white-space:nowrap}
+#openSatellites span{margin-left:auto;text-align:right}
+#satelliteDesk{
+  width:min(1060px,100%);padding:18px 0 26px;margin:auto;font-variant-numeric:tabular-nums;
+  --moon:#ffcb92;--night:#0a1a2bed
+}
+#satelliteDesk[data-body=rime]{--moon:#95eafa}
+#satelliteDesk[data-body=shoal]{--moon:#e6c6ac}
+.moonBar,.moonBar>div,.moonIntro,.moonReadings,.moonGraph label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.moonBar{flex-wrap:wrap}
+#satelliteDesk button{min-height:42px;font-size:14px;padding:5px 13px;line-height:1.45}
+#satelliteDesk button:disabled{opacity:.55;cursor:default}
+#satelliteDesk button[aria-pressed=true]{color:var(--moon);border-color:var(--moon);background:#1d374e;opacity:1}
+#satelliteDesk .labPrimary{background:var(--moon);color:#051022;font-weight:600;border-color:transparent}
+.moonIntro{padding:12px 0;gap:13px}
+.moonIntro>div{flex:1}
+#moonPortrait{width:82px;height:auto}
+.moonIntro span,.moonUnknown span{font-size:13px;color:var(--moon);letter-spacing:.08em}
+#research .moonIntro h2{font-size:clamp(19px,1.7vw,25px);margin:5px 0 0;letter-spacing:.045em}
+#satelliteDesk p{font-size:14px;line-height:1.7;margin:8px 0 12px;color:#c3d7e9}
+.moonUnknown,.moonColumns>section{
+  min-width:0;border:1px solid var(--edge);border-radius:18px;background:var(--night);padding:18px 20px
+}
+.moonUnknown{
+  width:min(100%,550px);margin:clamp(14px,10vh,122px) auto;padding:clamp(18px,4vw,44px);
+  background:radial-gradient(ellipse at 80% -30%,#265278c7,transparent 74%),#0a1b2de0
+}
+.moonUnknown button{margin-top:18px}
+.moonColumns{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:16px}
+#research .moonColumns h3{margin:15px 0 5px;font-size:16px;color:#e7f7ff}
+#research .moonColumns h3:first-child{margin:0 0 10px}
+.moonSites,.moonMarks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.moonSite{display:flex;flex-direction:column;gap:3px;background:#13283b;border-radius:10px;padding:10px}
+.moonSite span,.moonSite small{font-size:12px;color:#b7cbdf}
+.moonSite strong{color:var(--trace);font-size:14px;font-weight:500}
+.moonSite b{color:white;font-size:16px;font-weight:600}
+.moonSite small{margin-bottom:auto}
+#satelliteDesk .moonSite button{min-height:38px;background:#18354e;font-size:13px;padding:3px 0;margin-top:4px}
+.moonGraph{border-top:1px solid var(--edge);padding:10px 0 0}
+#satelliteDesk #moonPlot{display:block;width:100%;height:auto;stroke:none;overflow:visible}
+.moonGrid path{stroke:#34506a;stroke-width:1;stroke-dasharray:4 4;fill:none}
+.moonGrid text{fill:#a6c4d9;font:12px ui-monospace,monospace;stroke:none}
+.moonGraph label{color:#b7d2e5;font-size:13px;margin-top:7px}
+#moonTrace{display:block;width:100%;margin:0;height:34px;accent-color:var(--moon);touch-action:pan-y}
+.moonReadings{font-size:13px}
+#satelliteDesk .moonMarks button{padding-inline:3px}
+.moonChoices{display:grid;gap:7px}
+#satelliteDesk .moonChoices button{justify-content:flex-start;text-align:left;white-space:normal}
+#satelliteDesk #moonVerify{width:100%;margin-top:14px}
+#satelliteDesk #moonFeedback{color:var(--moon);font-size:13px;margin:10px 0 0}
+#moonFeedback:focus-visible{outline:1px solid var(--moon);outline-offset:3px}
+@media(max-width:940px){
+  .moonColumns{gap:9px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+  .moonColumns>section{padding:14px 12px}
+  .moonSite{padding:9px 7px}
+  .moonMarks,.moonSites{gap:5px}
+  #satelliteDesk button{padding:5px 9px;font-size:13px}
+}
+@media(max-width:798px){
+  .moonColumns{display:flex;flex-direction:column}
+  #satelliteDesk{width:min(100%,590px);padding:10px 0 15px}
+  #satelliteDesk button,#satelliteDesk .moonSite button{min-height:44px}
+  #satelliteDesk p{font-size:13px}
+  #moonPortrait{width:58px}
+  .moonIntro{gap:7px}
+  .moonIntro span{font-size:12px;letter-spacing:.02em}
+}
+@media(max-width:500px){
+  .moonBar>div{width:100%;gap:5px}
+  .moonBar>div button{flex:1}
+  #satelliteDesk button{padding-inline:5px}
+  #research .moonIntro h2{font-size:17px}
+  #moonPortrait{display:none}
+  .moonColumns>section{padding:12px 9px}
+  .moonSite{padding:7px 4px}
+  .moonSite strong,.moonSite b{font-size:13px;letter-spacing:0}
+  .moonSite span,.moonSite small,.moonReadings{font-size:11px}
+}

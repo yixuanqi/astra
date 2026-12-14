@@ -230,6 +230,8 @@ export function createGroundStage(bodies,rocket,ship){
   const landingUp=new V(),wheelUp=new V(),slope=[];
   const base=new Q(),view=new Q(),q=new Q(),m=new T.Matrix4(),h=[],n=[],homeN=[];
   let active=false,shared=false,water;
+  // 0..1 aligns the flight overlay, 1..2 settles the depth-tested model.
+  let arrivalPhase=0,arrivalAltitude=0,arrivalTime=-Infinity;
   function surfaceFrame(normal,heading,out) {
     back.fromArray(heading).negate();
     right.crossVectors(normal,back).normalize();
@@ -237,6 +239,11 @@ export function createGroundStage(bodies,rocket,ship){
     return out.setFromRotationMatrix(m.makeBasis(right,normal,back));
   }
   function reset(){
+    arrivalPhase=0;
+    arrivalTime=-Infinity;
+    hide();
+  }
+  function hide(){
     tracks.reset();bay.hide();
     outposts.hide();
     water?.hide();
@@ -246,6 +253,21 @@ export function createGroundStage(bodies,rocket,ship){
       root.position.set(0,0,0);root.scale.setScalar(1);root.quaternion.identity();root.visible=true;
     }
     shared=active=false;
+  }
+  function keepAboveGround(camera,body,parked){
+    tmp.subVectors(camera.position,center);
+    const radius=tmp.length();
+    const floor=body.radius+reliefHeight(body.id,tmp.normalize().toArray(n))+.009;
+    if(radius>=floor)return;
+    camera.position.copy(center).addScaledVector(tmp,floor);
+    // During the handoff the interpolated attitude is authoritative. A
+    // lookAt here can abruptly flip a backwards-facing camera by 180°.
+    if(parked){
+      tmp.copy(camera.up);
+      camera.up.copy(normal);
+      camera.lookAt(look);
+      camera.up.copy(tmp);
+    }
   }
   function update(s,rig,r,tier,motion,photo,show){
     const camera=rig.camera;
@@ -257,38 +279,85 @@ export function createGroundStage(bodies,rocket,ship){
       tmp.normalize();
       const gap=radial-reliefHeight(b.id,tmp.toArray(n));
       if(gap>=alt)continue;
-      if(gap>=.7){
-        // Keep the same arch visible on approach while the nearby detail
-        // meshes elsewhere remain culled above the cloud layer.
-        if(b.id!=='blue' && b.id!=='ochre')continue;
-        if(tmp.dot(dir.fromArray(b.id==='ochre'?canyonHome:echoBayNormal))<.958)continue;
-      }
       body=b;alt=gap;
     }
     s.groundWeight=0;
     if(!body){
-      if(active)reset();
+      arrivalPhase=0;
+      arrivalTime=-Infinity;
+      if(active)hide();
+      return;
+    }
+    center.fromArray(body.position);
+    home.fromArray(s.position).sub(center).normalize();
+    home.toArray(homeN);
+    const external=!rig.cockpit || photo || r;
+    let phase;
+    if(s.retreat){
+      // Withdraw from the last visible pose over the whole rescue path.
+      // Replaying only the .62 u descent window would whip the camera
+      // around in the first fraction of a rapid climb.
+      const span=Math.max(.01,recoveryConfig.localHeight-arrivalAltitude);
+      const progress=clamp(Math.max((alt-arrivalAltitude)/span,s.retreatProgress??0),0,1);
+      phase=external?arrivalPhase*(1-progress):0;
+    }else{
+      // A fast pass has too little time for a landing shot. Ignore outward
+      // radial speed on launch but include lateral speed on grazing passes.
+      dir.fromArray(s.velocity);
+      const speed=dir.addScaledVector(home,-Math.max(0,dir.dot(home))).length();
+      const allowance=1-smoothstep(speed,flightConfig.touchdownSpeed,recoveryConfig.hardNormal);
+      const approach=2-smoothstep(alt,.62,1.6)-smoothstep(alt,.08,.62);
+      phase=external?Math.min(approach,2*allowance):0;
+      // At a skim the physics drops the inward velocity and a fraction
+      // of lateral speed in one tick. Let the shot catch up on simulation
+      // time, including the brief settling period after heavy braking.
+      const elapsed=s.time-arrivalTime;
+      if(!r && (s.sliding || (s.landed && s.contact?.kind==='skim')) && elapsed>=0){
+        phase=Math.min(phase,arrivalPhase+2.4*elapsed);
+      }
+      arrivalPhase=phase;
+      arrivalAltitude=alt;
+      arrivalTime=s.time;
+    }
+    const weight=Math.max(0,phase-1);
+    const groundRadius=body.radius+reliefHeight(body.id,homeN);
+    const scale=landingScale(groundRadius);
+    // A telephoto lens needs an excessively long chase arm. Ease back
+    // to the normal flight lens while aligning, then honour surface zoom.
+    if(phase>0 && phase<2 && camera.fov<56){
+      camera.fov=lerp(camera.fov,56,Math.min(1,phase));
+      camera.updateProjectionMatrix();
+    }
+    const tangent=Math.tan(degToRad(camera.fov*.5));
+    const halfHeight=rig.chase.position.length()*scale*Math.tan(degToRad(rig.chase.fov*.5));
+    const d=halfHeight/tangent,lift=rig.chase.projectionMatrix.elements[9]*halfHeight;
+    if(phase>0 && !weight){
+      camera.position.addScaledVector(offset.set(0,lift,d).applyQuaternion(camera.quaternion),phase);
+      rig.alignChase(phase,d/scale,lift/scale);
+      keepAboveGround(camera,body,false);
+    }
+    // The offset begins above the detail meshes. Keep the arch and canyon
+    // visible at their previous ranges without drawing other terrain early.
+    const detail=alt<.7 || ((body.id==='blue'||body.id==='ochre') &&
+      home.dot(dir.fromArray(body.id==='ochre'?canyonHome:echoBayNormal))>=.958);
+    if(!detail && !weight){
+      if(active)hide();
       return;
     }
     active=true;
-    center.fromArray(body.position);
     root.position.fromArray(s.position);
-    home.subVectors(root.position,center).normalize();
     normal.copy(home);
     if(r)normal.fromArray(r.normal);
     const submerged=body.id==='blue' && r?.dive?.depth>0;
-    terrain.root.visible=!submerged;
-    home.toArray(homeN);
+    terrain.root.visible=detail && !submerged;
     if(!submerged){
       water?.hide();
-      terrain.update(body,normal.toArray(n),homeN,s.time,tier,alt,motion);
+      if(detail)terrain.update(body,normal.toArray(n),homeN,s.time,tier,alt,motion);
     }
     tracks.draw(r,body);
     gear.update(r,body,center,normal,motion,show && !submerged);
-    const weight=1-smoothstep(alt,.08,.62);
-    const external=!rig.cockpit || photo || r;
-    if(!weight || !external){
-      if(shared)reset();
+    if(!weight){
+      if(shared)hide();
       active=true;
       root.position.set(0,0,0);
       car.root.visible=imprint.visible=false;
@@ -299,9 +368,7 @@ export function createGroundStage(bodies,rocket,ship){
     // projected size and screen offset. At contact it matches the support
     // triangle exactly. Both cases depth-test against the actual planet.
     if(!shared){scene.add(root);shared=true;}
-    const groundRadius=body.radius+reliefHeight(body.id,homeN);
     landingUp.fromArray(reliefNormal(body.id,homeN,slope));
-    const scale=landingScale(groundRadius);
     root.scale.setScalar(scale);
     root.visible=show;
     s.groundWeight=weight;
@@ -315,9 +382,6 @@ export function createGroundStage(bodies,rocket,ship){
     }
     q.copy(rig.chase.quaternion).invert().premultiply(camera.quaternion);
     root.quaternion.copy(q).slerp(base,weight);
-    const tangent=Math.tan(degToRad(camera.fov*.5));
-    const d=rig.chase.position.length()*scale*Math.tan(degToRad(19.5))/tangent;
-    const shift=-rig.chase.projectionMatrix.elements[9];
     const sea=body.kind==='ocean' && groundRadius===body.radius;
     imprint.visible=(!!s.landed || !!s.sliding) && show && !submerged;
     if(imprint.visible){
@@ -389,22 +453,11 @@ export function createGroundStage(bodies,rocket,ship){
     if(weight<1){
       // Interpolate around the hull, never through it on a steep descent.
       look.lerp(root.position,1-weight);
-      offset.set(0,lerp(-shift*tangent*d,0,weight),lerp(d,cameraRange,weight));
+      offset.set(0,lerp(lift,0,weight),lerp(d,cameraRange,weight));
     }else offset.set(0,0,cameraRange);
     camera.position.copy(look).add(offset.applyQuaternion(camera.quaternion));
     // Looking uphill with a low chase camera must not put the eye inside the ridge.
-    if(!submerged){
-      tmp.subVectors(camera.position,center);
-      const radius=tmp.length();
-      const floor=body.radius+reliefHeight(body.id,tmp.normalize().toArray(n))+.009;
-      if(radius<floor){
-        camera.position.copy(center).addScaledVector(tmp,floor);
-        tmp.copy(camera.up);
-        camera.up.copy(normal);
-        camera.lookAt(look);
-        camera.up.copy(tmp);
-      }
-    }
+    if(!submerged)keepAboveGround(camera,body,weight===1);
     camera.fov=fov;
     camera.near=lerp(camera.near,.0018,weight);
     camera.updateProjectionMatrix();
@@ -432,7 +485,10 @@ export function createGroundStage(bodies,rocket,ship){
     fill.intensity=sea?1.49:1.82;
     sun.color.set(submerged?0x8aecff:body.id==='amber'?0xffd59a:body.id==='prism'?0xc7e9ff:body.id==='ochre'?0xffdeb9:0xffead2);
     rim.color.set(submerged?0xa2f8ec:body.id==='amber'?0xffa54a:body.id==='prism'?0xce95ff:body.id==='ochre'?0xffbd89:0x95d9ff);
-    if(body.system==='gloam'){
+    if(body.satellite){
+      sun.color.set(body.id==='rime'?0xe6faff:body.id==='kiln'?0xffd8b4:0xffebc6);
+      rim.color.set(body.id==='rime'?0x64dbff:body.id==='kiln'?0xff814f:0xe9b781);
+    }else if(body.system==='gloam'){
       sun.color.set(body.id==='brine'?0xd7fff5:body.id==='dune'?0xffd3ab:0xffc8a9);
       rim.color.set(body.id==='brine'?0x69f5d9:body.id==='dune'?0xff854c:0xff4739);
     }

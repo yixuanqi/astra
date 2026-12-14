@@ -1,4 +1,4 @@
-import {galaxy,systems} from './catalog.mjs';
+import {flightGalaxy as galaxy,flightSystems as systems} from './catalog.mjs';
 import {chartArt,starfield} from './stellar-art.mjs';
 import {stationRules,studyReward} from './outposts.mjs';
 
@@ -68,7 +68,11 @@ function chart(){
     stars??=starfield();stars(c,w,h,0,0);
     if(!groups.length)return;
     const r=Math.max(8,Math.min(78,h*.18,w*.13)*(groups.length===1?1.45:groups.length===2?.88:.62));
-    const nodes=layouts[groups.length].map(([x,y])=>[x*w,y*h]);
+    const points=layouts[groups.length]??groups.map((_,i)=>{
+      const a=2*Math.PI*i/groups.length-Math.PI/2;
+      return [.5+.39*Math.cos(a),.45+.32*Math.sin(a)];
+    });
+    const nodes=points.map(([x,y])=>[x*w,y*h]);
     const point=key=>nodes[groups.findIndex(g=>g.stations.some(s=>s.key===key))];
     const tau=2*Math.PI;
     // Put opposite directions on opposite arcs. Automated links without

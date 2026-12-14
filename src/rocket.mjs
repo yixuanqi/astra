@@ -442,7 +442,10 @@ export function createRocket() {
       u.uFlamePower.value = power;
       u.uFlameStretch.value = (.33 + power * (1.12 + .63*cruise + .05*Math.sin(t*22))) * (flame === flames[0] ? 1 : .95);
     }
-    light.intensity = (.38 + .24*cruise) * power * flicker;
+    // Point-light range and inverse-square intensity are world units,
+    // independent of the model's scale change at the terrain handoff.
+    light.distance = 2.1 * root.scale.x;
+    light.intensity = (.38 + .24*cruise) * power * flicker * root.scale.x**2;
     flames[0].material.uniforms.uColorTop.value.setRGB(1-.72*cruise,.42+.26*cruise,.13+.87*cruise);
     flames[0].material.uniforms.uColorTip.value.setRGB(.89-.78*cruise,.10+.29*cruise,.08+.92*cruise);
     ember.color.setRGB(.035 + power * .965, .025 + power * .875, .036 + power * .6);

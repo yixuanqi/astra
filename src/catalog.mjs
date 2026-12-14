@@ -141,7 +141,23 @@ export const galaxy=[...bodies,
 export function generateSector(seed){return createSector(seed,systems,galaxy)}
 export const sector=generateSector();
 export const flightSystems=Object.freeze([...systems,...sector.systems]);
-export const flightGalaxy=Object.freeze([...galaxy,...sector.bodies]);
+// Keep the seeded 54-object catalogue byte-for-byte reproducible. These
+// authored stops occupy fixed positions in the same inertial frame as their
+// primaries. Their parent field expresses a relationship, not orbital motion.
+export const satellites=Object.freeze([
+  {id:'kiln',name:'玄烬',signal:'琥珀色微光',type:'岩质卫星',system:'gx01',parent:'gx01a',kind:'rock',
+    position:[7026,791,-1535],axis:[.24,1,-.41],radius:5,mu:2.6,scanRange:39,color:'#ffad73',
+    phenomenon:'环形洼地和放射纹',note:'弧形高地围住一片平滑洼地。沿浅色条纹向外走，观察熔融物和岩屑的位置。'},
+  {id:'rime',name:'镜隙',signal:'冰蓝色微光',type:'冰卫星',system:'gx02',parent:'gx02a',kind:'rogue',
+    position:[-782,-1500,7100],axis:[-.37,1,.22],radius:4.5,mu:2,scanRange:38,color:'#94eaff',
+    phenomenon:'冰裂谷与褶皱脊',note:'蓝色裂谷旁有一排明亮冰脊。对照谷底、脊顶和远处的平冰，寻找冰层受力的痕迹。'},
+  {id:'shoal',name:'砾舟',signal:'灰褐色微光',type:'碎石堆小天体',system:'gx03',parent:'gx03a',kind:'rock',
+    position:[-5572,-566,-4346],axis:[.61,1,.33],radius:3.2,mu:1,scanRange:32,color:'#d2b899',
+    phenomenon:'双丘与低地积尘',note:'两座低丘之间散布大小不一的碎块。坡脚和低洼处的颗粒会一样粗吗？'}
+].map(b=>Object.freeze({...b,satellite:true,group:b.id,lightFrom:b.system,
+  axis:Object.freeze(b.axis),position:Object.freeze(b.position)})));
+export const flightGalaxy=Object.freeze([...galaxy,...sector.bodies,...satellites]);
+export const localTargets=s=>s.planets.concat(satellites.filter(b=>b.system===s.id).map(b=>b.id));
 export function systemAt(point){
   for(let i=1;i<flightSystems.length;i++){
     const p=flightSystems[i].position;

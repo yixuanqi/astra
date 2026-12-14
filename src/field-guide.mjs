@@ -1,10 +1,10 @@
-import {galaxy} from './catalog.mjs';
+import {flightGalaxy} from './catalog.mjs';
 import {reliefHeight,terrainKind,allTerrainSites} from './relief.mjs';
 
 // A section is identified by its position AND heading. Reconstruct it
 // from that frame when reopening the book, never from a persisted label,
 // browser pixel data, the current camera or its active mesh resolution.
-const worlds=new Map(galaxy.filter(b=>allTerrainSites.some(s=>s.id===b.id)).map(b=>[b.id,b]));
+const worlds=new Map(flightGalaxy.filter(b=>allTerrainSites.some(s=>s.id===b.id)).map(b=>[b.id,b]));
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const unit=p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)&&Math.abs(Math.hypot(...p)-1)<1e-6;
 const regions={
@@ -56,6 +56,27 @@ const regions={
     ['碧盐浅滩','盐壳向北逐渐加厚，露出一道弯曲的旧岸线。湿滑的浅滩上要提早制动。'],
     ['潮痕阶地','湖水褪去后留下三道平行的阶坎。横穿旧岸线观察盐层的高度变化。'],
     ['雾心盐湖','低平的盐壳可以行车。壳下积存了浓卤，四周有两圈倾斜的堤岸。']
+  ],
+  kiln:[
+    ['岩壳基底','测高基准位于这片岩层下方。'],
+    ['斑岩台地','旧岩面上的起伏与主坑外的放射纹方向不同。'],
+    ['熔镜洼','洼地中央像一片发暗的镜面。横切低地，看两端的陡坡是否等高。'],
+    ['碎冠环','弧形坑缘在一侧出现缺口。沿环顶测量，再转向坑心比较高差。'],
+    ['星芒坡','明暗相间的纹路从坑缘向外散开。横穿它们可测到相邻条带的起伏。']
+  ],
+  rime:[
+    ['冰盖基底','测高基准位于冰盖下方。'],
+    ['断片冰原','细纹横穿薄冰，顺着暗缝可以看到冰板边缘。'],
+    ['断蓝谷','谷底沿纵向微微弯曲。横切暗蓝的低处，可以同时测到两侧冰壁。'],
+    ['合拢脊','横穿隆起的白脊，可以看到两级折坡。数一数这里和邻近平冰的纹层。'],
+    ['平光原','平冰外围略高。这里的纹层几乎笔直，可以与裂谷和隆脊的冰样比较。']
+  ],
+  shoal:[
+    ['碎岩基底','高度从参考球面起算。'],
+    ['粗砾地','散布的碎块大小不一，经过车轮时能感觉到阻力变化。'],
+    ['聚砂坳','低处积着薄薄的暗色粉末。向坡上行驶一段再取样，比较颗粒大小。'],
+    ['滚石岸','较大的棱角岩块露在高处，朝低地延伸的坡面有两级台阶。'],
+    ['双丘鞍','两座碎石丘之间有一条窄鞍。朝两峰和垂直方向各测一次，比较剖面弯向。']
   ],
   ochre:[
     ['干谷底','谷底向两侧的岩壁延伸。沿谷底前进可以避开两侧陡坡。'],

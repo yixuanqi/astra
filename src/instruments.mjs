@@ -208,6 +208,12 @@ export function instruments(bodies,rig,discovery) {
     const reason = event.kind==='manual' ? '' : (cause[event.kind] ?? '航迹恢复')+'　';
     const destination = event.kind==='pressure' && event.source==='local' ? '已撤至云层上方' :
       event.source==='local' ? '已回到近地上空' : rescue[event.source] ?? '已脱险';
+    const target=byId.get(event.bodyId);
+    if(target&&capability(target).surface&&(event.kind==='impact'||event.kind==='hard')){
+      const speed=Math.hypot(event.normalSpeed,event.tangentSpeed);
+      return tell(reason+speed.toFixed(1)+' u/s · '+(event.velocityAdjusted?'救援已减速':destination)+
+        ' · 着陆需低于 '+flightConfig.touchdownSpeed+' u/s');
+    }
     tell(reason+destination+(event.velocityAdjusted?'　·　救援已减速':'　·　日志已保留'));
   }
   function reportContact(s) {
@@ -263,7 +269,7 @@ export function instruments(bodies,rig,discovery) {
     const top = (1-local.y)*50+'%';
     node.style.top = outside && edge ? 'max(var(--edge-clearance,0px),'+top+')' : top;
   }
-  function update(s,command,nose) {
+  function update(s,command,nose,reentry) {
     reportContact(s);
     environment(s.environment,s.peaks);
     data.sliding = s.sliding ?? '';
@@ -272,7 +278,7 @@ export function instruments(bodies,rig,discovery) {
     write('heading',String((degrees+360)%360).padStart(3,'0')+'°');
     write('speed',speed.toFixed(2));
     $('bar').firstElementChild.style.width = Math.min(100,speed/flightConfig.cruiseSpeed*100)+'%';
-    write('motion',s.landed?'已着陆':s.braking?'全向制动':s.slowing?'精细减速':
+    write('motion',reentry?'救援回撤中':s.landed?'已着陆':s.braking?'全向制动':s.slowing?'精细减速':
       s.sliding?(capability(byId.get(s.sliding)).surface==='water'?'擦水滑行':capability(byId.get(s.sliding)).surface==='rock'?'岩地滑行':'冰面滑行'):
       s.piloting?(command.mode==='explore'?'自动机动':'引导点火'):s.approachId?'接近辅助':
       s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':
@@ -288,6 +294,10 @@ export function instruments(bodies,rig,discovery) {
     write('distance',focus && focus.id===s.landed ? (capability(focus).surface==='water'?'海面停泊':capability(focus).surface==='rock'?'岩地驻停':'冰面驻停') :
       focus ? v.fromArray(focus.position).distanceTo(camera.position).toFixed(1)+' u '+strength :
       strength || '朝向附近天体');
+    if(reentry){
+      write('target','正在回撤');
+      write('distance','操纵即可接管');
+    }
     receiver.update(s,command,focus);
     if (command.scan && !focus) tell('将船头朝向天体，靠近后扫描');
     if (performance.now()>expires) write('message','');

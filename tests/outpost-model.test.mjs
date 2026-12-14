@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {galaxy} from '../src/catalog.mjs';
+import {flightGalaxy as galaxy} from '../src/catalog.mjs';
 import {allTerrainSites,reliefHeight} from '../src/relief.mjs';
 import {createRover,surfaceHeading} from '../src/rover.mjs';
 import {createRocket} from '../src/rocket.mjs';
@@ -34,12 +34,12 @@ test('deployment keeps anchors on land and within the saved site including the b
   }
 });
 
-test('all 24 survey domes project into the parked and deployed camera views with feet on the local relief',()=>{
+test('all 33 survey domes project into the parked and deployed camera views with feet on the local relief',()=>{
   const rig=createRig(galaxy),rocket=createRocket(),ship=new T.Scene();
   ship.add(rocket.root);
   const stage=createGroundStage(galaxy,rocket,ship);
   const stations=allTerrainSites.map(build);
-  assert.equal(stations.length,24);
+  assert.equal(stations.length,33);
   stage.setOutposts({stations,shipments:[]});
   let first;
   try{

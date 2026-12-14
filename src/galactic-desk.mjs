@@ -1,4 +1,4 @@
-import {flightSystems,flightGalaxy,systemAt} from './catalog.mjs';
+import {flightSystems,flightGalaxy,systemAt,localTargets,satellites} from './catalog.mjs';
 import {stageNames} from './survey.mjs';
 import {transitPlan,readTransit} from './transit.mjs';
 import {chartArt} from './stellar-art.mjs';
@@ -342,13 +342,20 @@ export function createGalacticDesk({state,research,discovery,navigation,menu}){
     tray.replaceChildren();tray.hidden=!list.length;
     for(const p of list){
       const btn=document.createElement('button');
-      btn.dataset.gp=p.id;
+      if(p.satellite)btn.dataset.satellite=p.id;
+      else btn.dataset.gp=p.id;
       btn.setAttribute('aria-pressed',String(p===planet));
       btn.innerHTML='<canvas width="120" height="96" aria-hidden="true"></canvas><span></span>';
       const c=btn.firstChild.getContext('2d');
       if(p.generated)giant(c,p);
       else art(c,p,60,48,33);
       btn.lastChild.textContent=p.name;
+      if(p.satellite){
+        const tag=document.createElement('small');
+        tag.textContent='可降落';
+        btn.append(tag);
+        btn.setAttribute('aria-label',p.name+' · '+p.type+' · 可降落');
+      }
       btn.style.setProperty('--orb',p.color);
       btn.onclick=()=>{planet=p;refresh()};
       tray.append(btn);
@@ -368,7 +375,7 @@ export function createGalacticDesk({state,research,discovery,navigation,menu}){
     const color=tint[stage]??target.color;
     const plan=located?transitPlan(state,target,research):null;
     const flight=plan&&readTransit(flightGalaxy,state,plan);
-    const list=located?target.planets.filter(key=>survey.known(key)).map(key=>bodies.get(key)):[];
+    const list=located?localTargets(target).filter(key=>survey.known(key)).map(key=>bodies.get(key)):[];
     if(!list.includes(planet))planet=list[0];
     const spec=generated?survey.spectrum(id):null;
     const star=located&&generated?bodies.get(id):null;
@@ -394,10 +401,14 @@ export function createGalacticDesk({state,research,discovery,navigation,menu}){
     metrics.innerHTML=located?`<span>接近点距离<b>${Math.hypot(...target.position.map((v,i)=>v-state.position[i])).toFixed(1)} u</b></span>
       <span>预计航时<b>${flight?.arrived?'已抵达':!flight||flight.blocked?'—':'约 '+Math.ceil(flight.eta)+' 秒'}</b></span>`:'';
     worlds(list);
-    $('galaxyWorld').textContent=planet?planet.name+'　·　'+(generated?'可环绕': '可着陆')+
+    const moon=satellites.find(b=>b.system===id);
+    const stop=moon&&survey.known(moon.id);
+    const access=planet?.satellite?bodies.get(planet.parent).name+'旁的'+planet.type:generated?'可环绕':'可着陆';
+    $('galaxyWorld').textContent=planet?planet.name+'　·　'+access+
       (discovery.info(planet.id).scanned?'　·　已扫描':''):star?star.name:'';
     $('galaxyHint').textContent=target===home?'在本地星图查看已记录的天体。选取旋臂上的信号，可采集遥远恒星的星光。':
-      (planet&&generated?planet.note+' ':'')+survey.hint(id);
+      planet?.satellite?planet.note+'　按 M 选地标，回舱后到科研舱的科学档案复查。':
+      (planet&&generated?planet.note+' ':'')+(moon&&!stop?'附近有一束'+moon.signal+'，抵达后可查找落点。':'')+survey.hint(id);
     $('galaxyScope').textContent=!research.has('S3')?'按 K 研究 S3 多谱成像，接收更远的星光。':
       !research.has('S4')?'S4 红外望远镜可看见外缘星光，并在启航前分辨行星。':
       'S4 红外望远镜已就绪　·　可分辨远处的行星';
@@ -409,10 +420,10 @@ export function createGalacticDesk({state,research,discovery,navigation,menu}){
     go.textContent=grounded?'先返回太空':flight?.blocked?'航线受阻':near?'飞回接近点　↗':
       target===home?'自动返航　↗':'自动启航　↗';
     planner.hidden=!near||!planet||!!grounded;
-    planner.textContent=planet?(generated?'环绕':'轨道与着陆　·　')+planet.name+'　↗':'';
+    planner.textContent=planet?(planet.satellite?'预览降落　·　':generated?'环绕':'轨道与着陆　·　')+planet.name+'　↗':'';
     $('galaxyRoutes').hidden=!!generated||!!state.landed;
     $('galaxyNotice').textContent=located?(grounded?'请先起飞，再选择星际航线。':
-      flight?.blocked?'沿途有天体遮挡，请先调整出发位置。':near?'按 O 选择行星，按 B 对准并按住 F 扫描。':'自动点火，停在星系接近点。按 J 可接管。'):'';
+      flight?.blocked?'沿途有天体遮挡，请先调整出发位置。':near?(stop?'选择「'+moon.name+'」可预览降落，按 M 查看地标。':'按 O 选择行星，按 B 对准并按住 F 扫描。'):'自动点火，停在星系接近点。按 J 可接管。'):'';
   }
   control.onchange=()=>{select(flightSystems.find(s=>s.id===control.value));map.reset()};
   $('galaxyHome').onclick=()=>{select(home);map.reset()};

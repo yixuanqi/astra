@@ -29,7 +29,7 @@ export function dustLane(c,[x,y],size,ir){
   }
   c.restore();
 }
-function noiseField() {
+export function noiseField() {
   const seed=random(4919),table=Float32Array.from({length:65536},seed);
   const at=(x,y)=>table[((y&255)<<8)+(x&255)];
   return (x,y)=>{
@@ -79,7 +79,7 @@ export function starfield() {
 
 // Small schematic survey plates. Project the texture onto the visible
 // hemisphere so wind streaks and shorelines narrow near the limb.
-function gloamPlate(c,id,r){
+function terrainPlate(c,id,r){
   const el=layer(2*r,2*r),ctx=el.getContext('2d');
   const image=ctx.createImageData(2*r,2*r),noise=noiseField();
   const clamp=n=>Math.min(1,Math.max(0,n));
@@ -93,7 +93,32 @@ function gloamPlate(c,id,r){
     const f=noise(6*a+w,6*b+h),grain=noise(23*a,23*b);
     const height=.55*w+.28*h+.13*f+.04*grain;
     let red,green,blue;
-    if(id==='dune'){
+    if(id==='kiln'){
+      // Melt glass, a broken rim and sixteen rays seen from the port.
+      const d=Math.hypot(x+.19,y+.13)+.081*(h-.5)+.034*(grain-.5);
+      const a=Math.atan2(y+.13,x+.19);
+      const ray=(.5+.5*Math.cos(16*a+.35*Math.sin(10*d)))**3;
+      const rim=peak(d-.255,22),fan=ray*clamp(9*(d-.25))*clamp(2.4*(.86-d));
+      const basin=clamp(21*(d-.156)),shine=(rim+.85*fan)*(.64+.51*f);
+      red=21+125*height*basin+69*basin+113*shine;
+      green=19+61*height*basin+17*basin+157*shine;
+      blue=33+21*height*basin+94*shine;
+    }else if(id==='rime'){
+      const gap=Math.abs(x+.24-.032*Math.sin(11*y)+.087*(f-.53)+.29*y);
+      const crease=Math.abs(x-.25-.05*Math.sin(9*y)+.24*y);
+      const trough=peak(gap,15),frost=peak(crease,6)+peak(gap-.11,43);
+      const line=peak(height-.49,79);
+      red=75+141*height-219*trough+114*frost;
+      green=143+95*height-168*trough+69*frost;
+      blue=185+90*height-61*trough+63*line;
+    }else if(id==='shoal'){
+      // Finer dark material in the trough between sunlit rocky slopes.
+      const d=Math.hypot(x+.16,1.38*(y+.14))+.31*(h-.5);
+      const blocks=clamp(2.4*(d-.16)),pebbles=(grain-.44)*(.24+.94*blocks);
+      const strata=height+.10*Math.sin(9*u-5*v+4.*h)+pebbles*.61;
+      const value=37+blocks*39+strata*169;
+      red=value;green=value*.89;blue=value*.70;
+    }else if(id==='dune'){
       const swirls=Math.sin(11*v+2.6*Math.sin(2*u-3*v)+7*height);
       const sand=clamp(.12+.72*height+.31*swirls+.08*grain);
       const crest=peak(swirls-.63,11)+peak(swirls+.6,9)*.4;
@@ -182,8 +207,8 @@ function portrait(b) {
     c.stroke();
   }
   c.globalAlpha=1;
-  if(b.system==='gloam'&&!bright){
-    gloamPlate(c,b.id,r);
+  if((b.system==='gloam'||b.satellite)&&!bright){
+    terrainPlate(c,b.id,r);
   }else if(b.id==='amber'){
     // Aeolian crests and a pale salt pan on the leeward side.
     for(let i=-5;i<=6;i++){

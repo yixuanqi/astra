@@ -12,13 +12,14 @@ export function createRig(bodies=[]) {
   const base = new T.Vector3(0,13.85,7.15);
   let pitch = 0, yaw = 0, zoom = 1, reset = true, cockpit = false, fov = 56;
   let speed, slowSpeed, recoveries;
-  let returning = false;
+  let returning = false, offsetY = 0, aligning = false;
   function resize(width,height) {
     camera.aspect = chase.aspect = width / height;
     fov = T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(.49/camera.aspect)),56,105);
     // Leave space under the exhaust for the portrait scan control.
     const offset = width <= 510 && height>width ? .124 : .165;
-    chase.setViewOffset(width,height,0,-offset*height,width,height);
+    offsetY = -offset*height;
+    chase.setViewOffset(width,height,0,offsetY,width,height);
   }
   function center() {
     yaw = pitch = 0;
@@ -40,7 +41,24 @@ export function createRig(bodies=[]) {
     yaw = Math.atan2(Math.sin(yaw),Math.cos(yaw));
     returning = true;
   }
+  // Bring the foreground perspective to the world lens without changing
+  // the apparent size or position of the rocket centre. At the handoff
+  // even off-centre points (feet, nozzle) now use the same projection.
+  function alignChase(amount,depth,lift) {
+    const range=chase.position.length();
+    chase.position.addScaledVector(direction.set(0,lift,depth-range).applyQuaternion(chase.quaternion),amount);
+    chase.zoom=T.MathUtils.lerp(1,depth/range,amount);
+    if(chase.view)chase.view.offsetY=offsetY*(1-amount);
+    chase.updateProjectionMatrix();
+    aligning=true;
+  }
   function update(s, dt, dynamic, photo) {
+    if(aligning){
+      chase.zoom=1;
+      if(chase.view)chase.view.offsetY=offsetY;
+      chase.updateProjectionMatrix();
+      aligning=false;
+    }
     const damping = 1 - Math.exp(-dt*13);
     ship.fromArray(s.quaternion);
     if (reset || cockpit || !dynamic || photo) follow.copy(ship);
@@ -96,7 +114,7 @@ export function createRig(bodies=[]) {
     local.set(0,0,-1).applyQuaternion(relative.invert());
     return local;
   }
-  return {camera,chase,resize,center,recenter,ray,dragRay,update,
+  return {camera,chase,resize,center,recenter,ray,dragRay,update,alignChase,
     get swivel(){return swivel;},
     get yaw(){return yaw;}, get pitch(){return pitch;},
     get cockpit(){return cockpit;},

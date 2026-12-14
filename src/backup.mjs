@@ -14,6 +14,7 @@ import {allFieldSites,remoteFieldSites} from './field-research.mjs';
 import {skyTargets,bands} from './deep-space.mjs';
 import {strataKeys,strataPrefix} from './strata.mjs';
 import {microKeys,microPrefix} from './micro.mjs';
+import {satelliteKeys,satellitePrefix} from './satellite-science.mjs';
 import {iceKeys,icePrefix} from './ice-core.mjs';
 import {reception} from './galactic-survey.mjs';
 import {outpostKey} from './outposts.mjs';
@@ -31,7 +32,7 @@ const owned=new Set([
   lab+'installed',lab+'field:migrated',latest,...researchSlots.map(k=>lab+k),
   ...allFieldSites.flatMap(s=>['sample','section'].map(t=>lab+'field:'+s.key+':'+t)),
   ...remoteFieldSites.map(s=>lab+'refined:'+s.key),
-  ...strataKeys,...microKeys,...iceKeys,
+  ...strataKeys,...microKeys,...iceKeys,...satelliteKeys,
   deep+'bearing',deep+'near',deep+'case',survey+'first',
   ...skyTargets.flatMap(t=>bands.map(b=>deep+t.id+':'+b.id)),
   ...flightSystems.slice(1).flatMap(s=>[arrival+s.id,survey+'entry:'+s.id]),
@@ -151,6 +152,7 @@ function replay(data){
       check(id==='case'?solved:readings[id]);
     }
     if(k.startsWith(microPrefix))check(k===microPrefix+'case'?micro.solved:particles.has(k));
+    if(k.startsWith(satellitePrefix))check(r.satellites.file(k.slice(satellitePrefix.length))?.solved);
     if(k.startsWith(icePrefix))check(iceRecords.has(k));
     if(k===deep+'case')check(r.deep.solved);
     if(k===deep+'near')check(r.deep.visited);
@@ -178,7 +180,7 @@ function replay(data){
 function decode(text){
   check(typeof text==='string'&&size(text)<=backupLimit,'请选择不超过 2 MiB 的 ASTRA 备份。');
   const file=parse(text);
-  check(file?.format==='astra-save'&&file.schema===1&&['0.20.0','0.20.1','0.21.0','0.22.0','0.23.0',version].includes(file.version),
+  check(file?.format==='astra-save'&&file.schema===1&&['0.20.0','0.20.1','0.21.0','0.22.0','0.23.0','0.24.0','0.24.1',version].includes(file.version),
     '不支持此备份格式或版本。');
   check(file.layoutId===layoutId&&file.seed===sector.seed,'这份备份的宇宙布局或种子不匹配。');
   check(Object.keys(file).every(k=>['format','schema','version','createdAt','layoutId','seed','records'].includes(k)));

@@ -1,6 +1,6 @@
 import {eachFormation} from './landforms.mjs';
 import {surfaceNormal,surfaceRegion,surfaceField,surfaceHeading} from './rover.mjs';
-import {galaxy as bodies} from './catalog.mjs';
+import {flightGalaxy as bodies} from './catalog.mjs';
 import {bayReefs,bayReading,archCenter,bayForward,bayRight} from './echo-bay.mjs';
 import {reliefHeight,reliefLimit,terrainKind} from './relief.mjs';
 import {groundDistance} from './field-guide.mjs';
@@ -9,6 +9,9 @@ import {allFieldSites as fieldSites} from './field-research.mjs';
 // The local chart projects onto the tangent plane, even at a pole. The full
 // chart uses planet-fixed latitude and longitude and splits the wrap seam.
 const colours={
+  kiln:[[83,54,56],[155,84,61],[51,41,53],[230,136,71],[246,202,126]],
+  rime:[[51,75,116],[94,170,197],[22,83,128],[224,251,249],[131,212,232]],
+  shoal:[[79,66,63],[115,102,91],[77,70,72],[201,168,126],[159,139,116]],
   dune:[[103,50,31],[201,92,51],[248,172,80],[122,57,52],[247,207,149]],
   caldera:[[48,30,47],[104,47,54],[199,56,29],[252,125,48],[99,95,115]],
   brine:[[15,63,77],[72,171,165],[91,215,186],[197,243,216],[26,99,107]],
@@ -24,6 +27,9 @@ const iceCrack=[26,114,176],shelf=[185,234,248],cone=[126,61,47],bowl=[212,154,1
 // A full globe cannot resolve wheel-scale stripes. Use the broad field
 // for sea colour and relief for ice/rock; preserve local mineral bands.
 const palette={
+  kiln:[[43,31,49],[153,81,54],[248,184,98]],
+  rime:[[18,58,110],[88,177,214],[212,252,255]],
+  shoal:[[41,39,45],[137,116,102],[229,204,164]],
   dune:[[133,53,30],[234,140,62],[255,219,150]],
   caldera:[[43,25,39],[133,56,44],[245,133,61]],
   brine:[[12,66,79],[69,174,169],[203,252,228]],
@@ -63,7 +69,7 @@ function showSections(area,guide,discovery){
   const c=plot.getContext('2d');
   select.onchange=()=>{
     const e=entries[select.selectedIndex],max=reliefLimit(e.id);
-    const colour={blue:'#66e7b7',drift:'#82dfff',ochre:'#ffad6d',amber:'#ffd481',prism:'#c8aaff',dune:'#f2bd66',caldera:'#ff805b',brine:'#88f3d2'}[e.id];
+    const colour={kiln:'#ffad73',rime:'#94eaff',shoal:'#d2b899',blue:'#66e7b7',drift:'#82dfff',ochre:'#ffad6d',amber:'#ffd481',prism:'#c8aaff',dune:'#f2bd66',caldera:'#ff805b',brine:'#88f3d2'}[e.id];
     const rise=value=>182-value/max*145;
     const ground=c.createLinearGradient(0,25,0,185);
     ground.addColorStop(0,colour+'bf');ground.addColorStop(1,colour+'22');

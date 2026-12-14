@@ -10,14 +10,15 @@ export const dist = join(root, 'dist');
 // the archived HTML, repository metadata, test fixtures or browser reports.
 const assets = new Map([
   ...soundtrackFiles.map(path => [path, path]),
-  ...['index.html', 'src/version.mjs', 'src/welcome.css', 'src/welcome.mjs', 'src/backup.mjs', 'src/style.css', 'src/main.mjs', 'src/opening.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
+  ...['index.html', 'src/version.mjs', 'src/welcome.css', 'src/welcome.mjs', 'src/backup.mjs', 'src/style.css', 'src/main.mjs', 'src/opening.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/reentry.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs',
     'src/world.mjs', 'src/starlanes.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
     'src/instruments.mjs', 'src/audio.mjs', 'src/audio-focus.mjs', 'src/lane-audio.mjs', 'src/surface-audio.mjs', 'src/sound-controls.mjs', 'src/foley.mjs', 'src/mechanical-motion.mjs', 'src/vehicle-motion.mjs', 'src/mechanics.mjs',
     'src/music-score.mjs', 'src/envelope.mjs', 'src/music-director.mjs', 'src/music.mjs', 'src/music-bank.mjs', 'src/journal.mjs', 'src/chart.mjs',
     'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/field-guide.mjs', 'src/ground.mjs', 'src/bay.mjs', 'src/buggy.mjs', 'src/terrain.mjs', 'src/relief.mjs','src/cube-sphere.mjs', 'src/landforms.mjs',
     'src/rocket.mjs', 'src/sky.mjs', 'src/atlas.css', 'src/discovery-hud.css',
-    'src/atlas.mjs', 'src/stellar-art.mjs', 'src/discovery.mjs', 'src/research.mjs', 'src/field-research.mjs', 'src/laboratory.mjs',
+    'src/atlas.mjs', 'src/atlas-fog.mjs', 'src/stellar-art.mjs', 'src/discovery.mjs', 'src/research.mjs', 'src/field-research.mjs', 'src/laboratory.mjs',
     'src/micro.mjs','src/micro-desk.mjs','src/micro-art.mjs','src/micro.css',
+    'src/satellite-material.mjs','src/satellite-science.mjs','src/satellite-desk.mjs','src/satellite.css',
     'src/ice-core.mjs','src/ice-desk.mjs','src/ice-art.mjs','src/ice.css',
     'src/strata.mjs','src/strata-desk.mjs','src/strata-art.mjs','src/strata.css',
     'src/remote-material.mjs','src/transit.mjs','src/routes.mjs','src/routes.css',

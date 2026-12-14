@@ -7,6 +7,18 @@ const voiceLimit=8;
 // while the contact layer follows the material under the vehicle.
 // [material, buffer, relative level, relative playback rate]
 const surfaces={
+  kiln:[
+    ['basalt','gravel',.86,.91],['ash','sediment',.77,.98],['glass','ice',.46,.93],
+    ['breccia','gravel',1.19,.88],['ejecta','gravel',.92,1.25],
+  ],
+  rime:[
+    ['sheet','ice',.68,.93],['frost','sediment',.79,1.13],['rift','ice',.96,.65],
+    ['ridge','ice',1.23,1.46],['ice','ice',.62,1.06],
+  ],
+  shoal:[
+    ['rock','gravel',.72,1.06],['grit','gravel',.88,1.17],['dust','sediment',.65,1.24],
+    ['talus','gravel',1.09,.85],['grit','sediment',1.01,.78],
+  ],
   dune:[
     ['rock','gravel',.71,1.05],['sand','sediment',.96,1.1],
     ['dune','sediment',1.12,.77],['gravel','gravel',.91,1.36],['ridge','gravel',1.15,.92],

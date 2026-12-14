@@ -1,4 +1,4 @@
-import {galaxy,gloamPlanets} from './catalog.mjs';
+import {flightGalaxy,gloamPlanets} from './catalog.mjs';
 import {section,siteAt} from './field-guide.mjs';
 import {terrainSites,allTerrainSites,reliefHeight,reliefNormal} from './relief.mjs';
 
@@ -27,14 +27,18 @@ const resources={
   prism:{2:'银辉霜粒',3:'六棱晶簇',4:'深井蓝冰'},
   dune:{2:'赤铁细砂',3:'风磨砾石',4:'条纹砂岩'},
   caldera:{2:'黑曜岩',3:'多孔浮岩',4:'柱状玄武岩'},
-  brine:{2:'青盐晶',3:'层纹石膏',4:'高盐卤浆'}
+  brine:{2:'青盐晶',3:'层纹石膏',4:'高盐卤浆'},
+  kiln:{2:'黑色玻璃',3:'焊结角砾',4:'浅色岩屑'},
+  rime:{2:'裂壁霜晶',3:'揉皱冰片',4:'透明层冰'},
+  shoal:{2:'暗色细粉',3:'棱角砾',4:'混粒团块'}
 };
 const sitesFor=ids=>Object.freeze(allTerrainSites.filter(s=>ids.includes(s.id))
   .map(s=>Object.freeze({...s,key:s.id+':'+s.kind,code:'',resource:resources[s.id][s.kind]})));
 // Only the original six specimens are part of the twin-world workshop.
 export const remoteFieldSites=sitesFor(['amber','prism']);
 export const gloamFieldSites=sitesFor(gloamPlanets);
-export const allFieldSites=Object.freeze([...fieldSites,...remoteFieldSites,...gloamFieldSites]);
+export const satelliteFieldSites=sitesFor(['kiln','rime','shoal']);
+export const allFieldSites=Object.freeze([...fieldSites,...remoteFieldSites,...gloamFieldSites,...satelliteFieldSites]);
 const byLocation=new Map(allFieldSites.map(s=>[s.normal,s]));
 const validNormal=n=>Array.isArray(n)&&n.length===3&&n.every(Number.isFinite)&&Math.abs(Math.hypot(...n)-1)<1e-6;
 export function fieldSite(id,normal){
@@ -97,7 +101,7 @@ export function analyzeField({site,section},tick){
 const forecasts=new Map();
 export function siteForecast(site){
   if(forecasts.has(site))return forecasts.get(site);
-  const {id,normal:n}=site,r=galaxy.find(b=>b.id===id).radius;
+  const {id,normal:n}=site,r=flightGalaxy.find(b=>b.id===id).radius;
   const l=Math.hypot(n[0],n[2]),a=[n[2]/l,0,-n[0]/l];
   const b=[n[1]*a[2],l,-n[1]*a[0]];
   let low=Infinity,high=-Infinity,maxSlope=0;

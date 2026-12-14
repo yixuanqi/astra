@@ -1,7 +1,7 @@
 import {mechanism,onRamp} from './bay.mjs';
 import {roverConfig} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
-import {galaxy,capability} from './catalog.mjs';
+import {flightGalaxy as galaxy,capability} from './catalog.mjs';
 
 const icy=new Set(galaxy.filter(b=>capability(b).surface==='ice').map(b=>b.id));
 // Liquid contact is local, as the ocean world also has solid islands.

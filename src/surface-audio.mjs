@@ -10,7 +10,7 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 // Two decorrelated bands share the cabin noise buffer. All other sounds
 // here originate in the landscape, not the wheels, instruments or engine.
 export function createSurfaceAudio(ctx,bodies,destination,track,release,noiseBuffer) {
-  const index=new Map(bodies.filter(b=>['blue','ochre','drift','amber','prism','dune','caldera','brine'].includes(b.id)).map(b=>[b.id,b]));
+  const index=new Map(bodies.filter(b=>b.satellite||['blue','ochre','drift','amber','prism','dune','caldera','brine'].includes(b.id)).map(b=>[b.id,b]));
   const normal=[0,0,0],field={},sea={};
   const nodes=[],sources=[];
   let low,high,reflection,delay,resonator,level;
@@ -194,6 +194,16 @@ export function createSurfaceAudio(ctx,bodies,destination,track,release,noiseBuf
       echo=pit?.37:ridge?.22:.06;
       delay.delayTime.setTargetAtTime(pit?.085:.036,t,.14);
       if(ice)ring(t,541+36*flutter,821+30*wind,ridge?.024:.012,1.48,2.8+wind*4);
+    } else if(id==='kiln'||id==='rime'||id==='shoal'){
+      // Sonify vibrations transmitted through the running gear and hull.
+      const frost=id==='rime',rock=id==='kiln',ridge=kind===3;
+      const rumble=.12+.88*speed;
+      gain=(ridge?.043:.025)*rumble;
+      tune(low,(frost?236:rock?143:96)+43*flutter,.86,gain,drift,t);
+      tune(high,(frost?1680:rock?842:460)+160*wind,2.1,.011*rumble,-drift,t);
+      echo=kind===2?.18:.035;
+      delay.delayTime.setTargetAtTime(rock?.064:.042,t,.14);
+      if(frost&&speed>.1)ring(t,497+38*flutter,910+30*wind,.017,1.3,3+speed*4);
     } else if(id==='ochre') {
       const height=clamp(ridgeHeight(n)/.082);
       const exposure=Math.max(height,clamp(elevation/.30),zone===1 ? .78 : 0);

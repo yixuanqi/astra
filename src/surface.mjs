@@ -1,7 +1,8 @@
 import {canyonHome,canyonRight,canyonForward} from './rock.mjs';
 import * as THREE from 'three';
 import {createCubeSphere} from './cube-sphere.mjs';
-import {hasRelief,lagoonCenter} from './relief.mjs';
+import {hasRelief,lagoonCenter,satelliteTerrainSites} from './relief.mjs';
+import {satelliteLand,satelliteMaterial} from './satellite-material.mjs';
 import {gloamMaterial,remoteLand,remoteSky} from './remote-material.mjs';
 import {bayRight,bayForward,echoBayNormal,bayReefs} from './echo-bay.mjs';
 
@@ -146,7 +147,9 @@ const reliefVertex = /* glsl */ `
 `;
 
 const ground = common + /* glsl */ `
-  #ifdef REMOTE
+  #ifdef SATELLITE
+  ${satelliteLand}
+  #elif defined(REMOTE)
   ${remoteLand}
   #endif
   #ifdef RELIEF
@@ -634,7 +637,7 @@ const atmosphere = common + /* glsl */ `
   }
 `;
 
-export function addSurface(scene,body,shared,host) {
+export function addSurface(scene,body,shared,host,primary) {
   const center = new THREE.Vector3().fromArray(body.position);
   const defines=body.system&&body.lightFrom?{REMOTE:1}:{};
   const uniforms = {
@@ -648,24 +651,45 @@ export function addSurface(scene,body,shared,host) {
     uAxis:{value:new THREE.Vector3().fromArray(body.axis ?? [.19,1.,-.21]).normalize()},
   };
   if(host?.kind==='star')uniforms.uSun={value:new THREE.Vector3().fromArray(host.position).sub(center).normalize()};
+  if(body.satellite){
+    defines.SATELLITE=1;
+    uniforms.uSatellite={value:satelliteMaterial(body.id)};
+    uniforms.uPrimary={value:new THREE.Vector3()};
+    uniforms.uPrimaryColor={value:new THREE.Color(primary?.color??0)};
+    if(primary)uniforms.uPrimary.value.fromArray(primary.position).sub(center).normalize();
+    for(const site of satelliteTerrainSites)if(site.id===body.id)
+      uniforms['uSite'+site.kind]={value:new THREE.Vector3().fromArray(site.normal)};
+  }
   const solid = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({
     uniforms, defines, vertexShader, fragmentShader:ground, side:THREE.BackSide,
   }));
   solid.name = body.id;
   solid.position.copy(center);
   solid.scale.setScalar(body.radius*1.01);
-  const shell = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({
-    uniforms, defines, vertexShader, fragmentShader:atmosphere, side:THREE.BackSide,
-    transparent:true, depthWrite:false, premultipliedAlpha:true,
-  }));
-  shell.position.copy(center);
-  shell.scale.setScalar(body.radius*1.17);
-  scene.add(solid,shell);
-  if(hasRelief(body)){
+  scene.add(solid);
+  if(!body.satellite){
+    const shell = new THREE.Mesh(shared.sphere,new THREE.ShaderMaterial({
+      uniforms, defines, vertexShader, fragmentShader:atmosphere, side:THREE.BackSide,
+      transparent:true, depthWrite:false, premultipliedAlpha:true,
+    }));
+    shell.position.copy(center);
+    shell.scale.setScalar(body.radius*1.17);
+    scene.add(shell);
+  }
+  if(!hasRelief(body))return;
+  function makeTerrain(){
     const terrain=createCubeSphere(body,new THREE.ShaderMaterial({
       uniforms,defines:{...defines,RELIEF:1},vertexShader:reliefVertex,fragmentShader:ground
     }));
     scene.add(terrain.mesh);
     return terrain;
   }
+  if(!body.satellite)return makeTerrain();
+  // Do not pay for the three tile buffers on flights that never visit
+  // these moons. Allocate just before the relief can become visible.
+  let terrain;
+  return {update(camera,quality){
+    if(!terrain && camera.position.distanceToSquared(center)<(34*body.radius)**2)terrain=makeTerrain();
+    terrain?.update(camera,quality);
+  }};
 }

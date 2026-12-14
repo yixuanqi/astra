@@ -147,10 +147,10 @@ export function createFlightSession(options = {}) {
   // Remote gravity vanishes at 600 u. Cache the bodies that can reach a
   // 256 u box around the current pose. Flight, previews and recovery probes
   // share this cache, checking both halves of each integration step.
-  const remote=bodies.filter(b=>b.generated);
+  const remote=bodies.filter(b=>b.generated||b.satellite);
   const center=[Infinity,Infinity,Infinity];
   const outside=(p,q,r)=>Math.abs(p[0]-q[0])>r||Math.abs(p[1]-q[1])>r||Math.abs(p[2]-q[2])>r;
-  const core=bodies.filter(b=>!b.generated);
+  const core=bodies.filter(b=>!b.generated&&!b.satellite);
   const fields=list=>{
     const local=list.filter(b=>b.radius>0);
     return {gravity:createGravity(list),medium:createEnvironment(list),solids:local,radii:local.map(contactCeiling)};

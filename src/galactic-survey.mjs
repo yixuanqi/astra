@@ -42,7 +42,7 @@ export function createPhotometry({root,read,write,changed,has}){
   function record(system,raw){
     const pose=snapshot(raw),star=stars.get(system.id);
     if(!pose||!star||raw.id!==system.id||raw.seed!==system.seed||
-      flightGalaxy.some(b=>b.generated&&gap(b.position,pose.position)<=b.radius))return null;
+      flightGalaxy.some(b=>(b.generated||b.satellite)&&gap(b.position,pose.position)<=b.radius))return null;
     const flux=measureLight(system,star,pose.position);
     if(!flux)return null;
     return fitLight(flux,star.radius);

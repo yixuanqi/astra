@@ -2,6 +2,7 @@ import * as T from 'three';
 import {reliefHeight,reliefNormal,terrainKind} from './relief.mjs';
 import {eachFormation,eachSite} from './landforms.mjs';
 import {surfaceRegion} from './rover.mjs';
+import {satelliteMaterial} from './satellite-material.mjs';
 import {gloamMaterial} from './remote-material.mjs';
 
 const TAU=2*Math.PI;
@@ -24,6 +25,33 @@ function shape(type) {
     loft(6,3,(row,i,a)=>{
       const r=[1,.76,0][row]*(.82+.14*Math.sin(i*17));
       return [r*Math.cos(a),[-.13,.46+.12*Math.sin(i),1][row],r*Math.sin(a)];
+    });
+  } else if(type==='breccia') {
+    // Three welded clasts share one footprint. Small tilted glass faces
+    // stand above the darker, coarser fragments at their base.
+    for(const [x,z,w,h,lean] of [[-.38,-.12,.44,.63,-.1],[.18,.04,.52,1,.19],[.18,.57,.29,.42,.19]]){
+      loft(6,4,(row,i,a)=>{
+        const r=w*[1,.88,.68,0][row];
+        const y=h*[-.28,.49,.84+.14*Math.cos(a),1][row];
+        return [x+r*Math.cos(a)+lean*y,y,z+r*Math.sin(a)];
+      });
+    }
+  } else if(type==='pressureIce') {
+    // Tilted, overlapping plates, with fractured, bright exposed lips.
+    for(const [x,w,h] of [[-.47,.24,.56],[0,.24,.88],[.44,.25,.71]]){
+      loft(4,4,(row,i,a)=>{
+        const width=[1,.93,.82,0][row];
+        const u=Math.cos(a+Math.PI/4)*width,v=Math.sin(a+Math.PI/4)*width;
+        const y=h*[-.29,.56,.95+.23*v-.22*u,1][row];
+        return [x+w*u+.23*y,y,v*(1.03-.66*Math.abs(x))];
+      });
+    }
+  } else if(type==='rubble') {
+    // A faceted broken block with a sloped, offset crown.
+    loft(7,4,(row,i,a)=>{
+      const r=[1,.94,.73,0][row]*(.84+.14*Math.cos(19*i+row));
+      const y=[-.24,.46,.84+.19*Math.sin(2*a+.2),.93][row];
+      return [r*Math.cos(a)+.095*y,y,r*Math.sin(a)-.13*y];
     });
   } else if(type==='ridge') {
     loft(11,5,(row,i,a)=>{
@@ -224,7 +252,7 @@ const vertexShader=/*glsl*/`
 `;
 const fragmentShader=/*glsl*/`
   uniform bool uSea,uRock,uAmber,uPrism;
-  uniform int uGloam;
+  uniform int uGloam,uSatellite;
   varying float vElevation;
   varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
@@ -259,7 +287,24 @@ const fragmentShader=/*glsl*/`
     float peak=smoothstep(.46,.88,.45*top+.52*h+.14*band);
     float lift=smoothstep(-.05,.27,h);
     vec3 c;
-    if(uGloam==1){
+    if(uSatellite==1){
+      float glass=mineral(6.*vLocal+seed*22.);
+      float clast=smoothstep(.41,.61,glass+.21*top+.12*peak);
+      c=mix(vec3(.023,.017,.027),vec3(.57,.166,.062),clast);
+      c*=.28+.49*day+.72*light;
+      c+=vec3(.45,.27,.22)*(.37*edge+facets+.16*layer);
+    }else if(uSatellite==2){
+      float snow=smoothstep(.31,.94,top+.21*peak+.26*h);
+      c=mix(vec3(.014,.115,.32),vec3(.77,.96,1.),snow);
+      c*=.43+.39*day+.62*light;
+      c+=vec3(.23,.73,.86)*(.17*layer+.29*edge+.11*h);
+    }else if(uSatellite==3){
+      float speck=mineral(19.*vLocal+seed*91.);
+      float chip=.44*seed+.46*speck+.16*peak+.23*top;
+      c=mix(vec3(.068,.057,.039),vec3(.85,.71,.49),smoothstep(.24,1.1,chip));
+      c*=.21+.27*day+.86*light+.12*top;
+      c+=vec3(.31,.27,.17)*smoothstep(.62,.79,speck)*.35;
+    }else if(uGloam==1){
       float sand=mineral(vLocal*vec3(14.,41.,14.)+seed*21.);
       c=mix(vec3(.18,.029,.04),vec3(.9,.30,.129),.24+band*.35+sand*.36);
       if(kind>5.5)c=mix(c,vec3(.92,.48,.27),.56*layer);
@@ -377,7 +422,7 @@ const fragmentShader=/*glsl*/`
     vec3 haze=uGloam==1?vec3(.91,.369,.198):uGloam==2?vec3(.42,.141,.192):
       uGloam==3?vec3(.49,.86,.76):uAmber?vec3(.93,.45,.16):uPrism?vec3(.38,.27,.72):
       uRock?vec3(.68,.255,.106):uSea?vec3(.086,.38,.49):vec3(.12,.27,.46);
-    c=mix(c,haze*(.23+.77*day),.72*mist);
+    if(uSatellite==0)c=mix(c,haze*(.23+.77*day),.72*mist);
     gl_FragColor=vec4(min(c,vec3(.965)),1.);
     #include <colorspace_fragment>
   }
@@ -556,7 +601,7 @@ export function createTerrain(bodies=[]) {
   const root=new T.Group();
   const stars=new Map(bodies.filter(b=>b.kind==='star').map(b=>[b.id,b.position]));
   const uniforms={uMotion:{value:true},uRock:{value:false},uSea:{value:false},uTime:{value:0},uRadius:{value:1},uDescent:{value:1},uReef:{value:1},
-    uAmber:{value:false},uPrism:{value:false},uGloam:{value:0},sun:{value:new T.Vector3()},
+    uAmber:{value:false},uPrism:{value:false},uSatellite:{value:0},uGloam:{value:0},sun:{value:new T.Vector3()},
     uFocus:{value:new T.Vector3()},uHome:{value:new T.Vector3()}};
   const stone=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader});
   const foam=new T.ShaderMaterial({uniforms,vertexShader:wakeVertex,fragmentShader:wakeFragment,
@@ -576,6 +621,7 @@ export function createTerrain(bodies=[]) {
   const patch=batch(root,footprint(),foam,512,true);
   const wind=createWind(root,pebble.geometry,uniforms);
   const batches=[ridge,mesa,karst,crystal,fan,pebble,arch,patch,rosette,serac,columns,yardang,geode];
+  const formations=new Map();
   const center=new T.Vector3(),parked=new T.Vector3();
   const region={},sample=[0,0,0];
   let last,quality,distant;
@@ -584,6 +630,7 @@ export function createTerrain(bodies=[]) {
     root.position.fromArray(body.position);
     root.userData.planet=body.id;
     const amber=body.id==='amber',prism=body.id==='prism',rock=body.kind==='rock'||body.id==='ochre'||amber;
+    const satellite=uniforms.uSatellite.value=satelliteMaterial(body.id);
     uniforms.uGloam.value=gloamMaterial(body.id);
     uniforms.uAmber.value=amber;
     uniforms.uPrism.value=prism;
@@ -594,7 +641,7 @@ export function createTerrain(bodies=[]) {
     uniforms.uSea.value=sea;
     uniforms.uTime.value=time;
     uniforms.uMotion.value=motion;
-    wind.visible=!!motion && clearance<.69;
+    wind.visible=!!motion && !satellite && clearance<.69;
     uniforms.uRadius.value=R;
     uniforms.uDescent.value=1-T.MathUtils.smoothstep(clearance,.2,.69);
     uniforms.uReef.value=1-T.MathUtils.smoothstep(clearance,.8,3.16);
@@ -605,6 +652,11 @@ export function createTerrain(bodies=[]) {
        parked.distanceTo(port)*R<.042) return;
     last=body.id;quality=tier;distant=far;
     center.copy(focus);parked.copy(port);
+    if(satellite&&!formations.has(satellite)){
+      const type=['','breccia','pressureIce','rubble'][satellite];
+      const group=batch(root,shape(type),stone,256);
+      batches.push(group);formations.set(satellite,group);
+    }
     for(const b of batches)b.geometry.instanceCount=0;
     function place(x,y,z,r,id,kind,angle,span,tx,ty,tz) {
       if(far && !(kind===4 || kind===6 || span>.13))return;
@@ -628,6 +680,19 @@ export function createTerrain(bodies=[]) {
       // tufts without changing the position or count of solid formations.
       if(kind===-2 && sea && heightBase>.01 && ((id>>>8)&3)===1)kind=-1;
       if(kind>=0)patch.put(x,y,z,tx,ty,tz,r,0,0,0,0,kind,heightBase);
+      if(satellite){
+        const flat=satellite===2?regionKind===4:regionKind===2;
+        const coarse=regionKind===3;
+        if(kind<0){
+          const scale=flat?.43:coarse?1.2:.85;
+          pebble.put(x,y,z,tx,ty,tz,r*scale,r*scale*(.28+.32*seed),r*scale,seed,zone,kind,heightBase);
+        }else{
+          const relief=satellite===1?.82:satellite===2?1.41:.67;
+          const height=r*relief*(.76+.55*seed)*(flat?.42:coarse?1.33:1);
+          formations.get(satellite).put(x,y,z,tx,ty,tz,r,height,r,seed,zone,kind,heightBase);
+        }
+        return;
+      }
       if(kind===6) {
         if(body.system==='gloam'){
           const relief=rock?(body.id==='dune'?yardang:columns):geode;

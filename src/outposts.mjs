@@ -1,4 +1,4 @@
-import {galaxy,systems,layoutId} from './catalog.mjs';
+import {flightGalaxy as galaxy,flightSystems as systems,layoutId} from './catalog.mjs';
 import {flightConfig} from './tuning.mjs';
 import {allFieldSites,fieldSite} from './field-research.mjs';
 import {groundDistance} from './field-guide.mjs';

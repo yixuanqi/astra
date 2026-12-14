@@ -1,0 +1,102 @@
+// The same body-fixed chart is used by the analytic disc and the displaced
+// ground. Directions are taken from the physical sites at mesh creation.
+export const satelliteMaterial=id=>id==='kiln'?1:id==='rime'?2:id==='shoal'?3:0;
+export const satelliteLand=/* glsl */ `
+  uniform int uSatellite;
+  uniform vec3 uPrimary, uPrimaryColor, uSite2, uSite3, uSite4;
+
+  vec2 localFrame(vec3 n, vec3 origin) {
+    vec3 east=normalize(vec3(-origin.z,0.,origin.x));
+    return uRadius*vec2(dot(n,east),dot(n,cross(east,origin)));
+  }
+
+  vec3 remoteSurface(vec3 p,vec3 n,vec3 face,vec4 region,float range,float limb){
+    float px=max(length(dFdx(p)),length(dFdy(p)));
+    float broad=filaments(n*4.6+1.7*field(n*8.));
+    float detail=1.-smoothstep(.013,.079,px);
+    float fine=mix(.5,filaments(17.*p),detail);
+    float grains=1.-smoothstep(.001,.005,px);
+    float dust=mix(.5,field(314.*p),grains);
+    float fleck=smoothstep(.71,.93,dust);
+    float h=length(p)-uRadius;
+    float day=smoothstep(-.21,.23,dot(n,uSun));
+    float steep=smoothstep(.004,.137,1.-dot(face,n));
+    float diffuse=max(0.,dot(face,uSun));
+    float glint=max(0.,dot(reflect(normalize(vRay),face),uSun));
+    // Nightsides receive the gas giant's reflected light. A second, soft
+    // directional term reveals local relief in shadow without a luminous sky.
+    float bounce=.5*max(0.,dot(face,uPrimary));
+    float edge=clamp(dot(face-n,normalize(vec3(.62,.38,-.71))),-.33,.35);
+    vec3 light=vec3(.215+.22*day+.83*diffuse+.31*edge)+uPrimaryColor*bounce;
+    vec3 c;
+
+    if(uSatellite==1){
+      // Sixteen rays radiate from the dark melt hollow. Use the same
+      // azimuth, measured along east/north, as the raised ejecta ridges.
+      float d=uRadius*length(n-uSite2);
+      vec2 uv=localFrame(n,uSite2);
+      float a=atan(uv.y,uv.x+.00001);
+      float ray=.5+.5*cos(16.*a+.35*sin(2.*d));
+      float flake=filaments(3.7*p+2.*broad);
+      float crust=clamp(.42*broad+.46*flake+.16*fine,0.,1.);
+      float fan=smoothstep(1.59,2.12,d)*(1.-smoothstep(2.8,3.7,d));
+      float streak=pow(ray,4.)*(.63+.58*flake)*fan;
+      float gap=smoothstep(.52,1.01,uv.y)*(1.-smoothstep(.24,.81,abs(uv.x-.19)));
+      float rim=(1.-.81*gap)*(1.-smoothstep(.084,.39,abs(d-1.26+.15*(flake-.5))));
+      float basin=1.-smoothstep(.61,.99,d+.18*(crust-.5));
+      vec3 rock=mix(vec3(.042,.022,.035),vec3(.69,.188,.068),smoothstep(.29,.75,crust));
+      vec3 rust=mix(vec3(.52,.156,.053),vec3(.98,.64,.31),crust);
+      c=mix(rock,rust,clamp(.89*streak+rim*(.36+.47*flake)+.16*region.z,0.,1.));
+      float crack=abs(fine-.503+.083*(dust-.5));
+      float seam=(1.-smoothstep(.002,.033,crack))*detail;
+      vec3 glass=mix(vec3(.014,.019,.037),vec3(.17,.102,.125),smoothstep(.28,.81,flake));
+      glass+=vec3(.37,.147,.059)*seam;
+      c=mix(c,glass,basin);
+      c*=light*(.79+.37*fine+.44*(dust-.5)-.19*steep);
+      c+=vec3(.82,.57,.48)*(.16*fleck+pow(glint,74.)*basin+.09*limb*basin);
+    }else if(uSatellite==2){
+      // Along-strike fissures travel north, with a second, buckled ice bank
+      // beside them. The third site retains a low, translucent sheet.
+      vec2 trough=localFrame(n,uSite2),bank=localFrame(n,uSite3);
+      float valley=abs(trough.x-.10*sin(2.4*trough.y));
+      float fold=abs(bank.x-.08*sin(3.2*bank.y));
+      float inset=1.-smoothstep(.86,1.86,uRadius*length(n-uSite2));
+      float ridge=1.-smoothstep(.79,1.69,uRadius*length(n-uSite3));
+      float plain=1.-smoothstep(.53,1.58,uRadius*length(n-uSite4));
+      float crack=(1.-smoothstep(.11,.42,valley))*inset;
+      float lip=(1.-smoothstep(.18,.53,fold))*ridge;
+      float joints=abs(filaments(4.3*p+1.6*broad)-.51+.064*(fine-.5));
+      float jointsMix=(1.-smoothstep(.006,.042+px*.14,joints))*(1.-smoothstep(.048,.21,px));
+      float vein=abs(fine+.053*(dust-.5)-.51);
+      float split=(1.-smoothstep(.001,.017,vein))*detail;
+      vec3 frost=mix(vec3(.077,.29,.59),vec3(.72,.94,.99),smoothstep(.26,.72,broad+.085*fine));
+      vec3 blue=mix(vec3(.003,.015,.076),vec3(.012,.15,.39),fine);
+      c=mix(frost,blue,clamp(.19*jointsMix+.43*steep+.98*crack,0.,1.));
+      c=mix(c,vec3(.74,.93,1.),lip*(.86+.11*fine));
+      c=mix(c,vec3(.061,.53,.66)*(.74+.38*broad),plain*.84);
+      c*=light*(.77+.42*fine+.17*(dust-.5));
+      float filigree=.56*split+.37*fleck+.17*jointsMix;
+      c+=vec3(.46,.85,1.)*(filigree+.69*pow(glint,51.)+.1*pow(limb,3.));
+      c+=vec3(.008,.042,.088)*crack;
+    }else{
+      // Loose fines collect in the pocket. Broad, angular chips cover
+      // the opposite shore, around two higher mounds flanking the saddle.
+      float pocket=1.-smoothstep(.39,1.24,uRadius*length(n-uSite2));
+      float shore=1.-smoothstep(.39,1.19,uRadius*length(n-uSite3));
+      vec2 uv=localFrame(n,uSite4);
+      float hills=length(vec2(abs(uv.x)-.87,uv.y));
+      float crown=(1.-smoothstep(.08,.73,hills))*smoothstep(.44,.76,dot(n,uSite4));
+      float chip=mix(.5,field(31.*p+filaments(4.*p)),detail);
+      float flecks=smoothstep(.56,.79,chip)*detail;
+      float matrix=clamp(.63*broad+.26*fine+.11*dust,0.,1.);
+      float gravel=clamp(.39+.31*shore+.45*crown-.58*pocket+.23*(broad-.5),0.,1.);
+      vec3 soot=mix(vec3(.041,.035,.044),vec3(.33,.245,.161),matrix);
+      vec3 clast=mix(vec3(.19,.162,.097),vec3(.94,.81,.54),smoothstep(.25,.79,matrix+.3*flecks));
+      c=mix(soot,clast,gravel);
+      float beds=sin(94.*h+3.*fine+1.2*broad)*(1.-smoothstep(.025,.11,px));
+      c*=light*(.97+.085*beds+.26*(dust-.5)+gravel*(.61*flecks+.58*(fine-.5)));
+      c+=vec3(.55,.45,.28)*fleck*gravel*.39;
+    }
+    return compress(max(vec3(.001),c))*uDetail.x;
+  }
+`;

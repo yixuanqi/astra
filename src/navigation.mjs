@@ -2,7 +2,7 @@ import {flybyFailureText} from './flyby.mjs';
 import {createFlybyPlanner} from './flyby-planner.mjs';
 import * as T from 'three';
 import {transitPlan,readTransit,transitLimits} from './transit.mjs';
-import {capability,systemAt} from './catalog.mjs';
+import {capability,systemAt,localTargets,satellites} from './catalog.mjs';
 import {reliefHeight} from './relief.mjs';
 import {allFieldSites as fieldSites,siteForecast} from './field-research.mjs';
 import {elevationAt} from './recovery.mjs';
@@ -139,9 +139,10 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
   const destination=$('cruiseTarget'),ignite=$('cruiseStart'),cruiseReading={},aim=[];
   const dialLabels=$('orbitData').querySelectorAll('.readings span');
   let targets=[],leg=null,award=0;
+  const stopAt=b=>satellites.find(m=>m.system===b.id);
   const nearby=b=>(b.system??'home')===systemAt(state.position).id&&(!b.system||research.sky.known(b.id));
   function targetName(t){
-    if((t.generated||t.system==='gloam')&&research.sky.known(t.id))return t.name;
+    if((t.generated||t.satellite||t.system==='gloam')&&research.sky.known(t.id))return t.name;
     return bodies.includes(t)?discovery.name(t.id):t.name;
   }
   function overview(){
@@ -289,7 +290,7 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     for (const button of $('destinations').children) {
       const mission=find(button.dataset.id);
       button.hidden=!nearby(mission);
-      const multi=!button.hidden&&(mission.generated||mission.system==='gloam');
+      const multi=!button.hidden&&(mission.generated||mission.satellite||mission.system==='gloam');
       if(multi)button.dataset.code=discovery.code(mission.id);
       else delete button.dataset.code;
       button.textContent = button.hidden?'':multi?mission.name:mission.system?discovery.code(mission.id)+' · '+mission.name:discovery.name(mission.id);
@@ -325,7 +326,7 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     selectedSite=null;
     const local=systemAt(state.position);
     $('destinations').classList.toggle('remote',local.id!=='home');
-    $('destinations').classList.toggle('multi',local.planets.length>1);
+    $('destinations').classList.toggle('multi',localTargets(local).length>1);
     // Field notes may preselect a known landing site. They never start a maneuver.
     const visit=fieldSites.find(site=>site.key===preferred?.site);
     draft.id = state.landed || [preferred?.id??preferred,plan?.id,ui.pin,state.focusId].find(id=>find(id)&&nearby(find(id))) ||
@@ -414,7 +415,7 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
           leg.finished=true;
           research.deep.select('');
           ui.select(leg.arrival.id);
-          ui.tell('抵达'+body.name+' · 已标记 '+targetName(leg.arrival)+(body.generated?' · 按 O 选择环绕':' · 按 O 选择落点'));
+          ui.tell('抵达'+body.name+' · 已标记 '+targetName(leg.arrival)+(stopAt(body)?' · 按 M 探访'+stopAt(body).name:body.generated?' · 按 O 选择环绕':' · 按 O 选择落点'));
         }
       }else{
         const result=leg.step(s,powered);
@@ -456,9 +457,8 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
       write('approach',discovery.name(b.id)+'　高度 '+fixed(o.clearance)+' u　·　'+status+prompt);
     }
   }
-  function gear() {
+  function gear(p=state.position) {
     let clearance = Infinity;
-    const p = state.position;
     for (const b of planets) {
       if (!capability(b).surface) continue;
       const c=b.position;
@@ -492,12 +492,12 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
         (plan.limits.speed>transitLimits.speed?'N4 巡航':'星际航行')+' · 金色刻度为制动点'):
       leg.finished?(award?'长程航迹已记录 · +'+award+' TP':'已停推 · 自由滑行'):
       plan.range>=longLeg?'长程航迹 · 金色刻度为制动点':'航程不足 '+longLeg+' u · 可短途巡航');
-    write('advice',transit&&leg.finished?(body.generated?'O 环绕 · 2 银河 · Y 返航':'O 选择落点 · Y 返航'):leg.finished?'O 选下一站 · J 结束':
+    write('advice',transit&&leg.finished?(stopAt(body)?'M 卫星落点 · O 机动 · J 接管':body.generated?'O 环绕 · 2 银河 · Y 返航':'O 选择落点 · Y 返航'):leg.finished?'O 选下一站 · J 结束':
       o.blocked?discovery.name(o.blocked)+' 遮挡 · X 制动后绕行':
       mode==='manual'?'手动控制 · X 制动':
       mode==='guided'&&!state.piloting?'按住点火至停稳 · 松开滑行':
       transit?Math.ceil(o.remaining)+' u · '+Math.ceil(o.eta)+' s · J 接管':'自动减速 · X 接管 · J 结束');
-    write('replan',transit&&leg.finished?(body.generated?'轨道面板':'着陆面板'):'调整');
+    write('replan',transit&&leg.finished?(stopAt(body)?'机动面板':body.generated?'轨道面板':'着陆面板'):'调整');
     if(!folded&&state.tick-lastTick>=6){
       lastTick=state.tick;cruiseDial(o,Math.max(.01,plan.range),transit);
     }
@@ -587,7 +587,7 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
       if(!research.sky.known(target.id))return false;
       // The ship still travels to the common port. Only its arrival marker
       // and the next in-system manoeuvre depend on the selected planet.
-      if(!target.planets.includes(arrivalPlanet)||!find(arrivalPlanet))return false;
+      if(!localTargets(target).includes(arrivalPlanet)||!find(arrivalPlanet))return false;
       if(!research.sky.known(arrivalPlanet)&&
         (target.generated?arrivalPlanet!==target.planet:target.planets.length>1))return false;
       const route=transitPlan(state,target,research);

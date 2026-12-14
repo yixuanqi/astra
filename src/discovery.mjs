@@ -8,6 +8,7 @@ const serials = new Map([
   ['veil','006'],['dawn','007'],['dusk','008'],['drift','009'],['ochre','010'],
   ['cinder','011'],['amber','012'],['frost','013'],['prism','014'],
   ['gloam','015'],['dune','016'],['caldera','017'],['brine','018'],
+  ['kiln','019'],['rime','020'],['shoal','021'],
 ]);
 function identifier(id) {
   if (serials.has(id)) return 'ASTR-'+serials.get(id);
@@ -40,6 +41,7 @@ const profiles=new Map([
   ['dusk',data('近双星伴星','可飞掠 · 不可降落','星面温度高，近旁的物质流受双星引力影响。')],
 ]);
 export function profile(body) {
+  if(body.satellite)return data(body.type,'可着陆 · 可放车调查',body.note);
   if(body.generated)return body.kind==='giant'?
     data(body.ring?'环带气态巨行星':'气态巨行星','可环绕 · 无固体表面',body.note):
     data('银河恒星','可飞掠 · 不可降落',body.note);
@@ -92,7 +94,7 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
     }
     if (!tick(r.tick)) return null;
     if (type==='sample') {
-      if (!['blue','drift','ochre','amber','prism','dune','caldera','brine'].includes(id) || !capability(body).surface ||
+      if ((!body.satellite&&!['blue','drift','ochre','amber','prism','dune','caldera','brine'].includes(id)) || !capability(body).surface ||
           !vector(r.normal) || Math.abs(Math.hypot(...r.normal)-1)>1e-7) return null;
       const normal=Object.freeze(r.normal.slice());
       // Recompute the same region as the rover. Polar overrides are a sixth

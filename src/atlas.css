@@ -179,3 +179,113 @@
   #starMembers button {font-size:11px}
   #starActions button {min-width:0;padding-inline:10px}
 }
+
+/* Collapse the destination list before a card or a waypoint takes focus. */
+#starTools {
+  display:flex;position:absolute;gap:7px;right:var(--pad);bottom:max(20px,var(--safe-bottom));
+}
+#starTools button {
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+  padding:0 15px;border:var(--edge);background:var(--glass);border-radius:22px;
+}
+#starTools button:is([aria-pressed=true],[aria-expanded=true]) {border-color:#7edcd687;color:var(--ice)}
+#starFog::before {content:"";width:8px;height:8px;border-radius:50%;border:1px solid currentColor}
+#starFog[aria-pressed=true]::before {background:currentColor;box-shadow:0 0 9px #79f4ff7d}
+#starGuide::after {content:"⌃";transform:translateY(3px)}
+#starGuide[aria-expanded=true]::after {transform:rotate(180deg) translateY(3px)}
+#chartHint {right:calc(var(--pad) + 225px)}
+#starDestinations {
+  position:absolute;top:calc(max(20px,var(--safe-top)) + 93px);left:var(--pad);
+  width:252px;max-height:calc(100dvh - 265px);padding:16px 12px 14px;
+  border:var(--edge);background:linear-gradient(125deg,#10263dea,#081427de);
+  border-radius:17px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#starDestinations h2 {margin:0 6px 10px;color:#cdf3fa;letter-spacing:.13em;font-size:14px;font-weight:500}
+#starDestinations button {
+  width:100%;display:grid;grid-template-columns:46px 1fr auto;grid-template-rows:23px 20px;
+  text-align:left;align-items:center;gap:1px 6px;padding:9px 6px 9px 0;
+  border:1px solid #86beed20;background:#172d436b;border-radius:10px;margin-top:6px;
+}
+#starDestinations canvas {grid-row:span 2;width:46px;height:46px}
+#starDestinations strong {font-size:14px;font-weight:500;color:#e9f4ff;white-space:nowrap}
+#starDestinations span {font:12px ui-monospace,monospace;color:#aac3db;white-space:nowrap}
+#starDestinations small {grid-column:2/-1;font-size:12px;letter-spacing:0;white-space:nowrap;color:var(--ice)}
+#starDestinations button.moreRoutes {
+  display:block;text-align:center;font-size:13px;min-height:40px;padding:0;color:#e7d3a3;
+  border-color:#bba57646;background:#d3ac6b0a;margin-top:12px;
+}
+#starDestinations .outerStops {border-top:var(--edge);margin-top:12px;padding:10px 4px 0}
+#starDestinations h3 {margin:0 0 4px;color:#c6daee;font-size:13px;font-weight:500;letter-spacing:.1em}
+#starDestinations .outerStops button {
+  grid-template-columns:32px auto 15px;grid-template-rows:auto;margin:0;min-height:38px;
+  padding:0 3px;background:none;border:0;border-radius:6px;color:#94dfe0;
+}
+#starDestinations .outerStops button:hover {background:#193c50}
+#starDestinations .outerStops span {color:var(--gold)}
+#starDestinations .outerStops strong {font-size:13px;color:#c8dce9}
+#starSites #starSatelliteStudy {grid-column:1/-1;display:block;font-size:13px;line-height:1.35;color:var(--ice)}
+#starDestinations p {margin:13px 6px 0;font-size:12px;line-height:1.7;color:#aac3db}
+#starSites {margin-top:12px;padding-top:10px;border-top:var(--edge);font-size:12px;color:#acc6da}
+#starSites button {
+  display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:5px;
+  border:1px solid #8ed9f520;padding:0 12px;min-height:40px;font-size:14px;border-radius:10px;background:#162d4366;
+}
+#starSites small {color:var(--ice);font-size:12px}
+#starSites small::after {content:"  ›";font-size:16px}
+#starSites button:disabled {opacity:.64;cursor:default}
+#starSites button:disabled small::after {content:none}
+#starSites button:enabled:hover,#starDestinations button:hover,#starTools button:hover {
+  border-color:#7de7ee9e;background:#25455a;
+}
+#starNodes [data-veiled=true] span {color:#b2cde4}
+#starNodes .crowded {pointer-events:none}
+#starNodes .crowded::before {
+  content:"";position:absolute;left:calc(50% - 5px);top:calc(50% - 5px);
+  width:10px;height:10px;pointer-events:auto
+}
+#starNodes .crowded span {pointer-events:auto}
+#starCard {scroll-padding-bottom:60px}
+#starActions {position:sticky;bottom:0;background:#0b192c;box-shadow:0 -5px 8px #0b192cf5}
+@media(max-width:1190px){#chartHint{display:none}}
+@media(max-width:1119px),(max-height:649px) {
+  #starDestinations {
+    top:auto;left:auto;right:var(--pad);bottom:calc(max(20px,var(--safe-bottom)) + 54px);
+    max-height:calc(100dvh - 172px - var(--safe-top) - var(--safe-bottom));
+  }
+}
+@media(max-width:750px),(max-height:520px){
+  #starTools {bottom:max(10px,var(--safe-bottom));gap:4px}
+  #starTools button {font-size:13px;padding:0 10px;gap:4px}
+  #starDestinations {
+    bottom:calc(max(10px,var(--safe-bottom)) + 48px);
+    max-height:calc(100dvh - 120px - var(--safe-top) - var(--safe-bottom));padding:8px;
+  }
+  #starDestinations h2 {margin:3px 4px 5px}
+  #starDestinations button {padding-block:3px}
+  #starSites button {min-height:44px}
+}
+@media(max-width:544px){
+  #starScale {display:none}
+  #starTools button {padding:0 8px}
+  #starGuide::after {content:none}
+}
+@media(max-width:368px){
+  #starButtons button {width:39px}
+  #starTools button {padding:0 6px}
+}
+@media(max-height:500px){
+  #atlas[data-selected] #starTools {display:none}
+  #starCard {padding:9px 11px}
+  #starActions {margin-top:6px;bottom:-2px}
+  #starSites:not([hidden]) {
+    display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+    margin-top:5px;padding-top:4px;
+  }
+  #starSites div {grid-column:1/-1;line-height:16px}
+  #starSites button {display:grid;text-align:center;justify-content:center;font-size:13px;padding:3px 0;margin:0;line-height:17px}
+  #starSites small {font-size:11px}
+  #starSites small::after {content:none}
+  #starMembers {margin-top:3px}
+  #starInfo h2 {font-size:17px;margin:1px 0}
+  #starDistance {line-height:1.25;font-size:12px}
+}

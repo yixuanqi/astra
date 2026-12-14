@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {replay,speed,pos} from './voyage.mjs';
+import {previewLandedSites} from './itineraries.mjs';
 import {restoreArrivals} from './fixtures.mjs';
 import {systems,galaxy} from '../src/catalog.mjs';
 import {Vector3} from 'three';
@@ -50,6 +51,7 @@ async function ground(v,id){
   const landed=await shot(id+'-landed');
   assert.equal(+landed.tp,start+8);assert.equal(+landed.recoveries,0);
   await step(12,'f');await step(2);assert.equal(+(await state()).tp,start+12);
+  await previewLandedSites(v,id,remoteFieldSites);
   await key('e');await until(s=>s.roverPhase==='drive',66,2);
   await step(2);const car=await shot(id+'-rover');
   assert.equal(car.fieldSite,site.key);

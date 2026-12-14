@@ -7,6 +7,7 @@ import {cruiseMeasurement} from './cruise.mjs';
 import {createDeepSpace,cruiseStops} from './deep-space.mjs';
 import {voyageCodes,voyageTech,createVoyage} from './voyage.mjs';
 import {createSurvey} from './survey.mjs';
+import {createSatelliteScience,satelliteIds,satellitePrefix} from './satellite-science.mjs';
 import {createIce,icePrefix} from './ice-core.mjs';
 import {createMicro,microPrefix} from './micro.mjs';
 import {createStrata,strataPrefix} from './strata.mjs';
@@ -41,7 +42,7 @@ export const reward=k=>instruments[k].reward??(instruments[k].parent?24:16);
 export const researchPrefix='astra:research:1:';
 const purchaseKey=researchPrefix+'installed';
 const flybyKey='N2:rings',latestKey=researchPrefix+flybyKey+':latest';
-const surfaces=['blue','drift','ochre','amber','prism',...gloamPlanets];
+const surfaces=['blue','drift','ochre','amber','prism',...gloamPlanets,...satelliteIds];
 const validVector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const direction=v=>validVector(v)&&Math.abs(Math.hypot(...v)-1)<.00001;
 const instant=t=>Number.isSafeInteger(t)&&t>=0;
@@ -134,6 +135,8 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
   const ice=createIce({field,installed:()=>has('B1'),micro,read,write:store,retire,refresh:reload,
     persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
+  const satellites=createSatelliteScience({field,read,write:store,retire,refresh:reload,
+    persistent:()=>persistent,changed:()=>revision++});
   const earned=()=>discovery.points+fieldPoints+sky.points+outposts.points+[...awarded].reduce((sum,k)=>sum+reward(k),0);
   const spent=()=>[...installed].reduce((sum,k)=>sum+cost(k),0);
   const balance=()=>Math.max(0,earned()-spent());
@@ -173,6 +176,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     if(key===purchaseKey||key===researchPrefix+'S3:space'||key===researchPrefix+'P3:space'||
         key.startsWith(researchPrefix+'deep:')||key.startsWith(researchPrefix+'field:ochre:')||
         key.startsWith(researchPrefix+'field:drift:4:')||key.startsWith(icePrefix)||
+        key.startsWith(satellitePrefix)||satelliteIds.some(id=>key.startsWith(researchPrefix+'field:'+id+':'))||
         key.startsWith(strataPrefix)||key.startsWith(microPrefix)||key.startsWith(researchPrefix+'B1:'))proofs.set(key,raw);
   }
   function proofChanged(){
@@ -264,16 +268,18 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   function acquire(data,type){
     if(!data)return null;
     const {site}=data,rock=site.id==='ochre',platform=site.key==='drift:4';
-    if((rock||platform)&&proofChanged())reload();
+    const satellite=satelliteIds.includes(site.id);
+    if((rock||platform||satellite)&&proofChanged())reload();
     else if(!field(site.key)[type])restoreFields();
     if(field(site.key)[type])return null;
+    if(satellite)satellites.repair(site.id);
     if(rock)strata.repair();
     if(site.key==='ochre:2'){micro.repair();ice.repair(true)}
     if(platform)ice.repair();
     const result=remember(data,type,true);
     // An exact repair may support a preserved reading and M2 funding again.
     // Revisit the dependencies immediately, including in the writing tab.
-    if((rock||platform)&&result.paired)reload();
+    if((rock||platform||satellite)&&result.paired)reload();
     return result;
   }
   function collectField(s){
@@ -319,6 +325,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       installed.clear();records.clear();awarded.clear();proofs.clear();latest=null;
     }
     restoreFields();
+    satellites.restore(reset);
     strata.restore(reset);
     outposts.restore();
     voyage.restore();
@@ -438,7 +445,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   }
   reload();restoreComparison();
   events.addEventListener?.('storage',onStorage);
-  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,strata:strata.book,micro:micro.book,ice:ice.book,
+  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,strata:strata.book,micro:micro.book,ice:ice.book,satellites:satellites.book,
     get fieldPoints(){return fieldPoints},
     get latestFlyby(){return latest??records.get(flybyKey)??null},
     get installed(){return [...installed]},
@@ -446,7 +453,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     get balance(){return balance()},
     get spent(){return spent()},
     get earned(){return earned()},
-    get persistent(){return persistent&&discovery.persistent&&outposts.persistent&&micro.persistent&&ice.persistent},
+    get persistent(){return persistent&&discovery.persistent&&outposts.persistent&&micro.persistent&&ice.persistent&&satellites.persistent},
     get revision(){return revision},
     dispose(){events.removeEventListener?.('storage',onStorage)},
   };

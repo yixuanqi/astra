@@ -36,6 +36,31 @@ export async function markStar(page,id,activate=selector=>page.locator(selector)
   assert.ok(await page.locator('#panel').isHidden(),'marking should resume flight');
 }
 
+// Called after an actual landing and scan on each of the five remote
+// surfaces. Opening a transfer preview must not trigger a second launch.
+export async function previewLandedSites({key,hit,step,state,shot,page},id,sites){
+  const choices=sites.filter(s=>s.id===id);
+  assert.equal(choices.length,3);
+  await key('m');await step(2);
+  const before=await state();
+  if(await page.locator('#starDestinations').isHidden())await hit('#starGuide');
+  await hit('#starDestinations [data-destination="'+id+'"]');
+  const links=page.locator('#starSites [data-site-preview]');
+  assert.deepEqual(await links.evaluateAll(list=>list.map(btn=>btn.dataset.sitePreview)),choices.map(s=>s.key));
+  for(const s of choices){
+    const el=page.locator('#starSites [data-site-preview="'+s.key+'"]');
+    assert.ok(await el.isEnabled());
+    assert.ok((await el.innerText()).includes(s.name));
+  }
+  await shot(id+'-landing-sites');
+  await hit('#starSites [data-site-preview="'+choices[2].key+'"]');await step(2);
+  assert.equal(await page.locator('#landingSite').inputValue(),choices[2].name);
+  const after=await state();
+  for(const k of ['tp','tick','landed','plan','piloting','recoveries'])assert.equal(after[k],before[k],k);
+  assert.equal(after.landed,id);
+  await hit('#close');await step(2);
+}
+
 export async function point(page,id) {
   await page.keyboard.press('m');
   await markStar(page,id);

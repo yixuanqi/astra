@@ -5,6 +5,7 @@ import {createResearch} from '../src/research.mjs';
 import {createDiscovery} from '../src/discovery.mjs';
 import {systems,gloamPlanets,bodies,galaxy} from '../src/catalog.mjs';
 import {gloamFieldSites} from '../src/field-research.mjs';
+import {previewLandedSites} from './itineraries.mjs';
 import {restoreArrivals} from './fixtures.mjs';
 
 const pin=id=>'#routeField [data-system='+id+']';
@@ -47,6 +48,7 @@ async function explore(v,id){
   await until(s=>s.landed===id,620,3);await step(4);await step(12,'f');await step(2);
   const landed=await shot(id+'-landing');
   assert.equal(+landed.tp,start+12);
+  await previewLandedSites(v,id,gloamFieldSites);
   await key('e');await until(s=>s.roverPhase==='drive',65,2);await step(3);
   assert.equal((await state()).fieldSite,here.key);
   await key('n');await step(3);await step(23,'f');await step(3);

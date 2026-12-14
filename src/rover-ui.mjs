@@ -74,7 +74,7 @@ function fieldConsole(rover,research,tell){
   $('roverReading').after(depth);
   const diveHelp=element('p','浅水潜航　海面按 V 下潜，再按一次上浮。用 [ 和 ] 以 6 m 为一档调整压载目标。近底自动控深，限深 '+diveConfig.limit+' m。J 紧急上浮，Y 和 E 会先脱离岩拱再返航。沿指针穿过水下拱洞，测量两侧的海床深度。');
   $('roverHelp').append(diveHelp);
-  const help=element('p','已装设备可用 G 切换回声测绘，I 投放或收回信标。横穿流带、冰脊或岩层，至少行驶 0.15 u。信标箭头表示流向或风向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
+  const help=element('p','已装设备可用 G 切换回声测绘，I 投放或收回信标。横穿流带、冰脊或岩层，至少行驶 0.15 u。信标箭头表示流向、风向或尘粒漂移方向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
   $('roverHelp').append(help);
   $('roverHelp').append(element('p','海拔以星球基准面为零，纵坡沿车头方向测量。陡坡会自动降速，横坡可侧滑，按 X 刹停。上岸前请先上浮，海水采样、浮标与下潜仅在海面可用。'));
   const bearing=(s,to)=>{
@@ -169,7 +169,7 @@ function fieldConsole(rover,research,tell){
       flow.style.transform=bearing(s,beacon.flow);
       text(buoyName,(beacon.localSpeed??beacon.initial).toFixed(1)+' m/s');
       text(baseline,'投放 '+beacon.initial.toFixed(1));
-    }else text(buoyName,s.water?'投放浮标':'布设风标');
+    }else text(buoyName,s.water?'投放浮标':['kiln','rime','shoal'].includes(s.id)?'布设尘标':'布设风标');
   }
   return {key,update,step:lab.step};
 }
@@ -368,7 +368,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     const back=phase==='return';
     const angle=Math.round(Math.abs(s.bearing));
     const contact=s.contact && s.tick-s.contact.tick<flightConfig.stepHz;
-    const hit=contact && (s.contact.kind<0?'火箭':s.id==='dune'?
+    const hit=contact && (s.contact.kind<0?'火箭':s.id==='kiln'?'角砾岩':s.id==='rime'?'冰棱':s.id==='shoal'?'碎石':s.id==='dune'?
       (s.contact.kind===6?'风蚀岩柱':'砂砾'):s.id==='caldera'?
       (s.contact.kind===6?'玄武岩柱':'火山岩'):s.id==='brine'?
       (s.contact.kind===6?'盐柱':'盐晶'):s.id==='prism'?

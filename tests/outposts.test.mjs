@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {galaxy} from '../src/catalog.mjs';
+import {flightGalaxy as galaxy} from '../src/catalog.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {surfaceHeading} from '../src/rover.mjs';
 import {allFieldSites} from '../src/field-research.mjs';
@@ -66,10 +66,10 @@ function session({db=new Map(),blocked=false,quota=false,locks=null}={}){
   return {db,open};
 }
 
-test('all 24 real sites on eight worlds accept their own survey and preserve the original evidence',async()=>{
+test('all 33 real sites on eleven worlds accept their own survey and preserve the original evidence',async()=>{
   const {open}=session(),a=open();
-  assert.equal(allFieldSites.length,24);
-  assert.equal(new Set(allFieldSites.map(s=>s.id)).size,8);
+  assert.equal(allFieldSites.length,33);
+  assert.equal(new Set(allFieldSites.map(s=>s.id)).size,11);
   assert.equal(a.r.balance,0);
   for(const {key,resource} of allFieldSites){
     await a.build(key);
@@ -79,13 +79,13 @@ test('all 24 real sites on eight worlds accept their own survey and preserve the
     assert.equal(a.r.collectField(frame(key)),null);
     await denied(a.net.build());
   }
-  assert.equal(a.r.balance,24*12);
-  assert.equal(new Set(a.net.stations.map(p=>p.system)).size,4);
+  assert.equal(a.r.balance,33*12);
+  assert.equal(new Set(a.net.stations.map(p=>p.system)).size,7);
   assert.equal(a.r.voyage.stock(sand),'raw');
   const b=open();
-  assert.equal(b.net.stations.length,24);
+  assert.equal(b.net.stations.length,33);
   assert.deepEqual(b.net.stations,a.net.stations);
-  assert.equal(b.r.balance,24*12);
+  assert.equal(b.r.balance,33*12);
   assert.equal(b.r.voyage.stock(ice),'raw');
 });
 

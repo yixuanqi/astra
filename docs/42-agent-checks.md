@@ -4,7 +4,7 @@
 
 ## 按本轮改动选择检查
 
-在工程根目录执行，命令已更新至 v0.24.0。检查 `git status -sb` 和实际版本，先复现相关现象，再用同一组输入复测。记录原始输出、退出码、失败截图与修复后的结果。如果沿用已有依赖，核对锁文件和实际版本。全新工程使用 Node ≥20、`npm ci` 和 `npx playwright install chromium`。不要运行参考页脚本。
+在工程根目录执行，命令已更新至 v0.24.2。检查 `git status -sb` 和实际版本，先复现相关现象，再用同一组输入复测。记录原始输出、退出码、失败截图与修复后的结果。如果沿用已有依赖，核对锁文件和实际版本。全新工程使用 Node ≥20、`npm ci` 和 `npx playwright install chromium`。不要运行参考页脚本。
 
 | 改动 | 执行方式 | 注意点 |
 | --- | --- | --- |
@@ -17,6 +17,8 @@
 | v0.21～v0.25 | `npm run test:deep`、`npm run test:research`、`npm run test:field`、`npm run test:rover`、`npm run test:persistence` | 按交付范围落实 N 组。改地标加 `npm run test:landmarks`，改航线或发现状态加 `npm run test:survey`、`npm run test:systems` 和 `npm run test:galactic`。 |
 | 涉及装备、库存、前哨 | `npm run test:voyage`、`npm run test:outposts`、`npm run test:gloam` | 比对恢复前后的余额、设备、地标、库存与剩余航时。 |
 | v0.24.0 | 先构建，再执行 `npm run test:ice`、`npm run test:micro`、`npm run test:strata`、`npm run test:welcome` | N3、N4 七条冰下路线，旧档跨地址、分层撤证和窄屏触控。已加入 verify 和 Actions。见[冰下世界](49-under-ice.md)。 |
+| v0.24.1 | 构建后执行 `npm run test:atlas` 和 `npm run test:recovery`，用 `npm run test:systems` 和 `npm run test:gloam` 检查远方落点，再查驾驶、地表、横屏与备份 | 两组命令分别追加星图探索、逐帧降落回放。保留原测试。核对迷雾开关、推荐和地标、遮挡、触控命中、救援与接管、弱动态及 v0.24.0 满档导入。见[星图与归航](50-atlas-return.md)。 |
+| v0.24.2 | 构建后执行 `npm run test:satellites`、`npm run test:galactic`、`npm run test:atlas`，另查星系、野外、前哨、移动端与备份 | 三处远航从新档获取星光，实飞、着陆、转场、九处配对、缺证、错误解释、归档与重载。验收气态母星仍只能环绕，旧档到访不会赠送证据或 TP。见[巨行星的旅伴](51-satellites.md)。 |
 | 发布候选 | `npm run verify`，另在闲置设备执行 `npm run test:physics-cost`、`npm run test:soak` | verify 已含上述主要回归与 `npm run test:performance`。分项执行时标出对应覆盖。物理成本另看 JSON 的两项达标标志，稳定性测试使用真实硬件和时钟。 |
 
 **新增测试如何生效**　当前 `npm test` 逐文件列举单测。把新增测试加入 [package.json](../package.json)，新增浏览器回放检查 verify 与 [Actions 工作流](../.github/workflows/astra.yml) 的实际覆盖。现有云端矩阵未独立执行全部本地专项。新建运行模块或资源时检查 [网页构建](../tools/build.mjs)、[单页构建](../tools/portable.mjs)和子路径。不要删减断言、放宽数值预算或用旧报告充当本轮结果。
