@@ -358,8 +358,30 @@ async function withdrawal(v){
   const peer=await opening;
   peer.on('pageerror',e=>v.report.errors.push(e.stack));
   peer.on('console',m=>{if(m.type()==='error')v.report.errors.push(m.text())});
-  const remove=async k=>{await peer.evaluate(k=>localStorage.removeItem(k),k);await step(3)};
-  const restore=async k=>{await peer.evaluate(([k,s])=>localStorage.setItem(k,s),[k,full[k]]);await step(3)};
+  async function change(k,value){
+    // The other tab's storage event uses the browser task queue, not our
+    // simulated clock. Advance the HUD only once delivery has been observed.
+    await page.evaluate(([key,next])=>{
+      window.iceChange=new Promise(resolve=>{
+        const receive=e=>{
+          if(e.key!==key||e.newValue!==next)return;
+          window.removeEventListener('storage',receive);
+          resolve(true);
+        };
+        window.addEventListener('storage',receive);
+      });
+    },[k,value]);
+    await peer.evaluate(([key,next])=>{
+      if(next===null)localStorage.removeItem(key);
+      else localStorage.setItem(key,next);
+    },[k,value]);
+    await page.waitForFunction(()=>window.iceChange);
+    await step(3);
+    const withdrawn=value===null&&(k===field+'sample'||k===field+'section');
+    assert.equal(+(await state()).tp,withdrawn?21:33);
+  }
+  const remove=k=>change(k,null);
+  const restore=k=>change(k,full[k]);
   try{
     await peer.waitForLoadState('load');await step(3);await peer.keyboard.press('Escape');await step(2);
     const tick=(await state()).tick;

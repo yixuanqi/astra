@@ -498,14 +498,21 @@ async function trip(v,off){
   await shot('restored');await click('#labExit');await balance(v,'restored',off?21:7);
   await realtime(v,surface,off);
 }
-await replay('gold',{
-  empty:v=>visibility(pilot(v),'no-equipment'),
-  legacy:v=>legacy(pilot(v)),
-  infrared:v=>infrared(pilot(v)),
-  manual:v=>manual(pilot(v)),
-  web:v=>trip(pilot(v),false),
-  offline:v=>trip(pilot(v),true)
-});
+// The software renderer on hosted runners needs separate budgets for
+// the two full voyages. Local verification still runs all six routes.
+const groups={
+  visibility:{
+    empty:v=>visibility(pilot(v),'no-equipment'),
+    legacy:v=>legacy(pilot(v)),
+    infrared:v=>infrared(pilot(v)),
+    manual:v=>manual(pilot(v))
+  },
+  web:{web:v=>trip(pilot(v),false)},
+  offline:{offline:v=>trip(pilot(v),true)}
+};
+const group=process.argv.find(arg=>arg.startsWith('--group='))?.slice(8);
+if(group!==undefined)assert.ok(Object.hasOwn(groups,group),'Unknown gold replay group');
+await replay('gold',group?groups[group]:Object.assign({},...Object.values(groups)));
 
 // Fresh page, no test clock. Replay only the automatically saved touchdown
 // from this route, then launch the rover with the keyboard and sample rAF.
@@ -521,9 +528,15 @@ async function realtime(v,records,off){
     await page.goto(v.page.url());
     await page.evaluate(entries=>{for(const [k,s] of entries)localStorage.setItem(k,s)},records);
     await page.reload();await page.click('#pause');await page.click('#safeReturn');
-    await page.waitForFunction(()=>document.querySelector('#hud').dataset.landed==='gold');
+    await page.waitForFunction(()=>{
+      const d=document.querySelector('#hud').dataset;
+      return d.landed==='gold'&&d.paused==='false';
+    });
     await page.keyboard.press('e');
-    await page.waitForFunction(()=>document.querySelector('#hud').dataset.roverPhase==='drive');
+    // Verify input right away, then allow the full 4.2 simulation seconds
+    // of deployment on SwiftShader. Only the subsequent drive is timed.
+    await page.waitForFunction(()=>['deploy','drive'].includes(document.querySelector('#hud').dataset.roverPhase));
+    await page.waitForFunction(()=>document.querySelector('#hud').dataset.roverPhase==='drive',null,{timeout:90000});
     await page.waitForTimeout(1200);
     const real=report.real=await page.evaluate(ms=>new Promise((resolve,reject)=>{
       const c=document.querySelector('#space'),gl=c.getContext('webgl2'),d=document.querySelector('#hud').dataset;
