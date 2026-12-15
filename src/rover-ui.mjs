@@ -1,3 +1,4 @@
+import {workshop} from './catalog.mjs';
 import {siteAt,terrainLabel,groundDistance} from './field-guide.mjs';
 import {fieldSite,allFieldSites as fieldSites} from './field-research.mjs';
 import {canyonHome,outcrop} from './rock.mjs';
@@ -169,7 +170,7 @@ function fieldConsole(rover,research,tell){
       flow.style.transform=bearing(s,beacon.flow);
       text(buoyName,(beacon.localSpeed??beacon.initial).toFixed(1)+' m/s');
       text(baseline,'投放 '+beacon.initial.toFixed(1));
-    }else text(buoyName,s.water?'投放浮标':['kiln','rime','shoal'].includes(s.id)?'布设尘标':'布设风标');
+    }else text(buoyName,s.water?'投放浮标':workshop.get(s.id)?'布设尘标':'布设风标');
   }
   return {key,update,step:lab.step};
 }
@@ -222,6 +223,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
         if(lastSurvey) {
           const {site,paired,points,reading}=lastSurvey;
           const next=!paired?'按住采集 '+site.resource:
+            site.id==='gold'?'已配对 · 回舱按 K → 科学档案 → 物质与引力':
             !research.outposts?.stations.some(p=>p.key===site.key)?'按 1 建站':
             research.voyage?.stock(site.key)==='raw'?'回舱按 K → 星际科研':'回舱按 K 查看科学档案';
           const message=paired&&site.id==='ochre'?(reading||site.name+' 已配对')+' · 按 L 复查岩层':
@@ -368,7 +370,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     const back=phase==='return';
     const angle=Math.round(Math.abs(s.bearing));
     const contact=s.contact && s.tick-s.contact.tick<flightConfig.stepHz;
-    const hit=contact && (s.contact.kind<0?'火箭':s.id==='kiln'?'角砾岩':s.id==='rime'?'冰棱':s.id==='shoal'?'碎石':s.id==='dune'?
+    const hit=contact && (s.contact.kind<0?'火箭':workshop.profile(s.id)==='gold'?'晶簇':workshop.profile(s.id)==='kiln'?'角砾岩':workshop.profile(s.id)==='rime'?'冰棱':workshop.profile(s.id)==='shoal'?'碎石':s.id==='dune'?
       (s.contact.kind===6?'风蚀岩柱':'砂砾'):s.id==='caldera'?
       (s.contact.kind===6?'玄武岩柱':'火山岩'):s.id==='brine'?
       (s.contact.kind===6?'盐柱':'盐晶'):s.id==='prism'?
@@ -391,7 +393,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     }
     sample.setAttribute('aria-disabled',String(ashore&&!pending));
     const hint=pending?field.resource:!status?.paired?'按 N 测地形':device?'按 N 实测 '+device:
-      field?.code?'回舱按 K 研究':research.voyage?.stock(field?.key)==='raw'?'回舱按 K 精炼':'已配对 · 按 L 回看';
+      field?.id==='gold'?'回舱按 K · 物质与引力':field?.code?'回舱按 K 研究':research.voyage?.stock(field?.key)==='raw'?'回舱按 K 精炼':'已配对 · 按 L 回看';
     const action=ashore&&!field?'驶回海面':previous?(field?.resource||material||'此处')+'已采集':
       s.progress>0?'采集中 '+pct+'%':'按住采集 '+cfg.scanSeconds+' 秒';
     const note=field&&(pending||previous)?hint:ashore?'采集水样':previous?'移至 '+cfg.sampleSpacing.toFixed(2)+' u 外':s.site;

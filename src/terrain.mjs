@@ -26,6 +26,16 @@ function shape(type) {
       const r=[1,.76,0][row]*(.82+.14*Math.sin(i*17));
       return [r*Math.cos(a),[-.13,.46+.12*Math.sin(i),1][row],r*Math.sin(a)];
     });
+  } else if(type==='goldCrystal') {
+    // Truncated, bevelled prisms meet along a single joint. The flat ends
+    // catch separate slivers of sunlight even without the fine gravel pass.
+    for(const [x,z,w,h,tilt] of [[-.32,-.18,.47,.79,-.13],[.21,.06,.51,1,.17],[-.18,.48,.36,.52,-.13]]){
+      loft(8,4,(row,i,a)=>{
+        const r=w*[1,.94,.63,0][row],u=r*Math.cos(a+.39),v=r*Math.sin(a+.39);
+        const y=h*[-.27,.8-.17*u,1-.17*u,1][row];
+        return [x+u+tilt*y,y,z+v];
+      });
+    }
   } else if(type==='breccia') {
     // Three welded clasts share one footprint. Small tilted glass faces
     // stand above the darker, coarser fragments at their base.
@@ -298,6 +308,17 @@ const fragmentShader=/*glsl*/`
       c=mix(vec3(.014,.115,.32),vec3(.77,.96,1.),snow);
       c*=.43+.39*day+.62*light;
       c+=vec3(.23,.73,.86)*(.17*layer+.29*edge+.11*h);
+    }else if(uSatellite==4){
+      float powdered=step(3.5,region);
+      vec3 reflected=reflect(-view,normal);
+      float gleam=dot(reflected,vUp);
+      float shine=1.-smoothstep(.02,.23,abs(gleam+.14));
+      float groove=sin(18.*vLocal.x+17.*vLocal.z+seed*4.+h);
+      float metal=.16+.31*smoothstep(-.32,.53,dot(normal,sun))+.34*top+.14*peak+.04*groove;
+      c=mix(vec3(.061,.017,.009),vec3(1.,.64,.135),metal);
+      c*=.32+.47*day+.68*light;
+      c+=vec3(1.,.82,.48)*(.24*edge+.59*facets+.46*shine+.014*layer);
+      c=mix(c,vec3(.31,.136,.028)*(.36+.55*day+.61*light+.25*band),powdered);
     }else if(uSatellite==3){
       float speck=mineral(19.*vLocal+seed*91.);
       float chip=.44*seed+.46*speck+.16*peak+.23*top;
@@ -417,7 +438,7 @@ const fragmentShader=/*glsl*/`
       c*=.44+.52*day+.18*top;
     }
     c*=.56+.44*lift;
-    c+=vec3(.64,.92,1.)*(.09*edge+facets*.57*day);
+    if(uSatellite!=4)c+=vec3(.64,.92,1.)*(.09*edge+facets*.57*day);
     float mist=smoothstep(.23,1.98,vInfo.w);
     vec3 haze=uGloam==1?vec3(.91,.369,.198):uGloam==2?vec3(.42,.141,.192):
       uGloam==3?vec3(.49,.86,.76):uAmber?vec3(.93,.45,.16):uPrism?vec3(.38,.27,.72):
@@ -653,7 +674,7 @@ export function createTerrain(bodies=[]) {
     last=body.id;quality=tier;distant=far;
     center.copy(focus);parked.copy(port);
     if(satellite&&!formations.has(satellite)){
-      const type=['','breccia','pressureIce','rubble'][satellite];
+      const type=['','breccia','pressureIce','rubble','goldCrystal'][satellite];
       const group=batch(root,shape(type),stone,256);
       batches.push(group);formations.set(satellite,group);
     }
@@ -661,7 +682,8 @@ export function createTerrain(bodies=[]) {
     function place(x,y,z,r,id,kind,angle,span,tx,ty,tz) {
       if(far && !(kind===4 || kind===6 || span>.13))return;
       sample[0]=x;sample[1]=y;sample[2]=z;
-      const zone=surfaceRegion(body.id,sample,region).value;
+      surfaceRegion(body.id,sample,region);
+      const zone=satellite===4?region.zone:region.value;
       const seed=(Math.imul(id,0x9e3779b9)>>>0)/4294967296;
       if(span) {
         const s=(kind===2?1:-1)*span/R,c=Math.sqrt(1-s*s);
@@ -684,10 +706,11 @@ export function createTerrain(bodies=[]) {
         const flat=satellite===2?regionKind===4:regionKind===2;
         const coarse=regionKind===3;
         if(kind<0){
-          const scale=flat?.43:coarse?1.2:.85;
+          const scale=satellite===4&&regionKind===4?.29:flat?.43:coarse?1.2:.85;
           pebble.put(x,y,z,tx,ty,tz,r*scale,r*scale*(.28+.32*seed),r*scale,seed,zone,kind,heightBase);
         }else{
-          const relief=satellite===1?.82:satellite===2?1.41:.67;
+          const relief=satellite===4?(coarse?1.56:regionKind===4?.29:.73):
+            satellite===1?.82:satellite===2?1.41:.67;
           const height=r*relief*(.76+.55*seed)*(flat?.42:coarse?1.33:1);
           formations.get(satellite).put(x,y,z,tx,ty,tz,r,height,r,seed,zone,kind,heightBase);
         }

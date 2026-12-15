@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [browser, welcome, mobile, trial, galactic, satellites, echo, strata, micro, ice, music, mechanical, journey, atlas, research, visual, piloting, roaming, recovery, persistence, rover, performance]
+        suite: [browser, welcome, mobile, trial, galactic, satellites, workshop-ledger, workshop-backup, echo, strata, micro, ice, ancient, gold, gold-light, music, mechanical, journey, atlas, research, visual, piloting, roaming, recovery, persistence, rover, performance]
     steps:
       - uses: actions/checkout@v6
         with:

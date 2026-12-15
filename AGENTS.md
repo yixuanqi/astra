@@ -4,7 +4,7 @@
 
 ## 阅读和修改顺序
 
-接续 v0.20.0 及之后的开发时，先看[路线与当前接力点](docs/40-roadmap.md)，再按任务阅读[第一章与宇宙设定（含剧透）](docs/41-first-drop.md)和[自检矩阵](docs/42-agent-checks.md)。核对实际代码、版本和已有改动。规划中的剧情与用例不能当作已上线功能或已通过的测试。完成后记录证据、未测项和下一步，回填路线文档的当前接力点。
+接续 v0.20.0 及之后的开发时，先看[路线与当前接力点](docs/40-roadmap.md)，再按任务阅读[第一章与宇宙设定（含剧透）](docs/41-first-drop.md)和[自检矩阵](docs/42-agent-checks.md)。规划或开发星球扩展、科研点平衡与 Steam 候选版时，另读[迭代方案](docs/52-expansion-plan.md)、[工坊接入步骤](docs/53-workshop.md#复用一套地貌)及[扩展迭代验收](docs/42-agent-checks.md#扩展迭代验收)。核对实际代码、版本和已有改动。规划中的剧情与用例不能当作已上线功能或已通过的测试。完成后记录证据、未测项和下一步，回填路线文档的当前接力点。
 
 1. 从 [设计基线](docs/01-game.md)、[模块与迭代](docs/02-plan.md)、[v0.4.0 实施](docs/10-v040-execution.md)、[当前验收](docs/13-v040-acceptance.md)、[验收](docs/03-acceptance.md) 了解边界。参考页是用户已有项目的固定版本，来源见 [快照清单](sources.lock.json)。保留原始字节，不运行参考页里的脚本，不把参考页打进游戏。
 2. 飞行动力学和发现判定在 `src/flight.mjs`，机动计算与引力场在 `src/orbit.mjs`，以 120 Hz 的固定步长运行，不依赖浏览器或渲染。接触与预报安全性在 `recovery.mjs`，当地介质在 `environment.mjs`，近场粒子与远光在 `encounters.mjs`。机头朝局部 −Z，抬头朝 +Y。转向不直接改变速度。镜头、光线积分、火箭动画都从同一个模拟状态读取数据。

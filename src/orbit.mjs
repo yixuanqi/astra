@@ -157,7 +157,20 @@ export function createTracking(bodies) {
     const pitch = plan.kind==='land' ? Math.min(1.4,horizon+.14) :
       Math.max(.15,Math.min(1.34,horizon-.04))*rise;
     const c = Math.cos(pitch), d = Math.sin(pitch);
-    const course=frame.siteRange>.01 && frame.datum<10?frame.course:tangent;
+    let course=tangent;
+    if(frame.siteRange!==null && frame.datum<10){
+      if(frame.siteRange>.01)course=frame.course;
+      else {
+        // Directly above a selected site the bearing becomes undefined.
+        // Hold the ship's current horizontal heading instead of abruptly
+        // turning towards local east during the landing camera blend.
+        const radial=dot(s.forward,up),level=Math.sqrt(Math.max(0,1-radial*radial));
+        if(level>.1){
+          course=frame.course;
+          for(let j=0;j<3;j++)course[j]=(s.forward[j]-radial*up[j])/level;
+        }
+      }
+    }
     for (let j=0;j<3;j++) aim[j] = course[j]*c - up[j]*d;
     command.aim = aim;
     command.up = up;

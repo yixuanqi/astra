@@ -34,12 +34,12 @@ test('deployment keeps anchors on land and within the saved site including the b
   }
 });
 
-test('all 33 survey domes project into the parked and deployed camera views with feet on the local relief',()=>{
+test('all 36 survey domes project into the parked and deployed camera views with feet on the local relief',()=>{
   const rig=createRig(galaxy),rocket=createRocket(),ship=new T.Scene();
   ship.add(rocket.root);
   const stage=createGroundStage(galaxy,rocket,ship);
   const stations=allTerrainSites.map(build);
-  assert.equal(stations.length,33);
+  assert.equal(stations.length,36);
   stage.setOutposts({stations,shipments:[]});
   let first;
   try{

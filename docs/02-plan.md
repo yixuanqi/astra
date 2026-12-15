@@ -1,6 +1,12 @@
 # 02　ASTRA 工程架构
 
-**后续开发入口**　[路线与当前接力点](40-roadmap.md) · [第一章《一滴海水》与宇宙设定（含剧透）](41-first-drop.md) · [自检矩阵与交接模板](42-agent-checks.md)。下方按版本记录已有模块。
+**后续开发入口**　[路线与当前接力点](40-roadmap.md) · [第一章《一滴海水》与宇宙设定（含剧透）](41-first-drop.md) · [自检矩阵与交接模板](42-agent-checks.md) · [星球扩展与科研平衡规划](52-expansion-plan.md)。下方按版本记录已有模块。
+
+[黄金世界](56-golden-world.md) · [工坊定义](../src/satellite-data.mjs)提供金曜星三处地标、样本与独立奖励规则。[滑行记录器](../src/gold-orbit.mjs)只订阅实际飞行 tick，两个目标共用[实验与证据](../src/gold-science.mjs)和[物质与引力实验台](../src/gold-desk.mjs)。轨道误差与实测采样见[测重记录](55-gold-orbit.md)。[正式账本和历史推演](../tools/workshop-budget.mjs)分列。
+
+[远古回声](54-ancient-echo.md) · [四条证据](../src/ancient-evidence.mjs)从已验证的显微、冰芯、地层与射电档案建立引用。[预测与复测](../src/ancient.mjs)独立保存预测前观测、两处选择、校时双路读数和主动判断。[调查台](../src/ancient-desk.mjs)由科研舱与航行日志共用。旧射电记录和新判断各自重放，奖励仍由原研究规则结算。见[章节实飞](../tests/ancient-browser.mjs)。
+
+[星球工坊](53-workshop.md) · [卫星配置](../src/satellite-data.mjs) 以编号、入口偏移、地貌类型、五区样本和三地标定义三颗天体。[工坊](../src/workshop.mjs) 验证配置，向目录提供固定中心、稳定地标和分项奖励。地形、车轮、接触音效、材质与判读按地貌类型复用算法，发现和存档按天体 ID 独立记账。[预算工具](../tools/workshop-budget.mjs) 在运行包之外对照候选方案。兼容性见[旧档契约](44-backup.md)。
 
 [巨行星的旅伴](51-satellites.md) · [catalog.mjs](../src/catalog.mjs) 在原始星区后追加三颗固定位置的伴随天体。星系局部列表用 `localTargets`，模拟和前哨用 `flightGalaxy`。地形、接触和调查共享 [relief.mjs](../src/relief.mjs) 的地表与 [field-research.mjs](../src/field-research.mjs) 的地标。[satellite-material.mjs](../src/satellite-material.mjs) 提供地貌材质。[satellite-science.mjs](../src/satellite-science.mjs) 从样本和剖面复核判读，[satellite-desk.mjs](../src/satellite-desk.mjs) 管理读图、标记和落点预览。见[三条实飞回放](../tests/satellites.mjs)。
 

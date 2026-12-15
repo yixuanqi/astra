@@ -1,6 +1,7 @@
+import {workshop} from './catalog.mjs';
 // The same body-fixed chart is used by the analytic disc and the displaced
 // ground. Directions are taken from the physical sites at mesh creation.
-export const satelliteMaterial=id=>id==='kiln'?1:id==='rime'?2:id==='shoal'?3:0;
+export const satelliteMaterial=id=>workshop.get(id)?.material??0;
 export const satelliteLand=/* glsl */ `
   uniform int uSatellite;
   uniform vec3 uPrimary, uPrimaryColor, uSite2, uSite3, uSite4;
@@ -78,6 +79,46 @@ export const satelliteLand=/* glsl */ `
       float filigree=.56*split+.37*fleck+.17*jointsMix;
       c+=vec3(.46,.85,1.)*(filigree+.69*pow(glint,51.)+.1*pow(limb,3.));
       c+=vec3(.008,.042,.088)*crack;
+    }else if(uSatellite==4){
+      // The mirror follows the actual hexagonal sill. Across it the grazing
+      // image of the primary and the sharper sun move with the viewing ray.
+      vec2 basin=abs(localFrame(n,uSite2)),cut=localFrame(n,uSite3),sea=localFrame(n,uSite4);
+      float hex=max(basin.x,dot(basin,vec2(.5,.8660254)));
+      float mirror=(1.-smoothstep(.43,1.02,hex))*smoothstep(.82,.95,dot(n,uSite2));
+      float canyon=1.-smoothstep(.85,1.37,uRadius*length(n-uSite3));
+      float powder=1.-smoothstep(.78,1.38,uRadius*length(n-uSite4));
+      float wall=abs(cut.x+.056*sin(3.*cut.y));
+      float fin=1.-smoothstep(.018,.125,abs(wall-.56));
+      float roll=sea.x+.072*sin(4.*sea.y);
+      float ripples=sin(94.*roll+4.*fine)*(1.-smoothstep(.009,.034,px));
+      // Cut facets, then finer parallel scores. Fade the scores to their
+      // mean as they shrink below a pixel instead of glittering in flight.
+      float facet=field(3.6*p+1.3*broad);
+      float fold=.5+.5*cos(8.*n.x-7.*n.z+1.8*sin(4.*n.y));
+      float plate=smoothstep(.34,.68,facet+.20*(broad-.5)+.32*(fold-.5));
+      float seam=(1.-smoothstep(.006,.041,abs(facet-.48)))*(1.-smoothstep(.04,.16,px));
+      float score=(field(vec3(4.*p.x,15.*p.y,104.*p.z))-.5)*(1.-smoothstep(.002,.012,px));
+      float polish=clamp(.27+.58*mirror+.25*canyon-.17*powder,0.,1.);
+      vec3 alloy=mix(vec3(.101,.041,.009),vec3(.87,.45,.073),.12+.52*plate+.34*broad);
+      alloy=mix(alloy,vec3(.38,.173,.034),mirror*(.89+.18*score));
+      alloy*=1.-.36*seam*(1.-mirror)+canyon*(.62*fin-.26*steep);
+      vec3 fines=mix(vec3(.045,.021,.008),vec3(.365,.156,.041),.67*broad+.33*fine);
+      c=mix(alloy,fines*(.97+.095*ripples),powder);
+      c*=light*(.91+(1.-mirror)*(.41*(fine-.5)+(.28+.54*powder)*(dust-.5))+.19*score*mirror);
+      vec3 reflected=reflect(normalize(vRay),face);
+      float sunImage=pow(glint,mix(16.,126.,polish*detail));
+      // Fine grooves lengthen the reflected light across the grain.
+      vec3 side=normalize(vec3(-uSite2.z,0.,uSite2.x));
+      float streak=dot(reflected-uSun,side)+.043*score;
+      float sheen=exp(-184.*streak*streak)*pow(glint,7.);
+      float planetImage=max(0.,dot(reflected,uPrimary));
+      float belt=sin(105.*reflected.y+2.*fine);
+      float disc=smoothstep(.972,.995,planetImage)*(.91+.084*belt*detail);
+      float horizon=pow(limb,3.);
+      float metallic=polish*(.10+1.28*polish);
+      c+=vec3(1.,.69,.29)*metallic*(.25*horizon+.65*sheen*day+.17*fleck);
+      c+=vec3(1.,.86,.51)*metallic*(1.84*sunImage*day);
+      c+=uPrimaryColor*vec3(1.,1.24,.98)*metallic*(.025+disc+.16*pow(planetImage,9.));
     }else{
       // Loose fines collect in the pocket. Broad, angular chips cover
       // the opposite shore, around two higher mounds flanking the saddle.

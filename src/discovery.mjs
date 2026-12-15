@@ -1,17 +1,9 @@
-import {capability} from './catalog.mjs';
+import {capability,workshop,surveySerial} from './catalog.mjs';
 import {surfaceRegion} from './rover.mjs';
 
-// Permanent survey identifiers. Never renumber an existing contact when
-// sorting the chart or inserting new objects into the catalogue.
-const serials = new Map([
-  ['blue','001'],['belt','002'],['hole','003'],['rings','004'],['pulse','005'],
-  ['veil','006'],['dawn','007'],['dusk','008'],['drift','009'],['ochre','010'],
-  ['cinder','011'],['amber','012'],['frost','013'],['prism','014'],
-  ['gloam','015'],['dune','016'],['caldera','017'],['brine','018'],
-  ['kiln','019'],['rime','020'],['shoal','021'],
-]);
 function identifier(id) {
-  if (serials.has(id)) return 'ASTR-'+serials.get(id);
+  const serial=surveySerial(id);
+  if(serial)return 'ASTR-'+serial;
   // Extension objects can supply an opaque identifier before receiving a
   // permanent number. Never expose their internal ID as a search hint.
   let n=2166136261;
@@ -86,11 +78,11 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
   function decode(type,r) {
     const id=r?.id, body=byId.get(id);
     if (!body) return null;
-    const base={type,id,key:type+':'+id};
+    const base={type,id,key:type+':'+id},rates=workshop.rewards(id);
     if (type==='see') return {...base,points:0};
     if (type==='land') {
       if (!capability(body).surface) return null;
-      if (r.position==null && r.tick==null) return {...base,points:8};
+      if (r.position==null && r.tick==null) return {...base,points:rates.land};
     }
     if (!tick(r.tick)) return null;
     if (type==='sample') {
@@ -101,13 +93,13 @@ export function createDiscovery(bodies,storage=()=>localStorage,events=globalThi
       // sample class regardless of the zone underneath them.
       const {site,material,reading,detail,zone,lat,lon}=surfaceRegion(id,normal);
       const area=site==='极地浮冰海' || site==='极光雪带' ? 5 : zone;
-      return {...base,key:base.key+':'+area,points:5,tick:r.tick,normal,site,material,reading,detail,lat,lon};
+      return {...base,key:base.key+':'+area,points:rates.sample,tick:r.tick,normal,site,material,reading,detail,lat,lon};
     }
     if (!vector(r.position)) return null;
     const entry={...base,tick:r.tick,position:Object.freeze(r.position.slice())};
     if (typeof r.layoutId==='string') entry.layoutId=r.layoutId;
-    if (type==='land') return {...entry,points:8};
-    if (type==='scan') return {...entry,points:4};
+    if (type==='land') return {...entry,points:rates.land};
+    if (type==='scan') return {...entry,points:rates.scan};
     if (type==='observe' && observations.get(id)?.includes(r.kind)) {
       return {...entry,kind:r.kind,key:base.key+':'+r.kind,points:rewarded.has(r.kind)?8:0};
     }

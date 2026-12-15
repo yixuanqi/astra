@@ -1,5 +1,8 @@
+import {workshop} from './catalog.mjs';
 // Vector plates for the cabin. All positions are instrument coordinates.
 const paths={
+  E1:'M2 20h20M3 16h3l2-11 2 11h3l2-8 2 8h2l1-4 1 4M8 1v1m7 2v1m5 3v1',
+  D1:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0Zm4-7C16-1-4 15 3 19s24-9 18-14ZM10 2v3m2-1-2 2-2-2',
   N1:'M4 20 15 4l-1 10-10 6Zm10-6 6 2-5-12M2 9a9 9 0 0 1 8-7m12 8a10 10 0 0 1-11 12',
   N2:'M3 20Q8 5 21 7M4 14Q9 2 18 2M17 4l4 3-3 4M19 17a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   N3:'M2 16l4-4-4-4M7 16l4-4-4-4M11 3l11 9-11 9 5-9Z',
@@ -81,7 +84,27 @@ export function plate(k){
   const path=(d,attrs='')=>drawing+='<path d="'+d+'" '+attrs+'/>';
   const dot=(x,y,r,attrs='')=>drawing+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" '+attrs+'/>';
   const wave=(fn,attr='')=>drawing+='<polyline points="'+polyline(151,t=>[300*t,fn(t)])+'" '+attr+'/>';
-  if(k==='S1'){
+  if(k==='E1'){
+    // A specimen and reference exposed to the same three sensor channels.
+    path('M18 95H282M18 95V14','opacity=".5"');
+    for(const [x,h] of [[78,77],[158,52],[226,39]]){
+      path('M'+x+' 11V95','stroke="#ffce80" stroke-dasharray="3 4" opacity=".8"');
+      dot(x,95-h,3,'stroke="#ffce80" fill="#ffce80"');
+    }
+    wave(t=>92-[78,158,226].reduce((sum,x,i)=>sum+[69,46,34][i]*Math.exp(-(((300*t-x)/6)**2)),0),
+      'stroke-width="2"');
+  }else if(k==='D1'){
+    // Separate observing arcs, each with its own radius and direction.
+    for(const [rx,ry,x,y,color] of [[83,31,233,55,'currentColor'],[130,47,20,55,'#ffce80']]){
+      const arc='M'+(150-rx)+' 55a'+rx+' '+ry+' 0 1 1 '+(2*rx)+' 0';
+      path(arc+'a'+rx+' '+ry+' 0 1 1 -'+(2*rx)+' 0','stroke="'+color+'" opacity=".68"');
+      path('M150 55H'+x,'stroke="'+color+'" stroke-dasharray="3 4"');
+      dot(x,y,4,'stroke="'+color+'" fill="'+color+'"');
+    }
+    dot(150,55,21,'fill="#17374c"');
+    path('M131 48Q161 40 169 57M129 55Q161 47 168 65M130 62Q147 58 161 73','opacity=".65"');
+    path('M191 55l7-4m-7 4 7 4M81 55l-7-4m7 4-7 4','stroke-width="2"');
+  }else if(k==='S1'){
     const depth=t=>59+4*Math.cos(t*23)+2*Math.sin(t*61)+27/(1+Math.exp(-(t-.54)*72));
     for(let i=8;i>=0;i--)wave(x=>depth(x)+i*3.1,'opacity="'+(1-.099*i)+'" stroke-width=".7"');
     path('M0 18H300M130 12h40l-6 7h-28Z');
@@ -170,14 +193,15 @@ export function plate(k){
 const grains=[[32,28],[66,26],[23,54],[51,50],[75,59],[44,78]];
 export function grainPosition(i){return {x:grains[i][0],y:grains[i][1]}}
 export function grain(sample,i) {
-  const ice=sample.id==='drift'||sample.id==='prism'||sample.id==='rime';
+  const ice=sample.id==='drift'||sample.id==='prism'||workshop.profile(sample.id)==='rime';
   const shape=(i+Number(sample.key.split(':').at(-1)))%3;
   const mineral={
+    gold:['棱面碎粒','卷边薄片','晶面条痕'],
     kiln:['玻璃断口','焊结层纹','尖角岩屑'],shoal:['细粉团聚体','细粒包层','棱角碎砾'],
     amber:['透亮砂粒','风蚀薄片','盐晶解理'],ochre:['棱角碎屑','平行薄层','柱状晶粒'],
     dune:['铁锈色砂粒','风蚀磨面','交错层纹'],caldera:['玻璃断口','气孔壁','玄武晶柱'],
     brine:['立方盐晶','蒸发薄层','针状石膏']
-  }[sample.id];
+  }[workshop.profile(sample.id)];
   if(mineral){
     const label=mineral[shape];
     const outline=['M6 29 14 10 33 5 48 23 36 46 13 40Z',

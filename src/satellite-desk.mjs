@@ -1,4 +1,4 @@
-import {satellites,flightGalaxy,systemAt} from './catalog.mjs';
+import {satellites,flightGalaxy,systemAt,workshop} from './catalog.mjs';
 import {chartArt} from './stellar-art.mjs';
 
 const $=id=>document.getElementById(id);
@@ -13,12 +13,13 @@ function comparison({sites,study,id},mark){
   if(missing.length)return missing.join('，')+'。';
   const point=sites.find(s=>s.site.key===mark);
   if(!point)return study.instruction;
-  const reference=id==='rime'?4:3;
+  const profile=workshop.profile(id);
+  const reference=profile==='rime'?4:3;
   const other=sites.find(s=>s.site.kind===(point.site.kind===reference?2:reference));
   const height=point.section.h-other.section.h;
   const delta=point.value-other.value;
-  const metric=id==='kiln'?'玻璃相占比'+(delta>0?'高':'低')+' '+Math.abs(delta).toFixed(1)+' 个百分点':
-    id==='rime'?'冰样'+(delta>0?'多':'少')+' '+Math.abs(delta)+' 层':
+  const metric=profile==='kiln'?'玻璃相占比'+(delta>0?'高':'低')+' '+Math.abs(delta).toFixed(1)+' 个百分点':
+    profile==='rime'?'冰样'+(delta>0?'多':'少')+' '+Math.abs(delta)+' 层':
     '中值粒径'+(delta>0?'大':'小')+' '+Math.abs(delta).toFixed(2)+' mm';
   return point.site.name+'比'+other.site.name+(height>0?'高':'低')+' '+altitude(Math.abs(height))+'，'+metric+'。';
 }
@@ -61,14 +62,15 @@ function profiles(sites){
 }
 export function createSatelliteDesk({research,state,page,menu,show,changed}){
   const {file,verify}=research.satellites;
+  const options=()=>satellites.filter(b=>workshop.profile(b.id)!=='gold'&&research.sky.status(b.system)!=='hidden');
   const known=b=>research.sky.known(b.id);
   const here=()=>systemAt(state.position).id;
   const started=b=>file(b.id).sites.some(s=>s.sample||s.section);
   let body,mark='',choice='',index=60,plot;
   function summary(){
-    const solved=satellites.filter(b=>file(b.id).solved);
+    const solved=options().filter(b=>file(b.id).solved);
     if(solved.length)return solved.map(b=>b.name).join('、')+' · 已判读';
-    const saved=satellites.find(started);
+    const saved=options().find(started);
     return saved?saved.name+' · 查看测线与样本':'从银河星图找寻落点';
   }
   function select(b){
@@ -77,15 +79,19 @@ export function createSatelliteDesk({research,state,page,menu,show,changed}){
     show();
   }
   function open(){
-    select(satellites.find(b=>b.system===here())??satellites.find(b=>started(b)&&!file(b.id).solved)
-      ??satellites.find(known)??satellites[0]);
+    select(options().find(b=>b.system===here())??options().find(b=>started(b)&&!file(b.id).solved)
+      ??options().find(known)??options()[0]);
   }
   function render(){
+    const visibleBodies=options();
+    if(!visibleBodies.includes(body)){
+      body=visibleBodies[0];mark=choice='';index=60;
+    }
     const local=body.system===here(),visible=known(body),id=body.id;
     const {sites,ready,solved,study,marked,choice:savedChoice}=file(id);
     if(solved){mark=marked;choice=savedChoice}
     if(!sites.some(s=>s.site.key===mark&&s.sample))mark='';
-    const tabs=satellites.map(b=>`<button data-moon="${b.id}" aria-pressed="${b===body}">${code(b)}
+    const tabs=visibleBodies.map(b=>`<button data-moon="${b.id}" aria-pressed="${b===body}">${code(b)}
       ${known(b)?b.name:'信号'}${file(b.id).solved?' ✓':''}</button>`).join('');
     const start=`<div id="satelliteDesk" data-body="${id}" data-ready="${ready}" data-solved="${solved}">
       <div class="moonBar"><button id="moonBack">‹ 科学档案</button>
@@ -149,7 +155,7 @@ export function createSatelliteDesk({research,state,page,menu,show,changed}){
   function handle(button){
     const {moon,moonPlan,markSite,explain}=button.dataset;
     if(button.id==='moonBack')return show('archive');
-    if(moon)return select(satellites.find(b=>b.id===moon));
+    if(moon)return select(options().find(b=>b.id===moon));
     if(button.id==='moonRoute')return menu('galactic',body.system);
     if(moonPlan)return menu('planner',{id:body.id,site:moonPlan});
     if(markSite||explain){

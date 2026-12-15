@@ -1,4 +1,4 @@
-import {layoutId,flightGalaxy} from './catalog.mjs';
+import {layoutId,flightGalaxy,workshop} from './catalog.mjs';
 import {discoverySlots} from './discovery.mjs';
 
 export const microPrefix='astra:research:1:micro:'+layoutId+':';
@@ -19,7 +19,7 @@ export function microShape(key,particle){
   const shape=(phase+particle)%3;
   if(key==='sand'||key.startsWith('sample:blue:'))return ['ring','flake','crystal'][shape];
   // Other B1 slides retain their original ice and mineral shape classes.
-  return (key.startsWith('sample:drift:')||key.startsWith('sample:prism:')||key.startsWith('sample:rime:')?'ice':'mineral')+shape;
+  return (key.startsWith('sample:drift:')||key.startsWith('sample:prism:')||workshop.profile(key.split(':')[1])==='rime'?'ice':'mineral')+shape;
 }
 
 const freeze=Object.freeze;

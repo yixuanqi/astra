@@ -25,8 +25,9 @@ function pair(r,s){
   assert.equal(r.surveyField(frame(s),66).points,12);
 }
 test('the three paired branches extend the original nine devices without repricing them',()=>{
-  assert.equal(codes.length,20);
-  assert.deepEqual(codes.filter(k=>!['N3','S3','P3','S4','A4','C4','N4'].includes(k)).sort(),
+  assert.equal(codes.length,22);
+  assert.deepEqual(['E1','D1'].map(k=>[cost(k),reward(k)]),[[20,4],[40,4]]);
+  assert.deepEqual(codes.filter(k=>!['N3','S3','P3','S4','A4','C4','N4','E1','D1'].includes(k)).sort(),
     ['B1','B2','G3','M1','M2','N1','N2','P1','P2','S1','S2','V1','V2']);
   for(const k of ['B1','V1','N1','S1','P1','M1'])assert.deepEqual([cost(k),reward(k)],[12,16]);
   for(const k of ['N2','P2','V2','G3'])assert.deepEqual([cost(k),reward(k)],[24,24]);

@@ -1,10 +1,28 @@
-# ASTRA · 星海漫游　v0.24.2「巨行星的旅伴」
+# ASTRA · 星海漫游　v0.26.0「黄金世界」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
-驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十七个天体共享同一片连续空间，扫描全部可跳过。
+驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十八个天体共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## 黄金世界
+
+在朔风星系的千帆星附近，有一颗随着视角忽明忽暗的小天体。可以手飞过去，也可以用 S3 搜索远处的信号。到达后，在镜金原、晶簇峡谷、金尘海各取一份样本，按 **N** 测同一地标的剖面。
+
+回舱后打开 **K → 科学档案 → 物质与引力**，移动光源，看看暗粉和亮片的读数怎样变化。再试试在 4 u 和 12 u 高度分别稳定环绕，关闭自动机动，松开推力和制动，滑行 3 秒后记录。反光实验和轨道估算免费。还可以带着仪器回砾舟，对照两颗天体的实测结果。
+
+[本版开发与验收](docs/56-golden-world.md) · [轨道测量与误差](docs/55-gold-orbit.md)。本地构建包含这一版，在线版以实际部署为准。
+
+## 远古回声
+
+从 **K → 科学档案 → 远古回声** 或航行日志进入。翻出一份旧水样，看看微粒内圈的两簇亮点。冰芯和河床细砂里有什么相似之处？对照四处记录，试着预测下一组射电脉冲中哪两拍会变弱。
+
+用 P2 实测船钟偏差。沿着双站测向找到的方向，靠近交点 20 u 以内，再回到「远古回声」采集七拍。看两路波形，或展开校时明细逐拍比较。可以随时离开，预测和读数会随本机进度保存。旧版已核验的冰海回声也能继续追查。
+
+## 星球工坊
+
+在 **K → 研究记录** 查看扫描、着陆、采样、观测和地标配对分别带来了多少科研点。旧档可从暂停菜单导入，已购设备和已有天体的奖励保持不变。金曜星的样本和剖面用于实验，首次反光比较另计 8 TP。
 
 ## 巨行星的旅伴
 
@@ -72,7 +90,7 @@
 
 ## 星际前哨
 
-在任一地标放下探测车，按住 **F** 采集，按 **N** 测地形。记录配对后，在当地按 **1** 部署科研站。再次飞回来，能在原地看到穹顶、天线和采掘机。十一颗可着陆天体共有 33 处可选站址。
+在任一地标放下探测车，按住 **F** 采集，按 **N** 测地形。记录配对后，在当地按 **1** 部署科研站。再次飞回来，能在原地看到穹顶、天线和采掘机。十二颗可着陆天体共有 36 处可选站址。
 
 飞往另一个星系建第二座站，再按 **1**，选发货站和收货站即可补给。第一批两份外来资源正好够收货站升级和完成联合研究。按 **K → 科学档案** 查看两地剖面。关闭面板后生产和运输继续，退出游戏期间暂停。
 
@@ -255,11 +273,15 @@ npx playwright install chromium
 npm run verify
 ```
 
+[远古回声](docs/54-ancient-echo.md)记录了预测和近场复测的证据规则。构建后运行 `npm run test:ancient`，验证四种旧档、实飞、离线触控及撤证。
+
+开发新地貌前可参考[星球工坊](docs/53-workshop.md)。运行 `npm run workshop:budget`，打开 `reports/workshop-budget.html` 对照十种探索顺序的收支。金曜星正式收入和旧版候选规则分开显示。构建后用 `npm run test:workshop-ledger` 核对双页首测和正式包，用 `npm run test:workshop-backup` 核对十份旧档的离线导入。`npm run test:gold` 覆盖金曜星新档实飞和回访，`npm run test:gold-light` 单独对照逆光、触地和车辙。完成实飞后运行 `npm run gold:review`，可在 `reports/gold-review.html` 调整起始余额和仪器价格，对照正式收支。
+
 完成构建后，`npm run test:ice` 回放分层取芯、B1 复查、层位判断、跨星比对和旋转触控，`npm run test:micro` 回放显微复查、明暗场对照、叠片和缺证判断，`npm run test:strata` 回放赭岩星现场调查和跨页撤证，`npm run test:echo` 回放缺证、旧档、跨页、触控和近场半径边界，`npm run test:welcome` 回放新档和旧档、反馈与跨站迁移，`npm run test:mobile` 检查多指操作、安全区和全屏，`npm run test:trial` 验证解压后的网页试玩包和离线版并输出 `reports/trial/`。仅需本地打包时可直接执行 `npm run trial`。这些命令不会上传游戏。
 
 `npm test` 运行源码、快照、物理与单元测试。`npm run test:landmarks` 检查定点转场、地貌剖面与日志恢复。`npm run check` 运行构建与原始浏览器回归。`npm run test:atlas`、`npm run test:persistence` 和 `npm run test:rover` 分别验证星图与扫描、旧档恢复、盲降与采样。`npm run test:research` 验证科研舱、回声湾潜航、两站授时、赭岩星调查、双弧掠行和触屏接管。`npm run test:music` 验证五条航线及实际音频输出。`npm run test:mechanical` 在海面和冰面检查动作同步、独立混音与静音。完整的 `npm run verify` 还会测试视角、多点触控、机动与着陆、无序探索、异常恢复、光学、天体与长时间飞行，证据保存在 `reports/browser/`。在有显卡的本机，可设置环境变量 `ASTRA_RENDERER=hardware` 后执行相同的完整回归。执行 `npm run test:navigation-cost` 检查飞行和掠行预测的主线程占用。真实显卡长测单独执行 `npm run test:soak`，独占 CPU 时可运行 `npm run test:physics-cost`。详见[验收清单](docs/13-v040-acceptance.md)与[开发指南](AGENTS.md)。
 
-[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 并行运行十八组验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
+[GitHub Actions](https://github.com/yixuanqi/astra/actions/workflows/astra.yml) 按矩阵并行运行验证，全部通过后归档静态站和离线版。推送到 `main` 时自动将 `dist/` 发布到 [GitHub Pages](https://yixuanqi.github.io/astra/)。也可以在 Actions 里选择 `main` 手动运行。其他分支和拉取请求只验证并归档。
 
 ## 范围与来源
 

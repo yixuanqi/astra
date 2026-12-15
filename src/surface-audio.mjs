@@ -1,3 +1,4 @@
+import {workshop} from './catalog.mjs';
 import {surfaceField,roverConfig} from './rover.mjs';
 import {bayReading} from './echo-bay.mjs';
 import {reliefHeight,terrainKind} from './relief.mjs';
@@ -194,9 +195,19 @@ export function createSurfaceAudio(ctx,bodies,destination,track,release,noiseBuf
       echo=pit?.37:ridge?.22:.06;
       delay.delayTime.setTargetAtTime(pit?.085:.036,t,.14);
       if(ice)ring(t,541+36*flutter,821+30*wind,ridge?.024:.012,1.48,2.8+wind*4);
-    } else if(id==='kiln'||id==='rime'||id==='shoal'){
+    } else if(workshop.profile(id)==='gold'){
+      // Short resonances transmit through the wheels. Powder damps both
+      // the high overtones and the returning vibration of the chassis.
+      const powder=kind===4,mirror=kind===2,crystal=kind===3;
+      gain=(powder?.036:mirror?.014:.029)*speed;
+      tune(low,(powder?104:mirror?227:167)+38*flutter,.88,gain,drift,t);
+      tune(high,(powder?390:mirror?1340:812)+172*speed,powder?.43:2.24,gain*(powder?.19:.53),-drift,t);
+      echo=crystal?.23:powder?.012:.071;
+      delay.delayTime.setTargetAtTime(crystal?.086:.043,t,.14);
+      if(crystal&&speed>.1)ring(t,672+21*flutter,1091+47*speed,.016,1.3,3+speed*4);
+    } else if(workshop.get(id)){
       // Sonify vibrations transmitted through the running gear and hull.
-      const frost=id==='rime',rock=id==='kiln',ridge=kind===3;
+      const profile=workshop.profile(id),frost=profile==='rime',rock=profile==='kiln',ridge=kind===3;
       const rumble=.12+.88*speed;
       gain=(ridge?.043:.025)*rumble;
       tune(low,(frost?236:rock?143:96)+43*flutter,.86,gain,drift,t);

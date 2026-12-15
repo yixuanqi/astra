@@ -1,4 +1,4 @@
-import {layoutId} from './catalog.mjs';
+import {layoutId,workshop} from './catalog.mjs';
 import {satelliteFieldSites} from './field-research.mjs';
 import {surfaceRegion} from './rover.mjs';
 
@@ -50,7 +50,7 @@ for(const study of cases.values()){
   Object.freeze(study.options);
   Object.freeze(study);
 }
-export const satelliteIds=Object.freeze([...cases.keys()]);
+export const satelliteIds=Object.freeze(workshop.bodies.filter(b=>cases.has(workshop.profile(b.id))).map(b=>b.id));
 export const satellitePrefix='astra:research:1:satellite:'+layoutId+':';
 export const satelliteKeys=Object.freeze(satelliteIds.map(id=>satellitePrefix+id));
 const locations=new Map(satelliteIds.map(id=>[id,satelliteFieldSites.filter(s=>s.id===id)]));
@@ -65,8 +65,8 @@ function same(a,b){
 export function createSatelliteScience({field,read,write,retire,refresh,persistent,changed}){
   const verdicts=new Map(),detached=new Set(),session=new Map();
   function file(id){
-    const study=cases.get(id);
-    if(!study)return null;
+    if(!locations.has(id))return null;
+    const study=cases.get(workshop.profile(id));
     const sites=locations.get(id).map(site=>{
       const {sample,section,paired}=field(site.key);
       const value=sample?surfaceRegion(id,sample.normal)[study.metric]:null;
@@ -90,8 +90,8 @@ export function createSatelliteScience({field,read,write,retire,refresh,persiste
     const byHeight=sites.slice().sort((a,b)=>a.section.h-b.section.h);
     const target=matches[0];
     if(byHeight[0].section.h>=byHeight[1].section.h||byHeight[1].section.h>=byHeight[2].section.h||
-       target!==byHeight[id==='rime'?2:0])return null;
-    if(id==='shoal'&&byHeight[1].value>=byHeight[2].value)return null;
+       target!==byHeight[workshop.profile(id)==='rime'?2:0])return null;
+    if(workshop.profile(id)==='shoal'&&byHeight[1].value>=byHeight[2].value)return null;
     return {v:1,id,marked:target.site.key,choice:study.answer,basis:sites.map(({site,sample,section})=>({
       site:site.key,sample:{tick:sample.tick,normal:sample.normal},
       section:{normal:section.normal,forward:section.forward}
@@ -120,7 +120,7 @@ export function createSatelliteScience({field,read,write,retire,refresh,persiste
     else retire(satellitePrefix+id);
   }
   function verify(id,marked,choice){
-    if(!cases.has(id))return fail('请先选择调查目标。');
+    if(!locations.has(id))return fail('请先选择调查目标。');
     const previous=finding(file(id));
     refresh();
     const current=file(id),{study,sites}=current;
@@ -135,13 +135,16 @@ export function createSatelliteScience({field,read,write,retire,refresh,persiste
     const option=study.options.find(([key])=>key===choice);
     if(!option)return fail('请选择能解释这组读数的假说。');
     if(choice!==next.choice)return fail(option[2]);
+    const points=current.solved?0:workshop.rewards(id).experiment;
     if(!current.solved){
       repair(id);
       if(!persistent()||!write(satellitePrefix+id,next))session.set(id,next);
       else session.delete(id);
       verdicts.set(id,next);changed();
     }
-    return {ok:true,message:study.result+(session.has(id)?' 本次判断仅在此会话保留。':'')};
+    return {ok:true,points,message:study.result+(points?'　+'+points+' TP':'')+(session.has(id)?' 本次判断仅在此会话保留。':'')};
   }
-  return {restore,repair,book:{file,verify},get persistent(){return !session.size}};
+  return {restore,repair,
+    get points(){return [...verdicts.keys()].reduce((sum,id)=>sum+workshop.rewards(id).experiment,0)},
+    book:{file,verify},get persistent(){return !session.size}};
 }

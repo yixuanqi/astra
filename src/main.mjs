@@ -28,6 +28,7 @@ import {outpostAnchor} from './outpost-model.mjs';
 import {createOutpostDesk} from './outpost-desk.mjs';
 import {createResearch,admission,researchPrefix} from './research.mjs';
 import {createReceiverAlerts} from './deep-space.mjs';
+import {createOrbitRecorder} from './gold-orbit.mjs';
 import {createLaboratory} from './laboratory.mjs';
 import {createFlightLab} from './flight-lab.mjs';
 import {createReentry} from './reentry.mjs';
@@ -162,6 +163,7 @@ function start() {
   const routes=createRoutes(bodies,state,discovery,navigation,menu,research);
   $('starRoutes').onclick=$('routeDoor').onclick=()=>menu('routes');
   $('deepTravel').onclick=()=>menu('routes',$('deepTravel').dataset.system);
+  const orbitLog=createOrbitRecorder();
   const lab = createLaboratory(research,discovery,state,menu,sync,()=>{
     const deep=research.deep;
     const id=deep.target==='signal'?'':'signal';
@@ -171,7 +173,7 @@ function start() {
     }
     ui.select(id||null);
     sync();
-  });
+  },sound,orbitLog);
   world.scene.add(chart.course,navigation.ring);
 
   const audioUI=createSoundControls(sound,state,rover,ui);
@@ -312,12 +314,12 @@ function start() {
     survey.show();
     lab.summary();
     updateDoor('book');
-    $('logMicro').disabled=$('logCase').disabled=$('bookLab').disabled;
+    $('logGold').disabled=$('logAncient').disabled=$('logMicro').disabled=$('logCase').disabled=$('bookLab').disabled;
   }
   function enterLab(target){
     const reason=researchBlock();
     if(reason){ui.tell(reason);return}
-    menu('research',target==='echo'||target==='micro'||target==='B1'?target:undefined);
+    menu('research',target==='gold'||target==='ancient'||target==='echo'||target==='micro'||target==='B1'?target:undefined);
   }
   function menu(section,target) {
     if ((section==='planner'||section==='routes') && rover.state) return;
@@ -479,6 +481,8 @@ function start() {
   $('guideOutposts').onclick=$('bookOutposts').onclick=()=>menu('outposts');
   $('log').onclick = ()=>menu('book');
   $('guideLab').onclick=$('bookLab').onclick=enterLab;
+  $('logGold').onclick=()=>enterLab('gold');
+  $('logAncient').onclick=()=>enterLab('ancient');
   $('logMicro').onclick=()=>enterLab('micro');
   $('skyCase').onclick=$('logCase').onclick=()=>enterLab('echo');
   $('map').onclick = ()=>menu('atlas');
@@ -547,7 +551,7 @@ function start() {
   });
 
   let command = input.read(navigation.mode,state.inputEpoch);
-  const commandAtTick = (_,s)=>navigation.control(s,command);
+  const commandAtTick = (_,s)=>{orbitLog.observe(s);return navigation.control(s,command)};
   function simulate(dt) {
     reentry.remember(state);
     const firstTick=state.tick,priorBalance=research.balance;
@@ -578,7 +582,8 @@ function start() {
         const sample=rover.state.sampleSeq!==seq?rover.samples.at(-1):null;
         const core=rover.state.fieldSample!==previousField?rover.state.fieldSample:null;
         const gain=(sample?discovery.sample(sample):0)+(core?.points??0);
-        const next=!core?'':!core.paired?' · 按 N 配对剖面':core.site.id==='ochre'?
+        const next=!core?'':!core.paired?' · 按 N 配对剖面':
+          core.site.id==='gold'?' · 已配对 · 回舱按 K → 科学档案 → 物质与引力':core.site.id==='ochre'?
           ' · 停稳按 L 复查岩层':core.site.key==='drift:4'?' · 停稳按 L 分层取芯':!core.site.code||research.has(core.site.code)?
           ' · 地标已配对 · 按 1 建站':' · 按 1 建站 · 回舱按 K 研究 '+core.site.code;
         ui.tell('已采集 '+[core?.site.resource,sample?.material].filter(Boolean).join('、')+

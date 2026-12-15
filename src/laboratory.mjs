@@ -1,11 +1,13 @@
 import {instruments,codes,cost,reward} from './research.mjs';
-import {flightSystems} from './catalog.mjs';
+import {flightSystems,workshop} from './catalog.mjs';
 import {studyReward} from './outposts.mjs';
 import {starfield} from './stellar-art.mjs';
 import {hub,plate,glyph,grain,arcProfile,fieldComparison} from './lab-art.mjs';
 import {branches,allFieldSites as fieldSites,pairReward} from './field-research.mjs';
 import {deepGuide,deepHint,deepReport,deepNetwork} from './deep-lab.mjs';
 import {createMicroDesk,microSummary} from './micro-desk.mjs';
+import {createGoldDesk,metalNetwork} from './gold-desk.mjs';
+import {createAncientDesk} from './ancient-desk.mjs';
 import {createSatelliteDesk} from './satellite-desk.mjs';
 import {iceSummary} from './ice-desk.mjs';
 import {strataSummary} from './strata-desk.mjs';
@@ -16,6 +18,8 @@ import {voyageNetwork,voyageDetail,voyageReport,crossLab,bindCrossLab} from './v
 const $=id=>document.getElementById(id);
 const guide={
   ...deepGuide,
+  E1:['照亮样本，比较三道元素响应。','在同一调查天体完成两处配对即可安装。取得三处样本和剖面后，在物质与引力实验台对照标准片。'],
+  D1:['从实飞轨迹复核平均密度。','在物质与引力实验台免费记录两档稳定轨道，再安装仪器复核误差。缺科研点时可以首扫新天体，或在有配对奖励的地标首次取样测绘。'],
   N1:['给走过的路留下坐标。','飞行时按 I 标定航点，或在星图选择过去的航迹。飞离至少 8 u，再从反方向回到 2 u 内。'],
   N2:['借引力转向，留下实测曲线。','低速掠过带环行星时松开推力，仪器自动记录完整偏转。按 O 预览掠行路线，按 I 回看实测。'],
   S1:['把回声变成一张剖面图。','在探测车上按 G 开启测绘。横穿海床、冰层或岩层厚度发生突变的区域，留意回波变化。'],
@@ -30,19 +34,24 @@ const guide={
 for(const b of branches)guide[b.code]=[b.benefit,'安装后在该星球任一地标放车，按 N 重新测量。'];
 for(const k of voyageCodes)guide[k]=[voyageTech[k].use,voyageTech[k].effect];
 const alternate=['N1','M1','B1','S1','V1','P1'];
-const labels={blue:'水样',drift:'冰样',ochre:'岩样',amber:'砂岩与盐晶',prism:'冰晶样本',dune:'风磨砂岩',caldera:'火山岩样',brine:'盐湖沉积',kiln:'玻璃岩样',rime:'冰层样本',shoal:'碎砾样本'};
+const labels={blue:'水样',drift:'冰样',ochre:'岩样',amber:'砂岩与盐晶',prism:'冰晶样本',dune:'风磨砂岩',caldera:'火山岩样',brine:'盐湖沉积',kiln:'玻璃岩样',rime:'冰层样本',shoal:'碎砾样本',gold:'金属样本'};
 const format=n=>n.toFixed(1);
 const name=k=>instruments[k].name;
 const rows=content=>'<div class="labRows">'+content+'</div>';
 const row=(title,info,value='')=>'<div class="labRow"><div><b>'+title+'</b><span>'+info+'</span></div><strong>'+value+'</strong></div>';
 
-export function createLaboratory(research,discovery,state,menu,changed,markEcho) {
+export function createLaboratory(research,discovery,state,menu,changed,markEcho,sound,orbitLog) {
   const page=$('labPage'),status=$('labStatus'),tabs=$('labTabs');
   const samples=()=>discovery.evidence.filter(e=>e.type==='sample').reverse();
   let tab='tree',selected='N1',confirming=false,open=false,skyReady=false,busy=false;
   const micro=createMicroDesk({research,discovery,state,samples,page,changed,
     show(next,message){tab=next;confirming=false;render(message)},
     install:()=>select('B1'),strata:()=>menu('book','strata'),ice:()=>menu('book','ice')});
+  const goldDesk=createGoldDesk({research,page,state,orbitLog,menu,changed,select,
+    show(next='gold'){tab=next;confirming=false;render()}});
+  const ancientDesk=createAncientDesk({research,state,sound,page,menu,markEcho,select,changed,
+    micro:()=>micro.open(),show(next='ancient'){tab=next;confirming=false;render()},
+    echo(){tab='archive';render();$('deepCase').open=true;$('deepCase').scrollIntoView({block:'start'})}});
   const satelliteDesk=createSatelliteDesk({research,state,page,menu,changed,
     show(next='satellites'){tab=next;confirming=false;render()}});
   // Keep a tentative choice when visiting a measurement and returning.
@@ -83,6 +92,8 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
     if(instruments[e.tech].voyageTech)return voyageReport(research,e);
     if(instruments[e.tech].deepTech)return deepReport(e,discovery);
     switch(e.tech){
+      case 'E1':return e.lines.map(l=>'〔'+l.spectrum.join(' / ')+'〕').join('　');
+      case 'D1':return 'μ/R³ '+e.estimate.density.toFixed(6)+' · 双轨相对差 '+(e.estimate.error*100).toFixed(3)+'%';
       case 'G3':return comparison();
       case 'B2':case 'S2':case 'M2':return e.section.title+' · '+e.reading;
       case 'N2':{
@@ -118,6 +129,9 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
   }
   function addResults(){
     $('logMicro').querySelector('span').textContent=microSummary(research.micro.file);
+    $('logGold').hidden=!goldDesk.visible().length;
+    $('logGold').querySelector('span').textContent=$('logGold').hidden?'':goldDesk.summary();
+    $('logAncient').querySelector('span').textContent=ancientDesk.summary();
     $('logCase').querySelector('span').textContent=echoSummary(research.deep.caseFile);
     $('tpTotal').textContent=research.balance+' TP';
     $('labSummary').textContent='累计获得 '+research.earned+' TP　·　研究支出 '+research.spent+' TP';
@@ -132,7 +146,12 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       value.textContent='+'+research.sky.points;
       line.append('独立发现星系',value);history.prepend(line);
     }
-    if(research.fieldPoints){
+    if(research.experimentPoints){
+      const line=document.createElement('div'),value=document.createElement('b');
+      value.textContent='+'+research.experimentPoints;
+      line.append('反光比较与卫星调查',value);history.prepend(line);
+    }
+    if(fieldSites.some(paired)){
       const line=document.createElement('div'),value=document.createElement('b');
       value.textContent='+'+research.fieldPoints;
       line.append('地标资源与剖面配对',value);
@@ -189,15 +208,16 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
   }
   function diagram(){
     const field=!!instruments[selected].fieldTech,deep=!!instruments[selected].deepTech;
-    const voyage=!!instruments[selected].voyageTech;
+    const voyage=!!instruments[selected].voyageTech,metal=!!instruments[selected].metalTech;
     return `<div id="labTree"><div id="labBranches">
       <nav id="treeSwitch" aria-label="研究方向">
-        <button id="baseTree" aria-pressed="${!field&&!deep&&!voyage}">基础与专用</button>
+        <button id="baseTree" aria-pressed="${!field&&!deep&&!voyage&&!metal}">基础与专用</button>
         <button id="fieldTree" aria-pressed="${field}">地貌研究</button>
         <button id="deepTree" aria-pressed="${deep}">深空研究</button>
         <button id="voyageTree" aria-pressed="${voyage}">星际科研</button>
+        ${goldDesk.visible().length?'<button id="metalTree" aria-pressed="'+metal+'">物质与引力</button>':''}
       </nav>
-      ${voyage?voyageNetwork(research,selected):deep?deepNetwork(research,selected):field?fieldNetwork():baseNetwork()}</div>
+      ${metal?metalNetwork(research,selected):voyage?voyageNetwork(research,selected):deep?deepNetwork(research,selected):field?fieldNetwork():baseNetwork()}</div>
       <aside id="labDetail" aria-label="设备详情"></aside></div>`;
   }
   function siteTable(branch){
@@ -219,7 +239,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
     }
     const conditions=research.requirements(k),missing=conditions.find(r=>!r.met);
     const branch=branches.find(b=>b.code===k),joint=k==='G3',compared=joint&&achieved(k);
-    const action=installed?(k==='B1'?'打开显微仪':joint&&!compared?'生成对比图':
+    const action=installed?(t.metalTech?'打开实验台':k==='B1'?'打开显微仪':joint&&!compared?'生成对比图':
       t.deepTech?(k==='N3'?'规划巡航':'打开深空星图'):'返回驾驶'):
       (confirming?'确认安装':missing?'待取得依据':available()?'研究并安装':'还差 '+(cost(k)-research.balance)+' TP');
     const hints={
@@ -228,6 +248,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       P2:['先研究周期监听。','按 I 打开脉冲仪，接近信号源后减速，对齐波峰并提取周期。']
     };
     const desc=confirming?'本次消耗 '+cost(k)+' TP，安装后剩余 '+(research.balance-cost(k))+' TP。科学依据会保留。':
+      t.metalTech?guide[k][1]:
       t.deepTech&&missing?deepHint(k,research):
       joint&&missing?'各分支安装后，在对应星球任一地标放车，按 N 取得实测。':
       compared?'三条曲线采用同一比例。按 O 选择地标，可预览落点附近的地势起伏和最大坡度。':
@@ -235,7 +256,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
         (research.has(branch.parent)?'已有配对依据。':'点击左侧 '+branch.parent+' 研究前置设备。')+guide[k][1]:
         '按 O 选 '+discovery.name(branch.id)+'，着陆后按 O 转场。按 E 放车，同一地标按住 F 两秒、按 N 测剖面。首次配对 +'+pairReward+' TP。'):
       missing?hints[k][conditions.indexOf(missing)]:guide[k][1];
-    const title=installed?'设备已安装':confirming?'确认研究':t.deepTech?'深空研究':joint?'联合研究':branch?'地貌研究':t.parent?'专用研究':'基础研究';
+    const title=installed?'设备已安装':confirming?'确认研究':t.metalTech?'物质研究':t.deepTech?'深空研究':joint?'联合研究':branch?'地貌研究':t.parent?'专用研究':'基础研究';
     const proof=conditions.length&&!installed&&!confirming?
       '<div class="labProof">'+conditions.map(r=>'<span class="'+(r.met?'met':'pending')+'">'+(r.met?'✓ ':'○ ')+r.label+'</span>').join('')+'</div>':'';
     const graphic=branch?siteTable(branch):joint?(compared?comparison():''):plate(k);
@@ -256,11 +277,13 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       '<button id="openStrata"><b>时间的痕迹</b><span>'+strataSummary(research.strata.file)+'</span>↗</button>'+
       '<button id="openMicro"><b>生命微光</b><span>'+microSummary(research.micro.file)+'</span>↗</button>'+
       '<button id="openIce"><b>冰下世界</b><span>'+iceSummary(research.ice.file)+'</span>↗</button>'+
+      '<button id="openAncient"><b>远古回声</b><span>'+ancientDesk.summary()+'</span>↗</button>'+
+      (goldDesk.visible().length?'<button id="openGold"><b>物质与引力</b><span>'+goldDesk.summary()+'</span>↗</button>':'')+
       '<button id="openSatellites"><b>卫星调查</b><span>'+satelliteDesk.summary()+'</span>↗</button>'+
       deepCase(research,state)+'<h3>实测成果</h3>';
     const results=research.evidence.map(e=>{
-      const result=(e.tech==='S1'&&({ochre:'岩层剖面',amber:'砂层剖面',prism:'冰层剖面',dune:'砂层剖面',caldera:'熔岩剖面',brine:'盐壳剖面',kiln:'岩壳剖面',rime:'冰层剖面',shoal:'碎砾剖面'})[e.id])||
-        (e.tech==='V1'&&({kiln:'近地漂尘图',rime:'冰尘漂移图',shoal:'近地漂尘图'})[e.id])||instruments[e.tech].result;
+      const result=(e.tech==='S1'&&({ochre:'岩层剖面',amber:'砂层剖面',prism:'冰层剖面',dune:'砂层剖面',caldera:'熔岩剖面',brine:'盐壳剖面',kiln:'岩壳剖面',rime:'冰层剖面',shoal:'碎砾剖面',gold:'金属剖面'})[workshop.profile(e.id)])||
+        (e.tech==='V1'&&({kiln:'近地漂尘图',rime:'冰尘漂移图',shoal:'近地漂尘图',gold:'近地漂尘图'})[workshop.profile(e.id)])||instruments[e.tech].result;
       return row(localName(e)+' · '+result,report(e),e.tech);
     }).join('');
     html+=results?rows(results):'<p>安装设备并完成测量后，实测成果会保存在这里。</p>';
@@ -269,10 +292,12 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       if(!sample&&!section)return '';
       const status=(sample?site.resource:'待采集 '+site.resource)+' · '+
         (section?'剖面高差 '+(section.high-section.low).toFixed(3)+' u':'待测剖面');
+      const amount=workshop.rewards(site.id).pair;
+      const credit=paired?(amount?'已配对 · +'+amount+' TP':'已配对 · 已存证'):'待配对';
       return row(discovery.name(site.id)+' · '+site.name,status,
         site.code?`<button data-inspect="${site.code}">${paired?'已配对':'待配对'} ↗</button>`:
-          materials.has(site.key)?`<button data-inspect="${materials.get(site.key).tech}">${paired?'已配对 · +'+pairReward+' TP':'待配对'} ↗</button>`:
-          paired?'已配对 · +'+pairReward+' TP':'待配对');
+          materials.has(site.key)?`<button data-inspect="${materials.get(site.key).tech}">${credit} ↗</button>`:
+          credit);
     }).join('');
     if(field)html+='<h3>地标资源与剖面</h3>'+rows(field);
     const spectra=flightSystems.filter(s=>s.generated).map(s=>{
@@ -302,7 +327,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
     }
     html+='<h3>区域样本</h3>';
     const specimens=samples().map(s=>row(localName(s)+' · '+s.site,s.material+'　·　'+s.reading,
-      research.has('B1')?'<button data-sample="'+s.key+'">显微观察</button>':labels[s.id])).join('');
+      research.has('B1')?'<button data-sample="'+s.key+'">显微观察</button>':labels[workshop.profile(s.id)])).join('');
     html+=specimens?rows(specimens):'<p>在探测车上按住采样，带回水样、冰样或岩样。</p>';
     return html+'<h3>飞行与环境观测</h3><button id="labBook">查看完整观测日志 ↗</button></div>';
   }
@@ -313,17 +338,22 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       row('前哨联合研究',p.world+' · '+p.name,'+'+studyReward+' TP')).join('');
     const spend=research.installed.map(k=>row(name(k),instruments[k].field,'−'+cost(k)+' TP')).join('');
     const awards=research.evidence.map(r=>row(instruments[r.tech].result,localName(r),r.points?'+'+r.points+' TP':'补充依据')).join('');
-    const field=row('地标配对',fieldSites.filter(paired).map(s=>s.name).join(' · ')||
-      '同一地标的资源与地形剖面首次配对，每处 +'+pairReward+' TP','+'+research.fieldPoints+' TP');
+    const totals={scan:0,land:0,sample:0,observe:0};
+    for(const e of discovery.evidence)totals[e.type]+=e.points;
+    const sources='扫描 '+totals.scan+' · 着陆 '+totals.land+' · 采样 '+totals.sample+' · 观测 '+totals.observe;
+    const pairs=fieldSites.filter(paired);
+    const field=row('地标配对',pairs.length?pairs.map(s=>s.name+' +'+workshop.rewards(s.id).pair).join(' · '):
+      '在同一地标采集资源并测剖面，每处仅首次计分','+'+research.fieldPoints+' TP');
+    const experiments=research.experimentPoints?row('反光比较与卫星调查','首次完成判读','+'+research.experimentPoints+' TP'):'';
     return '<div class="labList"><h2>研究记录</h2><p>累计获得 '+research.earned+' TP　·　研究支出 '+research.spent+' TP　·　可用 '+research.balance+' TP</p>'+
-      rows(row('基础发现','首次扫描、着陆、采样与环境观测','+'+discovery.points+' TP')+field+independent+stations+awards)+
+      rows(row('基础发现',sources,'+'+discovery.points+' TP')+field+experiments+independent+stations+awards)+
       '<h3>已完成研究</h3>'+(spend?rows(spend):'<p>尚未安装设备。基础研究每项消耗 12 TP。</p>')+'</div>';
   }
   function render(message){
     totals(message);
-    for(const el of tabs.children)el.setAttribute('aria-pressed',String(el.dataset.tab===(tab==='scope'?'gear':tab==='micro'||tab==='satellites'?'archive':tab==='cross'?'tree':tab)));
+    for(const el of tabs.children)el.setAttribute('aria-pressed',String(el.dataset.tab===(tab==='scope'?'gear':tab==='micro'||tab==='satellites'||tab==='ancient'||tab==='gold'?'archive':tab==='cross'?'tree':tab)));
     const viewing=tab==='scope'||tab==='micro';
-    page.innerHTML=viewing?micro.render(tab):({tree:diagram,gear,ledger,archive,satellites:satelliteDesk.render,cross:()=>crossLab(research)})[tab]();
+    page.innerHTML=viewing?micro.render(tab):({tree:diagram,gear,ledger,archive,gold:goldDesk.render,ancient:ancientDesk.render,satellites:satelliteDesk.render,cross:()=>crossLab(research)})[tab]();
     if(viewing)micro.bind();
     if(tab==='satellites')satelliteDesk.bind();
     if(tab==='archive'){
@@ -351,6 +381,11 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
   page.onclick=async e=>{
     const b=e.target.closest('button');
     if(!b||busy)return;
+    if(b.id==='openGold')return goldDesk.open();
+    if(b.id==='metalTree')return select('E1',false);
+    if(tab==='gold')return goldDesk.handle(b);
+    if(b.id==='openAncient')return ancientDesk.open();
+    if(tab==='ancient')return ancientDesk.handle(b);
     if(b.id==='openSatellites')return satelliteDesk.open();
     if(tab==='satellites')return satelliteDesk.handle(b);
     if(b.dataset.spectrum)return menu('galactic',b.dataset.spectrum);
@@ -438,6 +473,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
     if(b.id==='labCancel'){confirming=false;detail();$('labAction').focus();return}
     if(b.id!=='labAction')return;
     const k=selected;
+    if(instruments[k].metalTech&&research.has(k))return goldDesk.open();
     if(instruments[k].voyageTech&&research.has(k)&&!achieved(k)){
       const gain=research.complete(k,{id:'space',tick:state.tick});
       render(instruments[k].result+'已归档'+(gain?'　+'+gain+' TP':''));
@@ -467,6 +503,8 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       if(!skyReady){const c=$('labSky');starfield()(c.getContext('2d'),c.width,c.height,0,0);skyReady=true}
       selected=state.landed?'S1':state.focusId==='pulse'?'P1':samples().length?'B1':'N1';
       open=true;confirming=false;
+      if(target==='gold')return goldDesk.open();
+      if(target==='ancient')return ancientDesk.open();
       if(target==='satellites')return satelliteDesk.open();
       if(target==='B1')return select('B1');
       if(target==='micro')return micro.open();
@@ -478,7 +516,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       if(tab==='cross'){tab='tree';render();return true}
       if(confirming){confirming=false;detail();return true}
       if(tab==='scope'){micro.back();return true}
-      if(tab==='micro'||tab==='satellites'){tab='archive';render();return true}
+      if(tab==='gold'||tab==='ancient'||tab==='micro'||tab==='satellites'){tab='archive';render();return true}
       return false;
     },
     refresh(){
@@ -489,7 +527,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho)
       }
       const top=page.scrollTop,expanded=$('deepCase')?.open,sources=$('caseSources')?.open;
       confirming=false;render();
-      if(tab==='satellites')page.scrollTop=top;
+      if(tab==='gold'||tab==='ancient'||tab==='satellites')page.scrollTop=top;
       if(tab==='archive'){
         $('deepCase').open=expanded;
         if(sources&&$('caseSources'))$('caseSources').open=true;

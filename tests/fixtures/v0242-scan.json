@@ -1,0 +1,1 @@
+{"format":"astra-save","schema":1,"version":"0.24.2","layoutId":"b1-01","seed":1095980114,"createdAt":"2026-12-15T05:01:46.937Z","records":{"astra:discovery:1:scan:kiln":{"type":"scan","id":"kiln","key":"scan:kiln","tick":1,"position":[7026,791,-1526],"points":4},"astra:research:1:field:migrated":1}}

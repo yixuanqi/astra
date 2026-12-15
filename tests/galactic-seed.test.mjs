@@ -15,13 +15,14 @@ const dot=(p,q)=>p.reduce((sum,x,i)=>sum+x*q[i],0);
 test('the published seed has stable addresses independent of call order and leaves B1 intact',()=>{
   assert.equal(sector.seed,0x41535452);
   assert.equal(flightSystems.length,16);
-  assert.equal(flightGalaxy.length,57);
+  assert.equal(flightGalaxy.length,58);
   assert.deepEqual(flightSystems.slice(0,4),systems);
   assert.deepEqual(flightGalaxy.slice(0,18),galaxy);
   assert.deepEqual(flightGalaxy.slice(0,54),[...galaxy,...sector.bodies]);
-  assert.deepEqual(flightGalaxy.slice(54).map(b=>b.id),['kiln','rime','shoal']);
-  assert.equal(new Set(flightGalaxy.map(b=>b.id)).size,57);
-  assert.equal(new Set(flightGalaxy.map(b=>b.name)).size,57);
+  assert.deepEqual(flightGalaxy.slice(54,57).map(b=>b.id),['kiln','rime','shoal']);
+  assert.equal(flightGalaxy[57].id,'gold');
+  assert.equal(new Set(flightGalaxy.map(b=>b.id)).size,58);
+  assert.equal(new Set(flightGalaxy.map(b=>b.name)).size,58);
   const other=generateSector(0);
   assert.notDeepEqual(other.systems.map(s=>s.position),sector.systems.map(s=>s.position));
   assert.notDeepEqual(other.bodies.map(b=>b.name),sector.bodies.map(b=>b.name));

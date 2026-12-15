@@ -1,3 +1,4 @@
+import {workshop} from './catalog.mjs';
 import * as T from 'three';
 import {createBay,onRamp} from './bay.mjs';
 import {flightConfig,recoveryConfig} from './tuning.mjs';
@@ -30,22 +31,36 @@ function createTracks() {
   const count=108, marks=Array.from({length:count},()=>({normal:new V(),q:new Q(),at:-Infinity}));
   const geo=new T.PlaneGeometry(1,1);
   geo.rotateX(-Math.PI/2);
+  // Compacted powder keeps its colour when the wheels leave the deposit.
+  const deposits=new T.InstancedBufferAttribute(new Float32Array(count*2),1).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('deposit',deposits);
   const material=new T.ShaderMaterial({
     uniforms:{sea:{value:false}},transparent:true,depthWrite:false,
     vertexShader:`
+      attribute float deposit;
+      varying float substrate;
       varying vec2 mark;
       void main(){
+        substrate=deposit;
         mark=uv*2.-1.;
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
+      varying float substrate;
       varying vec2 mark;
       uniform bool sea;
       void main(){
         vec2 uv=abs(mark);
         float strength=sea?.56*pow(max(0.,1.-length(mark)),1.35):
           .52*(1.-smoothstep(.57,1.,max(uv.x,uv.y)));
-        gl_FragColor=vec4(sea?vec3(.4,1.,.92):vec3(.005,.017,.048),strength);
+        vec3 ink=sea?vec3(.4,1.,.92):vec3(.005,.017,.048);
+        if(substrate>.5){
+          ink=mix(vec3(.92,.54,.09),vec3(.08,.032,.009),smoothstep(.44,.82,uv.x));
+          strength*=1.46;
+        }else if(substrate<-.5){
+          strength*=.18;
+        }
+        gl_FragColor=vec4(ink,strength);
         #include <colorspace_fragment>
       }`
   });
@@ -71,6 +86,7 @@ function createTracks() {
         mark.normal.copy(n);mark.at=r.tick;
         mark.lift=reliefHeight(r.id,r.normal);
         mark.sea=r.water;
+        mark.deposit=workshop.profile(r.id)==='gold'?(r.zone===4?1:r.zone===2?-1:0):0;
         basis(r.groundNormal?slopeUp.fromArray(r.groundNormal):n,r.forward,mark.q);
       }
       last.copy(n);prev=r.distance;
@@ -101,9 +117,11 @@ function createTracks() {
         if(sea)pose.rotateY(.41*sign);
         pose.scale.set((sea?.012:.0037)*width,1,sea?.015:.0034*width);
         pose.updateMatrix();
+        deposits.setX(mesh.count,mark.deposit);
         mesh.setMatrixAt(mesh.count++,pose.matrix);
       }
     }
+    deposits.needsUpdate=true;
     mesh.instanceMatrix.needsUpdate=true;
   }
   return {mesh,reset,step,draw,dispose(){mesh.dispose();geo.dispose();material.dispose();}};
@@ -486,8 +504,9 @@ export function createGroundStage(bodies,rocket,ship){
     sun.color.set(submerged?0x8aecff:body.id==='amber'?0xffd59a:body.id==='prism'?0xc7e9ff:body.id==='ochre'?0xffdeb9:0xffead2);
     rim.color.set(submerged?0xa2f8ec:body.id==='amber'?0xffa54a:body.id==='prism'?0xce95ff:body.id==='ochre'?0xffbd89:0x95d9ff);
     if(body.satellite){
-      sun.color.set(body.id==='rime'?0xe6faff:body.id==='kiln'?0xffd8b4:0xffebc6);
-      rim.color.set(body.id==='rime'?0x64dbff:body.id==='kiln'?0xff814f:0xe9b781);
+      const profile=workshop.profile(body.id);
+      sun.color.set(profile==='gold'?0xfff2d4:profile==='rime'?0xe6faff:profile==='kiln'?0xffd8b4:0xffebc6);
+      rim.color.set(profile==='gold'?0xffbb59:profile==='rime'?0x64dbff:profile==='kiln'?0xff814f:0xe9b781);
     }else if(body.system==='gloam'){
       sun.color.set(body.id==='brine'?0xd7fff5:body.id==='dune'?0xffd3ab:0xffc8a9);
       rim.color.set(body.id==='brine'?0x69f5d9:body.id==='dune'?0xff854c:0xff4739);

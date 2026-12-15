@@ -1,3 +1,4 @@
+import {workshop} from './catalog.mjs';
 import {sampleRate,renderFoley,foleyURL} from './foley.mjs';
 import {createMechanicalMotion} from './mechanical-motion.mjs';
 
@@ -7,6 +8,10 @@ const voiceLimit=8;
 // while the contact layer follows the material under the vehicle.
 // [material, buffer, relative level, relative playback rate]
 const surfaces={
+  gold:[
+    ['plate','gravel',.71,.94],['plate','gravel',.6,.82],['mirror','ice',.41,1.18],
+    ['crystal','gravel',.99,1.41],['powder','sediment',.81,.74],
+  ],
   kiln:[
     ['basalt','gravel',.86,.91],['ash','sediment',.77,.98],['glass','ice',.46,.93],
     ['breccia','gravel',1.19,.88],['ejecta','gravel',.92,1.25],
@@ -162,7 +167,7 @@ export function createMechanics(ctx,destination,track,release,onCue=()=>{}) {
     texture('propeller',afloat?prop:0,.73+.58*prop);
     const ground=transfer?0:roll*(.94+.19*Math.abs(turn));
     const material=rover?.dive ? submerged : rover?.id==='blue' && rover.water===false ?
-      surfaces.ochre[0] : surfaces[rover?.id]?.[rover?.zone];
+      surfaces.ochre[0] : surfaces[workshop.profile(rover?.id)]?.[rover?.zone];
     groundName=material && ground>.005 ? material[0] : '';
     // setTargetAtTime reaches 95% in ~80 ms. The short slope on the
     // high road only lasts 0.35 s and can be traversed in reverse.

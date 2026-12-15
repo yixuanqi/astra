@@ -114,7 +114,12 @@ export function createDesks({backup,reopenSave,flush,persistent,summary,settings
         (s.microReadings?'\n显微复查 '+s.microReadings+' · '+(s.microSolved?'已核验生命线索':'尚未核验生命线索'):'')+
         (s.iceCores?'\n冰下取样 '+s.iceCores+' · 显微复查 '+s.iceViews+
           (s.iceMarked!==null?' · 已标记 '+s.iceMarked+' m':'')+
-          (s.iceSolved?' · 已核验深度':'')+(s.iceLinked?' · 已比对旧样':''):'');
+          (s.iceSolved?' · 已核验深度':'')+(s.iceLinked?' · 已比对旧样':''):'')+
+        (s.ancientPlan||s.ancientPrior?'\n远古回声'+(s.ancientPrior?' · 预测前观测':'')+
+          (s.ancientPlan?' · 已预测':'')+(s.ancientSample?' · 已复测':'')+(s.ancientSolved?' · 已核验':''):'')+
+        (s.goldCompared||s.goldOrbits?'\n黄金世界'+(s.goldCompared?' · 已比较反光':'')+
+          ' · 轨道 '+s.goldOrbits+' 档'+(s.goldSolved?' · 已核验':''):'')+
+        (s.shoalOrbits?'\n砾舟 · 参照轨道 '+s.shoalOrbits+' 档':'');
       preview.hidden=false;
       $('cancelImport').focus({preventScroll:true});
       preview.scrollIntoView({block:'nearest'});

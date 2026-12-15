@@ -1,3 +1,6 @@
+import {frame,unit} from './workshop.mjs';
+import {workshop} from './catalog.mjs';
+import {impact,ejecta,crack,suture,sheet,hollowDust,talus,saddle,goldPlain,goldCanyon,goldDust} from './satellite-data.mjs';
 import {canyonHome,canyonRight,canyonForward,canyonNormal,ridgeHeight} from './rock.mjs';
 import {echoBayNormal,bayNormal,bayRight,bayForward} from './echo-bay.mjs';
 
@@ -12,8 +15,8 @@ function ramp(lo,hi,value) {
 }
 export function hasRelief(body){
   if(!body)return false;
-  if(body.id==='kiln'||body.id==='shoal')return body.kind==='rock'&&body.radius===(body.id==='kiln'?5:3.2);
-  if(body.id==='rime')return body.kind==='rogue'&&body.radius===4.5;
+  const entry=workshop.get(body.id);
+  if(entry)return body.kind===entry.body.kind && body.radius===entry.body.radius;
   return body.id==='ochre'||body.id==='amber'||body.id==='dune'||body.id==='caldera' ? body.kind==='rock' && body.radius===8 :
     body.id==='drift'||body.id==='prism'||body.id==='brine' ? body.kind==='rogue' && body.radius===6.5 :
     body.id==='blue' && body.kind==='ocean' && body.radius===10;
@@ -24,7 +27,7 @@ export function reliefLimit(id){
   return id==='ochre' ? .51 : id==='drift' ? .34 : id==='blue' ? .38 :
     id==='amber' ? .46 : id==='prism' ? .42 :
     id==='dune' ? .42 : id==='caldera' ? .5 : id==='brine' ? .36 :
-    id==='kiln' ? .39 : id==='rime' ? .38 : id==='shoal' ? .40 : 0;
+    workshop.get(id)?.limit??0;
 }
 
 // Chord distances, so relief remains continuous through the poles. A volcanic
@@ -33,20 +36,6 @@ const cone=[-.8,0,.6];
 const crater=[.36,.8,-.48];
 function chord(x,y,z,center,radius) {
   return radius*sqrt(max(0,2-2*dot(x,y,z,center)));
-}
-const unit=v=>{
-  const r=Math.hypot(...v);
-  return v.map(x=>x/r);
-};
-// Define landmarks in fixed orthographic frames, never relative to the
-// rover or the current landing site. East and north are tangent axes.
-function frame(n,radius) {
-  const center=unit(n),[x,y,z]=center,s=Math.hypot(x,z);
-  const east=[-z/s,0,x/s],north=[-x*y/s,s,-z*y/s];
-  return {center,east,north,offset(u,v){
-    const c=sqrt(radius*radius-u*u-v*v);
-    return center.map((k,i)=>(k*c+u*east[i]+v*north[i])/radius);
-  }};
 }
 const atoll=frame([.69,.57,-.56],10);
 export const lagoonCenter=Object.freeze(atoll.center);
@@ -103,23 +92,7 @@ const remoteSites=[
   ['brine',3,tiers.center,'潮痕阶地'],
   ['brine',4,lagoon.center,'雾心盐湖']
 ];
-// The three low sites face their respective interstellar ports. The rim,
-// ray, adjacent ice sheets and rubble saddle can all be reached by driving.
-const impact=frame([12,-44,39],5),ejecta=impact.offset(2.6,0);
-const crack=frame([-6,49,40],4.5),suture=frame(crack.offset(2.26,.08),4.5),sheet=crack.offset(-2.33,-.26);
-const hollowDust=frame([-23,-62,4],3.2);
-const talus=frame(hollowDust.offset(-1.92,.12),3.2),saddle=frame(hollowDust.offset(2.11,.15),3.2);
-export const satelliteTerrainSites=Object.freeze([
-  ['kiln',2,impact.center,'熔镜洼'],
-  ['kiln',3,impact.offset(-1.25,0),'碎冠环'],
-  ['kiln',4,ejecta,'星芒坡'],
-  ['rime',2,crack.center,'断蓝谷'],
-  ['rime',3,suture.center,'合拢脊'],
-  ['rime',4,sheet,'平光原'],
-  ['shoal',2,hollowDust.center,'聚砂坳'],
-  ['shoal',3,talus.center,'滚石岸'],
-  ['shoal',4,saddle.center,'双丘鞍']
-].map(([id,kind,normal,name])=>Object.freeze({id,kind,normal:Object.freeze(normal),name})));
+export const satelliteTerrainSites=workshop.sites;
 export const allTerrainSites=Object.freeze([...terrainSites,...remoteSites.map(([id,kind,normal,name])=>
   Object.freeze({id,kind,normal:Object.freeze(normal),name})),...satelliteTerrainSites]);
 
@@ -127,7 +100,13 @@ export const allTerrainSites=Object.freeze([...terrainSites,...remoteSites.map((
 // world, and can reuse a height already computed for terrain or the wheels.
 export function terrainKind(id,n,h=reliefHeight(id,n)){
   if(!(h>0))return 0;
+  id=workshop.profile(id);
   const x=n[0],y=n[1],z=n[2];
+  if(id==='gold'){
+    if(chord(x,y,z,goldPlain.center,4)<1.02)return 2;
+    if(chord(x,y,z,goldCanyon.center,4)<1.18)return 3;
+    return chord(x,y,z,goldDust.center,4)<1.04?4:1;
+  }
   if(id==='kiln'){
     const d=chord(x,y,z,impact.center,5);
     return d<.74?2:d<1.93?3:d<3.52?4:1;
@@ -576,7 +555,41 @@ function shoal(x,y,z){
   return h;
 }
 
+// The mirror floor lies inside a raised polygonal sill. An open trench
+// cuts across a crystalline ridge, while the loose powder gathers in
+// parallel banks. Each 0.28 u sampling footprint stays on its own floor.
+function gold(x,y,z){
+  const grain=.5+.25*sin(23*x+11*z)+.25*cos(17*z-23*y);
+  const plate=.5+.5*cos(8*x-7*z+1.8*sin(4*y));
+  let h=.044+.026*grain+.110*plate+.062*ramp(.38,.77,abs(sin(19*y+7*x+3*z)));
+  const mirror=chord(x,y,z,goldPlain.center,4);
+  if(mirror<1.46){
+    const u=4*dot(x,y,z,goldPlain.east),v=4*dot(x,y,z,goldPlain.north);
+    const hex=max(abs(u),.5*abs(u)+.8660254*abs(v));
+    const sill=.023+.002*grain+.170*ramp(.46,.91,hex);
+    h+=(sill-h)*(1-ramp(.97,1.46,mirror));
+  }
+  const canyon=chord(x,y,z,goldCanyon.center,4);
+  if(canyon<1.58){
+    const v=4*dot(x,y,z,goldCanyon.north),u=4*dot(x,y,z,goldCanyon.east)+.056*sin(3*v);
+    const floor=.216+.005*grain-.168*ramp(.34,.99,abs(v));
+    const lip=.348+.024*grain;
+    const wall=floor+(lip-floor)*ramp(.334,.70,abs(u));
+    h+=(wall-h)*(1-ramp(.91,1.58,canyon));
+  }
+  const dust=chord(x,y,z,goldDust.center,4);
+  if(dust<1.53){
+    const u=4*dot(x,y,z,goldDust.east),v=4*dot(x,y,z,goldDust.north);
+    const bank=abs(u+.072*sin(4*v));
+    const swale=.134+.006*grain+.149*ramp(.34,.85,bank)-.104*ramp(.32,.89,abs(v));
+    h+=(swale-h)*(1-ramp(.96,1.53,dust));
+  }
+  return h;
+}
+
 function sample(id,x,y,z,legacy=false) {
+  id=workshop.profile(id);
+  if(id==='gold')return gold(x,y,z);
   if(id==='kiln')return kiln(x,y,z);
   if(id==='rime')return rime(x,y,z);
   if(id==='shoal')return shoal(x,y,z);
@@ -601,7 +614,7 @@ export function legacyReliefHeight(id,n){
 export function reliefNormal(id,n,out=[]){
   const x=n[0],y=n[1],z=n[2];
   const r=id==='blue'?10:id==='drift'||id==='prism'||id==='brine'?6.5:
-    id==='kiln'?5:id==='rime'?4.5:id==='shoal'?3.2:8;
+    workshop.get(id)?.body.radius??8;
   const step=.001/r,c=1/sqrt(1+step*step),s=c*step;
   const nearPole=abs(y)>.9;
   const l=1/sqrt(nearPole?y*y+x*x:x*x+z*z);
@@ -615,4 +628,12 @@ export function reliefNormal(id,n,out=[]){
   out[1]=(y-da*ay-db*by)*inv;
   out[2]=(z-da*az-db*bz)*inv;
   return out;
+}
+
+// A unit vector in the wrong basin is as unusable as an invalid vector.
+// Run only after all of the analytic height fields have been initialized.
+for(const {id,kind,normal} of satelliteTerrainSites){
+  const h=reliefHeight(id,normal);
+  if(!(h>0 && h<=reliefLimit(id)) || terrainKind(id,normal,h)!==kind)
+    throw new TypeError('workshop '+id+' / terrain '+kind);
 }

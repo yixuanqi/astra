@@ -1,9 +1,10 @@
-import {flightGalaxy,gloamPlanets} from './catalog.mjs';
+import {legacyRewards} from './workshop.mjs';
+import {flightGalaxy,gloamPlanets,workshop} from './catalog.mjs';
 import {section,siteAt} from './field-guide.mjs';
 import {terrainSites,allTerrainSites,reliefHeight,reliefNormal} from './relief.mjs';
 
 // Keep keys independent of translated names and of the order in the landing picker.
-export const pairReward=12;
+export const pairReward=legacyRewards.pair;
 export const siteRadius=.28;
 function branch(id,world,code,parent,name,result,benefit,resources){
   const sites=terrainSites.filter(s=>s.id===id).map(s=>Object.freeze({
@@ -28,16 +29,13 @@ const resources={
   dune:{2:'赤铁细砂',3:'风磨砾石',4:'条纹砂岩'},
   caldera:{2:'黑曜岩',3:'多孔浮岩',4:'柱状玄武岩'},
   brine:{2:'青盐晶',3:'层纹石膏',4:'高盐卤浆'},
-  kiln:{2:'黑色玻璃',3:'焊结角砾',4:'浅色岩屑'},
-  rime:{2:'裂壁霜晶',3:'揉皱冰片',4:'透明层冰'},
-  shoal:{2:'暗色细粉',3:'棱角砾',4:'混粒团块'}
 };
 const sitesFor=ids=>Object.freeze(allTerrainSites.filter(s=>ids.includes(s.id))
-  .map(s=>Object.freeze({...s,key:s.id+':'+s.kind,code:'',resource:resources[s.id][s.kind]})));
+  .map(s=>Object.freeze({...s,key:s.id+':'+s.kind,code:'',resource:workshop.get(s.id)?.regions[s.kind].resource??resources[s.id][s.kind]})));
 // Only the original six specimens are part of the twin-world workshop.
 export const remoteFieldSites=sitesFor(['amber','prism']);
 export const gloamFieldSites=sitesFor(gloamPlanets);
-export const satelliteFieldSites=sitesFor(['kiln','rime','shoal']);
+export const satelliteFieldSites=sitesFor(workshop.bodies.map(b=>b.id));
 export const allFieldSites=Object.freeze([...fieldSites,...remoteFieldSites,...gloamFieldSites,...satelliteFieldSites]);
 const byLocation=new Map(allFieldSites.map(s=>[s.normal,s]));
 const validNormal=n=>Array.isArray(n)&&n.length===3&&n.every(Number.isFinite)&&Math.abs(Math.hypot(...n)-1)<1e-6;

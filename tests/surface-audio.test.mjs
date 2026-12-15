@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bodies} from '../src/catalog.mjs';
+import {flightGalaxy as bodies} from '../src/catalog.mjs';
+import {goldPlain,goldCanyon,goldDust} from '../src/satellite-data.mjs';
 import {bayNormal,bayReading} from '../src/echo-bay.mjs';
 import {canyonNormal} from '../src/rock.mjs';
 import {surfaceField,surfaceNormal} from '../src/rover.mjs';
@@ -59,6 +60,26 @@ function landed(id,n) {
 function rover(id,n,extra) {
   return Object.freeze({id,normal:Object.freeze(n),speed:0,turn:0,...surfaceField(id,n),...extra});
 }
+
+test('rolling over gold gives quiet mirror, resonant facets and damped powder without persistent sources',()=>{
+  const {draw,sound,filters,sources,live}=rig();
+  const ship=landed('gold',goldPlain.center);
+  assert.equal(draw(ship).surfaceGain,0);
+  const readings=[goldPlain,goldCanyon,goldDust].map(({center},i)=>{
+    const data=draw(ship,rover('gold',center,{speed:.26}));
+    assert.equal(data.surfaceId,'gold');
+    assert.equal(data.surfaceZone,i+2);
+    assert.ok(data.surfaceGain>0&&data.surfaceGain<.1);
+    return {...data,treble:filters()[1]};
+  });
+  const [mirror,crystal,powder]=readings;
+  assert.ok(mirror.surfaceGain<crystal.surfaceGain&&crystal.surfaceGain<powder.surfaceGain);
+  assert.ok(mirror.treble>crystal.treble&&crystal.treble>powder.treble);
+  assert.ok(crystal.surfaceEcho>mirror.surfaceEcho&&mirror.surfaceEcho>powder.surfaceEcho);
+  assert.equal(draw(ship).surfaceGain,0);
+  sound.dispose();
+  assert.equal(live.size+sources.size,0);
+});
 
 test('parked rocket, riverbed, corner reflection and ridge use the actual listener position',()=>{
   const {draw,sound,filters,live,sources}=rig();

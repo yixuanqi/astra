@@ -25,14 +25,14 @@ function openStore(){
   const db=new Map();
   return ()=>({getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)});
 }
-const metrics={kiln:'glass',rime:'bands',shoal:'median'};
+const metrics={kiln:'glass',rime:'bands',shoal:'median',gold:'specular'};
 
-test('each outer arm has three distinct landmarks and deep samples',()=>{
-  assert.deepEqual(satellites.map(b=>b.id),['kiln','rime','shoal']);
-  assert.equal(satelliteTerrainSites.length,9);
-  assert.equal(satelliteFieldSites.length,9);
-  assert.equal(new Set(satelliteFieldSites.map(s=>s.name)).size,9);
-  assert.equal(new Set(satelliteFieldSites.map(s=>s.resource)).size,9);
+test('each workshop body has three distinct landmarks and deep samples',()=>{
+  assert.deepEqual(satellites.map(b=>b.id),['kiln','rime','shoal','gold']);
+  assert.equal(satelliteTerrainSites.length,12);
+  assert.equal(satelliteFieldSites.length,12);
+  assert.equal(new Set(satelliteFieldSites.map(s=>s.name)).size,12);
+  assert.equal(new Set(satelliteFieldSites.map(s=>s.resource)).size,12);
 });
 
 for(const body of satellites){
@@ -89,9 +89,9 @@ for(const body of satellites){
     });
     const [low,high,middle]=extrema;
     assert.ok(high.bottom>middle.top&&middle.bottom>low.top);
-    if(id==='kiln')assert.ok(low.low>high.high&&high.low>middle.high);
+    if(id==='kiln'||id==='gold')assert.ok(low.low>high.high&&high.low>middle.high);
     else assert.ok(high.low>middle.high&&middle.low>low.high);
-    const normal=sites[id==='kiln'?1:id==='rime'?0:2].normal;
+    const normal=sites[id==='kiln'||id==='gold'?1:id==='rime'?0:2].normal;
     const [across,along]=frame(normal).map(forward=>section({id,normal,forward}));
     assert.ok(across.profile.some((v,i)=>Math.abs(v-along.profile[i])>.10));
     if(id==='shoal'){
@@ -132,6 +132,13 @@ for(const body of satellites){
     test(id+' field work '+(surveyFirst?'section then sample':'sample then section')+' persists and never pays twice',async()=>{
       const storage=openStore(),guide=createFieldGuide(storage),d=createDiscovery(flightGalaxy,storage);
       const lab=createResearch(d,storage),records=[];
+      const pair=id==='gold'?0:pairReward;
+      if(id==='gold'&&surveyFirst){
+        // Gold's field pairs give no TP. Use earlier exploration to fund
+        // both instruments without changing their price or reward.
+        assert.equal(d.land('blue'),8);
+        assert.equal(d.land('ochre'),8);
+      }
       for(const site of sites){
         const ship=land(flight(),site),car=createRover(flightGalaxy,storage,lab);
         d.land(id,ship);
@@ -155,12 +162,13 @@ for(const body of satellites){
         assert.equal(lab.field(site.key).sample,null);
         controls(car,roverConfig.scanSeconds,{scan:true});
         const sample=car.samples.at(-1);
-        assert.equal(d.sample(sample),5);
+        assert.equal(d.sample(sample),id==='gold'?0:5);
+        assert.equal(d.info(id).samples,records.length+1);
         records.push(sample);
         assert.notEqual(sample.material,site.resource);
         assert.equal(s.fieldSample.site,site);
-        assert.equal(s.fieldSample.points,surveyFirst?pairReward:0);
-        assert.equal(survey().points,surveyFirst?0:pairReward);
+        assert.equal(s.fieldSample.points,surveyFirst?pair:0);
+        assert.equal(survey().points,surveyFirst?0:pair);
         assert.equal(survey().points,0);
         if(surveyFirst){
           if(site.kind===2){
@@ -183,7 +191,7 @@ for(const body of satellites){
         assert.equal(car.state,null);
       }
       const restored=createResearch(createDiscovery(flightGalaxy,storage),storage);
-      assert.equal(restored.fieldPoints,3*pairReward);
+      assert.equal(restored.fieldPoints,3*pair);
       assert.ok(sites.every(site=>restored.field(site.key).paired));
       assert.equal(restored.balance,lab.balance);
       assert.deepEqual(restored.evidence.map(s=>s.tech).sort(),surveyFirst?['S1','V1']:[]);

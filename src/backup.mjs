@@ -16,6 +16,8 @@ import {strataKeys,strataPrefix} from './strata.mjs';
 import {microKeys,microPrefix} from './micro.mjs';
 import {satelliteKeys,satellitePrefix} from './satellite-science.mjs';
 import {iceKeys,icePrefix} from './ice-core.mjs';
+import {metalKeys,metalTech} from './gold-science.mjs';
+import {ancientKeys} from './ancient.mjs';
 import {reception} from './galactic-survey.mjs';
 import {outpostKey} from './outposts.mjs';
 
@@ -26,13 +28,15 @@ const sections='astra:geosections:1',waypoints='astra:waypoints:1:'+layoutId;
 const discovery='astra:discovery:1:',arrival='astra:arrivals:1:'+layoutId+':';
 const deep=lab+'deep:'+layoutId+':',survey=lab+'survey:'+layoutId+':';
 const light=survey+'light:'+sector.seed+':',latest=lab+'N2:rings:latest';
+const beforeChapter=['0.20.0','0.20.1','0.21.0','0.22.0','0.23.0','0.24.0','0.24.1','0.24.2','0.24.3'];
+const chapterKeys=Object.values(ancientKeys);
 const owned=new Set([
   scans,observations,safe,trail,legacy,specimens,sections,waypoints,outpostKey,
   ...Array.from(discoverySlots(bodies),k=>discovery+k),
   lab+'installed',lab+'field:migrated',latest,...researchSlots.map(k=>lab+k),
   ...allFieldSites.flatMap(s=>['sample','section'].map(t=>lab+'field:'+s.key+':'+t)),
   ...remoteFieldSites.map(s=>lab+'refined:'+s.key),
-  ...strataKeys,...microKeys,...iceKeys,...satelliteKeys,
+  ...strataKeys,...microKeys,...iceKeys,...satelliteKeys,...chapterKeys,...metalKeys,
   deep+'bearing',deep+'near',deep+'case',survey+'first',
   ...skyTargets.flatMap(t=>bands.map(b=>deep+t.id+':'+b.id)),
   ...flightSystems.slice(1).flatMap(s=>[arrival+s.id,survey+'entry:'+s.id]),
@@ -48,13 +52,14 @@ function parse(text){
   try{return JSON.parse(text)}
   catch{throw Error('无法读取 JSON，文件可能已截断。')}
 }
-function inspect(v,depth=0){
+function inspect(v,depth=0,legacyWorld=false){
+  if(legacyWorld&&typeof v==='string')check(!v.split(':').includes('gold'));
   check(depth<14);
   if(typeof v==='number')check(Number.isFinite(v));
   if(!v||typeof v!=='object')return;
   for(const [name,value] of Object.entries(v)){
     check(!['__proto__','prototype','constructor','balance','spent','earned','tp','reward','cost'].includes(name));
-    inspect(value,depth+1);
+    inspect(value,depth+1,legacyWorld);
   }
 }
 function validateJournal(data,journal){
@@ -82,13 +87,13 @@ function validateJournal(data,journal){
 
 // Run the ordinary migration, instrument purchases, awards and transfer
 // ledger in private memory. No live writes, observers, or Web Locks here.
-function replay(data){
+function replay(data,legacyWorld=false){
   check(object(data)&&Object.keys(data).length>0,'这份备份没有可恢复的记录。');
   const db=new Map(),read=new Set();
   for(const [k,r] of Object.entries(data)){
     check(owned.has(k),'备份含有不支持的存储项。');
     check(r!==null);
-    inspect(r);
+    inspect(r,0,legacyWorld);
     db.set(k,JSON.stringify(r));
   }
   let damaged=false;
@@ -125,6 +130,13 @@ function replay(data){
   if(ice.marked!==null)iceRecords.add(icePrefix+'mark');
   if(ice.solved)iceRecords.add(icePrefix+'case');
   if(ice.linked)iceRecords.add(icePrefix+'link');
+  const chapter=r.ancient.file;
+  const chapterRecords={
+    [ancientKeys.plan]:!!chapter.plan,[ancientKeys.prior]:!!chapter.prior,
+    [ancientKeys.sample]:!!chapter.sample,[ancientKeys.case]:chapter.solved
+  };
+  for(const key of chapterKeys)if(Object.hasOwn(data,key))check(chapterRecords[key]);
+  for(const key of metalKeys)if(Object.hasOwn(data,key))check(r.metals.owns(key));
   const facts=new Map(d.evidence.map(e=>[discovery+e.key,e]));
   const results=new Map(r.evidence.map(e=>[lab+e.tech+':'+(e.site??e.sample??e.id),e]));
   for(const [k,v] of Object.entries(data)){
@@ -171,7 +183,11 @@ function replay(data){
     strataReadings:Object.values(readings).filter(Boolean).length,strataSolved:solved,
     microReadings:particles.size,microSolved:micro.solved,
     iceCores:ice.cores.length,iceViews:ice.views.length,iceMarked:ice.marked,
-    iceSolved:ice.solved,iceLinked:ice.linked};
+    iceSolved:ice.solved,iceLinked:ice.linked,
+    ancientPlan:!!chapter.plan,ancientPrior:!!chapter.prior,
+    ancientSample:!!chapter.sample,ancientSolved:chapter.solved,
+    goldCompared:r.metals.file('gold').compared,goldSolved:r.metals.file('gold').solved,
+    goldOrbits:r.metals.file('gold').orbits.length,shoalOrbits:r.metals.file('shoal').orbits.length};
   // Stage the derived legacy slots too. Otherwise a successful import could
   // exceed quota in the automatic migration on the next page load.
   return {summary,next:db};
@@ -180,13 +196,20 @@ function replay(data){
 function decode(text){
   check(typeof text==='string'&&size(text)<=backupLimit,'请选择不超过 2 MiB 的 ASTRA 备份。');
   const file=parse(text);
-  check(file?.format==='astra-save'&&file.schema===1&&['0.20.0','0.20.1','0.21.0','0.22.0','0.23.0','0.24.0','0.24.1',version].includes(file.version),
+  check(file?.format==='astra-save'&&file.schema===1&&[...beforeChapter,'0.25.0',version].includes(file.version),
     '不支持此备份格式或版本。');
   check(file.layoutId===layoutId&&file.seed===sector.seed,'这份备份的宇宙布局或种子不匹配。');
   check(Object.keys(file).every(k=>['format','schema','version','createdAt','layoutId','seed','records'].includes(k)));
   const {createdAt,records}=file;
+  if(file.version!==version){
+    check(object(records)&&!metalKeys.some(k=>Object.hasOwn(records,k))&&
+      !Object.keys(metalTech).some(k=>records[lab+'installed']?.includes?.(k))&&
+      !Object.keys(records).some(k=>k.startsWith(lab+'field:gold:')||k.startsWith(discovery)&&k.split(':').includes('gold')||
+        k.startsWith(lab)&&/^(E1|D1):|(^|:)gold(:|$)/.test(k.slice(lab.length))));
+  }
+  if(beforeChapter.includes(file.version))check(object(records)&&!chapterKeys.some(k=>Object.hasOwn(records,k)));
   check(typeof createdAt==='string'&&Number.isFinite(Date.parse(createdAt))&&new Date(createdAt).toISOString()===createdAt);
-  const {summary,next}=replay(records);
+  const {summary,next}=replay(records,file.version!==version);
   return {summary:{version:file.version,createdAt,...summary},next};
 }
 

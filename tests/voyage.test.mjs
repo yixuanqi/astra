@@ -36,8 +36,8 @@ function prepare(r,key){
 function prepareAll(r){for(const key of keys)prepare(r,key)}
 
 test('six dedicated parts, prices, rewards and the existing sixteen devices are distinct',()=>{
-  assert.deepEqual(codes.slice(-3),['A4','C4','N4']);
-  assert.equal(new Set(codes).size,20);
+  assert.deepEqual(codes.slice(-5),['A4','C4','N4','E1','D1']);
+  assert.equal(new Set(codes).size,22);
   assert.ok(codes.includes('S4'));
   assert.deepEqual(voyageCodes.flatMap(k=>voyageTech[k].sites).sort(),remoteFieldSites.map(s=>s.key).sort());
   assert.equal(new Set(keys.map(k=>materials.get(k).part)).size,6);

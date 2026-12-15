@@ -1,0 +1,65 @@
+#logGold:not([hidden]),#research #openGold{
+  width:100%;padding:10px 13px;min-height:46px;margin:0 0 12px;text-align:left;
+  border-color:#edbf5f7a;background:linear-gradient(110deg,#443423,#122035 82%);color:#ffde9b;font-size:13px;gap:8px
+}
+#logGold b,#openGold b{font-weight:500;white-space:nowrap}
+#logGold i{font-style:normal}
+#logGold span,#openGold span{text-align:right;margin-left:auto}
+#treeSwitch:has(#metalTree){flex-wrap:wrap;justify-content:center}
+#treeSwitch:has(#metalTree) button{padding-inline:clamp(5px,1vw,15px)}
+#metalNetwork{max-width:560px;width:100%;margin:auto;padding:16px 4px}
+#metalNetwork button{margin:6px 0;min-height:42px}
+#metalNetwork .labEquipment{width:100%;background:#0e2339e8;gap:14px;padding:16px}
+#metalNetwork .labEquipment[aria-pressed=true]{background:#413423;border-color:#d9ac65}
+#metalNetwork em{color:#ffda93;white-space:nowrap;font-style:normal}
+#goldDesk{--tint:#ffd789;max-width:1240px;margin:0 auto;padding:18px 0 42px;line-height:1.65;font-size:14px;color:#d9ebff;font-variant-numeric:tabular-nums}
+#goldDesk header,.goldActions,.goldRow{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+#research #goldDesk h2{margin:0 auto 0 8px;font-size:24px}
+#research #goldDesk h3{margin:18px 0 6px;color:#ffdf9f;letter-spacing:.04em;font-size:17px}
+#research #goldDesk small:first-child+h3{margin-top:3px}
+#panel #goldDesk p,#panel #metalNetwork p{margin:6px 0 11px;line-height:1.65;font-size:14px;color:#c1d4e7}
+#goldDesk small,#metalNetwork small{font-size:12px;letter-spacing:.04em;color:#a8c4dc;line-height:1.6}
+.goldColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:18px;align-items:start}
+.goldColumns>div{background:linear-gradient(145deg,#182936f0,#091829ef 60%);border:1px solid #9dbcd04a;border-radius:15px;padding:clamp(14px,1.65vw,25px)}
+.goldColumns>div:first-child{background:linear-gradient(150deg,#302b27ee,#0e1b2cea 46%)}
+.goldRow{border-block-start:1px solid #9ab6da31;justify-content:space-between;padding:7px 0}
+.goldRow b{font-weight:500}
+#research #goldDesk button,#metalNetwork #openGold{padding:6px 12px;min-height:42px;border-radius:9px;color:#d3eaff;border:1px solid #709db274;background:#0d2134;font-size:14px;line-height:1.45}
+#research #goldDesk button[aria-pressed=true]{color:#ffe1ac;background:#463725;border-color:#dbad62}
+#research #goldDesk button.goldAction:enabled{background:#f5ce86;color:#202234}
+#research #goldDesk button:disabled{background:#1e2d3a;color:#9caec1}
+#research #goldDesk button:enabled:is(:hover,:focus-visible){border-color:var(--glow)}
+.goldBench,.goldGravity{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:15px;align-items:center}
+.goldGravity{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr)}
+.goldBench{padding:14px;margin:10px 0;border-radius:10px;background:radial-gradient(ellipse at 25% 85%,#ad652b33,transparent 55%),#030c18}
+.goldBench svg,.goldGravity svg{display:block;width:100%;height:auto;max-height:160px}
+.goldBench text{stroke:none;fill:#d0dfed;font-size:15px}
+.goldReading{font-size:13px}
+.goldReading b{float:right;color:var(--tint)}
+.goldReading i{display:block;width:100%;height:4px;margin:3px 0 8px;background:linear-gradient(90deg,var(--ink) var(--l),#ffffff1a var(--l));border-radius:3px}
+#goldDesk table{width:100%;border-collapse:collapse;text-align:right;margin:9px 0;font-size:13px}
+#goldDesk :is(th,td){font-weight:400;padding:7px 0;border-bottom:1px solid #c7d7fa27}
+#goldDesk :is(th,td):first-child{text-align:left}
+#goldDesk th{color:#a7c7de}
+#goldDesk summary{padding:11px 0;cursor:pointer;color:#a2e6e6}
+.goldVector{font-size:12px;line-height:1.7;margin:6px 0;overflow-wrap:anywhere}
+#goldDesk .goldFinding,#goldConclusion{margin-top:12px;padding:12px 15px;color:#b2eeef;background:#27555b4f;border-left:2px solid #6bced0}
+#panel #goldDesk .goldFinding{color:#b2eeef}
+#goldMessage{flex-basis:100%;color:var(--tint);font-size:13px;line-height:1.6;margin:8px 0}
+#goldConclusion b{font-size:16px;color:#ffda90}
+.goldActions{margin-top:8px}
+@media(max-width:850px){
+ .goldColumns{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:10px}
+ #goldDesk{padding-top:10px}
+ #research #goldDesk h2{font-size:19px}
+ #treeSwitch:has(#metalTree){position:static;flex-wrap:wrap}
+ #treeSwitch:has(#metalTree) button{padding-inline:5px}
+}
+@media(max-width:500px){
+ #goldDesk header,.goldActions{gap:6px}
+ #research #goldDesk button{font-size:13px;padding:6px 8px}
+ #goldDesk table{font-size:12px}
+ .goldBench{gap:7px;padding:9px}
+ .goldGravity{grid-template-columns:90px minmax(0,1fr)}
+ #research #goldDesk h2{font-size:17px;margin-left:0}
+}

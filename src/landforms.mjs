@@ -1,4 +1,5 @@
-import {terrainKind} from './relief.mjs';
+import {workshop} from './catalog.mjs';
+import {terrainKind,reliefHeight} from './relief.mjs';
 import {canyonHome,canyonRocks} from './rock.mjs';
 import {bayReefs,echoBayNormal,archCenter,archSpan,bayRight} from './echo-bay.mjs';
 
@@ -16,8 +17,8 @@ function scramble(a) {
 // Under-wheel relief, also sampled by the surface material. No time input:
 // waves move over the sand and the ice beneath a stopped rover stays still.
 export function terrainHeight(id,normal) {
-  const ice=id==='drift'||id==='prism'||id==='brine'||id==='rime';
-  const R=id==='kiln'?5:id==='rime'?4.5:id==='shoal'?3.2:ice?6.5:id==='blue'?10:8;
+  const ice=id==='drift'||id==='prism'||id==='brine'||workshop.get(id)?.body.kind==='rogue';
+  const R=workshop.get(id)?.body.radius??(ice?6.5:id==='blue'?10:8);
   const x=normal[0]*R,y=normal[1]*R,z=normal[2]*R;
   return (ice?.0014:.0008)*(.65*Math.sin(32*x+43*y-54*z)*Math.cos(39*x-25*y+17*z)
     +.35*Math.sin(92*x-68*y-41*z));
@@ -70,7 +71,18 @@ export function eachFormation(body,normal,home,range,visit) {
       if(body.satellite){
         // Angular blocks concentrate on Shoal's talus. The smoother melt
         // hollow, level ice and fine dust pocket have smaller, sparser rocks.
-        const region=terrainKind(body.id,[x,y,z]);
+        const n=[x,y,z],height=reliefHeight(body.id,n);
+        const region=terrainKind(body.id,n,height);
+        if(workshop.profile(body.id)==='gold'){
+          // Sparse chips on the mirror, sunken fines, then the tall
+          // aligned crystal banks. Leave a way through the canyon floor.
+          const bank=region===3&&height>.244;
+          if(chance>(region===2?.22:region===4?.34:bank?.94:.48))return;
+          const crown=bank&&chance<.69;
+          const r=crown?.062+.026*size:region===2||region===4?.009+.009*size:.016+.021*size;
+          visit(x,y,z,r,id,crown?6:chance<.2?1:0,bank?.28*(size-.5):angle);
+          return;
+        }
         const flat=ice?region===4:region===2;
         const coarse=region===3;
         if(chance>(flat?.29:coarse?.70:.54))return;

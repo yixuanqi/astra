@@ -1,6 +1,6 @@
 import {rockAxis,rockRadius,rockSamples,rockField,canyonHome,outcrop} from './rock.mjs';
 import {flightConfig} from './tuning.mjs';
-import {flightGalaxy} from './catalog.mjs';
+import {flightGalaxy,workshop} from './catalog.mjs';
 import {eachFormation} from './landforms.mjs';
 import {reliefHeight,reliefNormal,terrainKind} from './relief.mjs';
 import {fieldSite} from './field-research.mjs';
@@ -28,6 +28,12 @@ const solid={accel:.53,drag:.55,limit:1,hint:''};
 const floats={accel:cfg.waterAccel,drag:cfg.waterDrag,limit:1,hint:''};
 const iceSheet={accel:cfg.iceAccel,drag:cfg.iceDrag,limit:1,hint:''};
 const contactPatches={
+  gold:{
+    1:{accel:.39,drag:.46,limit:.94,hint:'片状台地'},
+    2:{accel:.32,drag:.11,limit:1,slipGrade:6,hint:'镜面易滑'},
+    3:{accel:.39,drag:.68,limit:.82,hint:'晶面起伏'},
+    4:{accel:.26,drag:1.02,limit:.66,slipGrade:9,hint:'细粉下陷'}
+  },
   kiln:{
     1:{accel:.42,drag:.54,limit:.92,hint:'裸岩粗糙'},
     2:{accel:.41,drag:.22,limit:1,slipGrade:8,hint:'玻璃面易滑'},
@@ -148,7 +154,7 @@ function geography(radius,axis) {
 // Same polar axes and light source as the planetary surface shaders.
 const geo={blue:geography(10,[.19,1,-.21]),drift:geography(6.5,[.32,1,.24]),
   ochre:geography(rockRadius,[...rockAxis])};
-for(const world of flightGalaxy.filter(b=>b.lightFrom&&Object.hasOwn(contactPatches,b.id))){
+for(const world of flightGalaxy.filter(b=>b.lightFrom&&Object.hasOwn(contactPatches,workshop.profile(b.id)))){
   const id=world.id,star=flightGalaxy.find(b=>b.id===world.lightFrom);
   const light=normalize(star.position.map((x,i)=>x-world.position[i]));
   geo[id]={...geography(world.radius,[...world.axis]),light};
@@ -172,27 +178,7 @@ const ice=[
 // The scoop collects loose surface material while the geological sampler
 // takes a separate, deeper core at the mapped sites.
 const remoteSpecimens={
-  kiln:[
-    ['岩壳基底','基岩碎片','岩屑的断口呈浅灰色。'],
-    ['斑岩台地','斑晶碎粒','细粒基质里嵌着几颗棱角分明的亮晶。'],
-    ['熔镜洼','玻璃微珠','黑亮的小珠之间黏着薄片，在光下呈褐色。'],
-    ['碎冠环','焊结岩片','浅色碎块边缘有一圈玻璃质薄膜，几块碎片被黏在一起。'],
-    ['星芒坡','棱角岩屑','浅色碎屑间只有零星暗色小珠。沿着放射纹向坑心复查。']
-  ],
-  rime:[
-    ['冰盖基底','冰尘','细小的冰粒黏在取样器上。'],
-    ['断片冰原','薄冰块','多边形冰板之间覆着一层细霜。'],
-    ['断蓝谷','针霜','霜针沾在新鲜的蓝色断口上，冰中只有几道细纹。'],
-    ['合拢脊','叠纹冰片','窄窄的灰线弯回冰层中，断面上能数出密集的条带。'],
-    ['平光原','透光冰屑','透过平直的冰片，能看到间距相近的浅色纹层。']
-  ],
-  shoal:[
-    ['碎岩基底','基岩粉','少量粉末夹在裸露岩块之间。'],
-    ['粗砾地','杂色碎石','灰白与褐色的碎块紧挨在一起。'],
-    ['聚砂坳','浮尘','黑色粉末均匀铺在洼底，轻触就会扬起。'],
-    ['滚石岸','粗砾','筛网上留下缺角的粗粒，细末很少。'],
-    ['双丘鞍','混合砂','碎块大小不一，缝隙里塞着较细的颗粒。']
-  ],
+  ...Object.fromEntries(workshop.bodies.map(b=>[b.id,workshop.get(b.id).regions.map(z=>[z.name,z.sample,z.detail])])),
   dune:[
     ['砂原基底','赤褐砂粒','风把细尘吹走，露出较大的砂粒。'],
     ['风纹沙原','磨蚀岩粒','颗粒表面有方向一致的棱面。'],
@@ -273,14 +259,19 @@ export function surfaceRegion(id,normal,out={}) {
   out.detail=region[2];
   // Derive the same site diagnostics for the live scoop, the journal and
   // a later analysis of the archived sample normal. No instrument state.
-  if(id==='kiln'){
+  const profile=workshop.profile(id);
+  if(profile==='gold'){
+    // Specular fraction under the same lamp, independent of the view and sun.
+    out.specular=zone===2?.82+.08*local:zone===3?.47+.10*local:zone===4?.10+.08*local:.24+.15*local;
+    out.reading='地温 '+(-42+88*solar+14*v).toFixed(1)+' °C · 镜向分量 '+(100*out.specular).toFixed(1)+'%';
+  } else if(profile==='kiln'){
     out.glass=zone===2?62+14*local:zone===3?18+8*local:zone===4?3+7*local:11+6*local;
     out.reading='岩温 '+(-58+68*solar+9*v).toFixed(1)+' °C · 玻璃相 '+out.glass.toFixed(1)+'%';
-  } else if(id==='rime'){
+  } else if(profile==='rime'){
     out.bands=zone===2?2+Math.round(local):zone===3?8+Math.round(2*local):
       zone===4?4+Math.round(local):3+Math.round(3*local);
     out.reading='冰温 '+(-119+32*solar-14*polar+5*v).toFixed(1)+' °C · 纹层 '+out.bands+' 层';
-  } else if(id==='shoal'){
+  } else if(profile==='shoal'){
     out.median=zone===2?.07+.3*local:zone===3?7.1+5.4*local:zone===4?1.7+2.2*local:.4+4*v;
     out.reading='地温 '+(-74+42*solar+12*v).toFixed(1)+' °C · 中值粒径 '+out.median.toFixed(2)+' mm';
   } else if(id==='caldera'){
@@ -461,7 +452,7 @@ export function createRover(bodies,storage=()=>localStorage,research) {
       s.elevation=reliefHeight(s.id,s.normal);
       s.terrainKind=terrainKind(s.id,s.normal,s.elevation);
     }
-    patch=contactPatches[s.id][s.terrainKind]??
+    patch=contactPatches[workshop.profile(s.id)][s.terrainKind]??
       (s.id==='drift'?iceSheet:s.id==='blue' && !s.elevation?floats:solid);
     s.tractionHint=patch.hint;
     if(s.elevation>0) {

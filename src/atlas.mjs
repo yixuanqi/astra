@@ -110,7 +110,7 @@ export function createAtlas(bodies,d,mark) {
       routes.className='moreRoutes';routes.textContent='探索其他星系　↗';
       routes.onclick=()=>view.menu('routes');
       if(filter.value==='all'){
-        const other=satellites.filter(b=>b.system!==view.system.id);
+        const other=satellites.filter(b=>b.system!==view.system.id&&view.research.sky.status(b.system)!=='hidden');
         const stops=document.createElement('div');
         stops.className='outerStops';
         const title=document.createElement('h3');
@@ -154,9 +154,9 @@ export function createAtlas(bodies,d,mark) {
     if(b.satellite){
       const study=document.createElement('button');
       study.id='starSatelliteStudy';
-      study.textContent=view.labBlock||'卫星调查　·　对照证据　↗';
+      study.textContent=view.labBlock||(b.id==='gold'?'黄金世界　·　对照证据　↗':'卫星调查　·　对照证据　↗');
       study.disabled=!!view.labBlock;
-      study.onclick=()=>view.menu('research','satellites');
+      study.onclick=()=>view.menu('research',b.id==='gold'?'gold':'satellites');
       sites.append(study);
     }
   }

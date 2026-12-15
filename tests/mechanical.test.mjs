@@ -219,6 +219,7 @@ test('pressed and released wheels follow local gravel, sand, frozen snow and wat
     ['ochre',['basalt','ridge','gravel','river','rock','sand']],
     ['drift',['ice','crack','snow','crystal','snow']],
     ['blue',['sea','sea','sea','foam','foam']],
+    ['gold',['plate','plate','mirror','crystal','powder']],
   ]) {
     const s={...silent(),landed:id};
     const car={id,phase:'drive',speed:.21,turn:0,tick:0,water:id==='blue',departureTick:0,sampleSeq:0};
@@ -240,6 +241,13 @@ test('pressed and released wheels follow local gravel, sand, frozen snow and wat
       assert.ok(shape('gravel').out.gain.value>0 && shape('sediment').out.gain.value===0);
       draw(2,.4);
       assert.equal(shape('sediment'),undefined);
+    } else if(id==='gold'){
+      draw(4);
+      assert.ok(shape('sediment').out.gain.value>0);
+      assert.equal(draw(2),'mirror');
+      assert.ok(shape('ice').out.gain.value>0&&shape('sediment').out.gain.value===0);
+      assert.equal(draw(3),'crystal');
+      assert.ok(shape('gravel').out.gain.value>0&&shape('ice').out.gain.value===0);
     } else if(id==='blue'){
       const spray=shape('water').playbackRate.value;
       car.dive={depth:24,vertical:0};

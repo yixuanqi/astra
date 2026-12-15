@@ -134,7 +134,8 @@ async function touch({page,step,report,shot,state}){
   };
   await tap('#pause');await tap('#map');await tap('#starGuide');
   const tick=(await state()).tick;
-  for(const moon of satellites){
+  assert.equal(await page.locator('[data-stop=gx04]').count(),0);
+  for(const moon of satellites.filter(b=>hypotheses[b.id])){
     assert.equal(await page.locator('[data-stop="'+moon.system+'"] strong').innerText(),moon.signal);
   }
   await tap('[data-stop=gx03]');await shot('hint');
@@ -147,5 +148,5 @@ async function touch({page,step,report,shot,state}){
 }
 await replay('satellites',{
   'touch-offline':touch,
-  ...Object.fromEntries(satellites.map(b=>[b.id+(b.id==='rime'?'-offline':''),v=>explore(v,b)]))
+  ...Object.fromEntries(satellites.filter(b=>hypotheses[b.id]).map(b=>[b.id+(b.id==='rime'?'-offline':''),v=>explore(v,b)]))
 });

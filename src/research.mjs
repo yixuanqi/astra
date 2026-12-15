@@ -2,16 +2,19 @@ import {createOutposts,outpostKey} from './outposts.mjs';
 import {validPassage} from './dive.mjs';
 import {timingMeasurement} from './timing.mjs';
 import {flybyMeasurement} from './flyby.mjs';
-import {bodies,systems,gloamPlanets} from './catalog.mjs';
+import {bodies,systems,gloamPlanets,workshop} from './catalog.mjs';
 import {cruiseMeasurement} from './cruise.mjs';
 import {createDeepSpace,cruiseStops} from './deep-space.mjs';
 import {voyageCodes,voyageTech,createVoyage} from './voyage.mjs';
 import {createSurvey} from './survey.mjs';
 import {createSatelliteScience,satelliteIds,satellitePrefix} from './satellite-science.mjs';
+import {metalTech,metalWorlds,metalPrefix,createMetalStudy} from './gold-science.mjs';
+import {createAncient,ancientPrefix} from './ancient.mjs';
+import {ancientEvidence} from './ancient-evidence.mjs';
 import {createIce,icePrefix} from './ice-core.mjs';
 import {createMicro,microPrefix} from './micro.mjs';
 import {createStrata,strataPrefix} from './strata.mjs';
-import {branches,fieldSites,allFieldSites,fieldSample,fieldSection,fieldMeasurement,analyzeField,pairReward} from './field-research.mjs';
+import {branches,fieldSites,allFieldSites,fieldSample,fieldSection,fieldMeasurement,analyzeField} from './field-research.mjs';
 
 // Evidence is reusable. Only a confirmed installation consumes TP.
 const pulse=bodies.find(b=>b.id==='pulse');
@@ -35,6 +38,7 @@ export const instruments=Object.freeze({
   P3:{name:'双站测向',field:'基础物理',result:'信号源方位',parent:'S3',cost:20,reward:24,deepTech:true},
   S4:{name:'红外望远镜',field:'深空探测',result:'行星热像',parent:'S3',cost:20,reward:24,deepTech:true},
   ...Object.fromEntries(voyageCodes.map(k=>[k,{...voyageTech[k],field:'星际科研',voyageTech:true}])),
+  ...metalTech,
 });
 export const codes=Object.keys(instruments);
 export const cost=k=>instruments[k].cost??(instruments[k].parent?24:12);
@@ -42,7 +46,7 @@ export const reward=k=>instruments[k].reward??(instruments[k].parent?24:16);
 export const researchPrefix='astra:research:1:';
 const purchaseKey=researchPrefix+'installed';
 const flybyKey='N2:rings',latestKey=researchPrefix+flybyKey+':latest';
-const surfaces=['blue','drift','ochre','amber','prism',...gloamPlanets,...satelliteIds];
+const surfaces=['blue','drift','ochre','amber','prism',...gloamPlanets,...workshop.bodies.map(b=>b.id)];
 const validVector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const direction=v=>validVector(v)&&Math.abs(Math.hypot(...v)-1)<.00001;
 const instant=t=>Number.isSafeInteger(t)&&t>=0;
@@ -104,7 +108,8 @@ function measurement(tech,r,discovery) {
 }
 
 function slot(r){return r.tech+':'+(r.site??r.sample??r.id)}
-const slots=['N1:space',flybyKey,'P1:pulse','M1:blue','M1:rings','V2:blue','P2:pulse',
+const metalSlots=Object.keys(metalTech).flatMap(k=>metalWorlds.map(id=>k+':'+id));
+const slots=[...metalSlots,'N1:space',flybyKey,'P1:pulse','M1:blue','M1:rings','V2:blue','P2:pulse',
   ...fieldSites.map(s=>s.code+':'+s.key),'G3:space','S3:space','P3:space','N3:space',
   'P3:frost','S4:amber','S4:prism','S4:dune',...voyageCodes.map(k=>k+':space')];
 for(const id of surfaces){
@@ -137,10 +142,18 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
   const satellites=createSatelliteScience({field,read,write:store,retire,refresh:reload,
     persistent:()=>persistent,changed:()=>revision++});
-  const earned=()=>discovery.points+fieldPoints+sky.points+outposts.points+[...awarded].reduce((sum,k)=>sum+reward(k),0);
+  const timing=()=>records.get('P2:pulse')??null;
+  const ancient=createAncient({deep,timing,read,write:store,retire,refresh:reload,
+    evidence:()=>ancientEvidence({discovery,micro:micro.book.file,ice:ice.book.file,
+      strata:strata.book.file,deep:deep.caseFile,timing:timing()}),
+    persistent:()=>persistent&&discovery.persistent&&micro.persistent&&ice.persistent,changed:()=>revision++});
+  const metals=createMetalStudy({field,read,write:store,retire,refresh:reload,has,record:k=>records.get(k),
+    archive,persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
+  const earned=()=>discovery.points+fieldPoints+satellites.points+metals.points+sky.points+outposts.points+[...awarded].reduce((sum,k)=>sum+reward(k),0);
   const spent=()=>[...installed].reduce((sum,k)=>sum+cost(k),0);
   const balance=()=>Math.max(0,earned()-spent());
   function requirements(k){
+    if(instruments[k].metalTech)return [{label:k==='E1'?'在同一试验天体配对两处样本和剖面':'在同一试验天体留下两档独立轨道',met:metals.supported(k)}];
     if(instruments[k].voyageTech)return voyage.requirements(k);
     if(instruments[k].parents)return instruments[k].parents.map(tech=>({
       label:instruments[tech].result,met:awarded.has(tech),tech
@@ -160,7 +173,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       {label:'海床回波剖面',met:records.has('S1:blue')});
     if(k==='P2')needs.push({label:'稳定周期',met:records.has('P1:pulse')});
     if(k==='S3')needs.push({label:'任一天体扫描或地标配对',
-      met:fieldPoints>0||discovery.evidence.some(e=>e.type==='scan')});
+      met:allFieldSites.some(s=>field(s.key).paired)||discovery.evidence.some(e=>e.type==='scan')});
     if(k==='P3')needs.push({label:'未知信号的红外与射电记录',met:records.has('S3:space')});
     if(k==='S4')needs.push({label:'一处已定位星系的红外记录',
       met:systems.some(s=>s.id!=='home'&&sky.known(s.id)&&deep.has(s.id,'ir'))});
@@ -168,7 +181,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       met:records.has(flybyKey)||['dawn','dusk'].every(id=>discovery.evidence.some(e=>e.id===id&&e.type==='scan'))});
     return needs;
   }
-  const visible=k=>instruments[k].fieldTech||instruments[k].deepTech||!instruments[k].parent||requirements(k).some(r=>r.met);
+  const visible=k=>instruments[k].metalTech?metalWorlds.some(sky.known):instruments[k].fieldTech||instruments[k].deepTech||!instruments[k].parent||requirements(k).some(r=>r.met);
   const available=k=>codes.includes(k)&&!has(k)&&balance()>=cost(k)&&requirements(k).every(r=>r.met);
   // Keep the accepted bytes of these prerequisites. Other tabs may repair
   // or remove them before their storage events reach this page.
@@ -176,7 +189,9 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     if(key===purchaseKey||key===researchPrefix+'S3:space'||key===researchPrefix+'P3:space'||
         key.startsWith(researchPrefix+'deep:')||key.startsWith(researchPrefix+'field:ochre:')||
         key.startsWith(researchPrefix+'field:drift:4:')||key.startsWith(icePrefix)||
-        key.startsWith(satellitePrefix)||satelliteIds.some(id=>key.startsWith(researchPrefix+'field:'+id+':'))||
+        key.startsWith(ancientPrefix)||key===researchPrefix+'P2:pulse'||key===researchPrefix+'P1:pulse'||
+        key.startsWith(metalPrefix)||metalSlots.some(slot=>key===researchPrefix+slot)||
+        key.startsWith(satellitePrefix)||surfaces.some(id=>key.startsWith(researchPrefix+'field:'+id+':'))||
         key.startsWith(strataPrefix)||key.startsWith(microPrefix)||key.startsWith(researchPrefix+'B1:'))proofs.set(key,raw);
   }
   function proofChanged(){
@@ -244,13 +259,14 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     const next={...prev,[type]:data[type]};
     next.paired=!!(next.sample&&next.section);
     fields.set(site.key,Object.freeze(next));
-    if(next.paired)fieldPoints+=pairReward;
+    const points=next.paired?workshop.rewards(site.id).pair:0;
+    fieldPoints+=points;
     revision++;
     if(save){
       const {id,normal,forward,tick}=data[type];
       write(fieldKey(site.key,type),{id,normal,forward,tick});
     }
-    return {site,paired:next.paired,points:next.paired?pairReward:0};
+    return {site,paired:next.paired,points};
   }
   function restoreFields(){
     for(const {key} of allFieldSites){
@@ -268,11 +284,12 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   function acquire(data,type){
     if(!data)return null;
     const {site}=data,rock=site.id==='ochre',platform=site.key==='drift:4';
-    const satellite=satelliteIds.includes(site.id);
+    const satellite=!!workshop.get(site.id);
     if((rock||platform||satellite)&&proofChanged())reload();
     else if(!field(site.key)[type])restoreFields();
     if(field(site.key)[type])return null;
-    if(satellite)satellites.repair(site.id);
+    if(metalWorlds.includes(site.id))metals.repair();
+    if(satelliteIds.includes(site.id))satellites.repair(site.id);
     if(rock)strata.repair();
     if(site.key==='ochre:2'){micro.repair();ice.repair(true)}
     if(platform)ice.repair();
@@ -326,6 +343,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     }
     restoreFields();
     satellites.restore(reset);
+    metals.restore(reset);
     strata.restore(reset);
     outposts.restore();
     voyage.restore();
@@ -337,11 +355,14 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
       if(records.has(key))continue;
       let result;
       const data=read(researchPrefix+key,value=>{
-        const tech=key.slice(0,2);
-        result=tech==='S4'||key==='P3:frost'?sky.measurement(tech,value):
+        const [tech]=key.split(':',1);
+        result=Object.hasOwn(metalTech,tech)?metals.measurement(tech,value):
+          tech==='S4'||key==='P3:frost'?sky.measurement(tech,value):
           voyageCodes.includes(tech)?voyage.measurement(tech,value):
           tech==='S3'||tech==='P3'?deep.measurement(tech,value):measurement(tech,value,discovery);
-        return result&&slot(result)===key&&instant(value.at)&&(!result.site||field(result.site).section);
+        const valid=result&&slot(result)===key&&instant(value.at)&&(!result.site||field(result.site).section);
+        if(Object.hasOwn(metalTech,tech))metals.checkSlot(researchPrefix+key,valid);
+        return valid;
       });
       if(data)pending.push({...result,at:data.at});
     }
@@ -356,6 +377,8 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     }
     micro.restore(reset);
     ice.restore(reset);
+    ancient.restore();
+    metals.restoreCase();
     if(reset){
       if(!deep.fix&&deep.target==='signal')deep.select('');
       restoreComparison();
@@ -381,6 +404,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     if(!stillHere()||!available(tech))return false;
     if(tech==='S3'||tech==='P3')deep.retireOrphans();
     if(tech==='B1'){micro.repair();ice.repair()}
+    if(instruments[tech].metalTech)metals.repair();
     installed.add(tech);revision++;
     write(purchaseKey,[...installed]);
     return true;
@@ -413,7 +437,9 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     }
     const archived={...r,at:Date.now()};
     const gain=accept(archived);
-    if(r.site){
+    if(instruments[r.tech].metalTech){
+      write(researchPrefix+key,{id:r.id,tick:r.tick,basis:r.basis,at:archived.at});
+    }else if(r.site){
       const {id,normal,forward}=r.section;
       write(researchPrefix+key,{id,normal,forward,tick:r.tick,at:archived.at});
     }else if(instruments[r.tech].voyageTech){
@@ -445,15 +471,16 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   }
   reload();restoreComparison();
   events.addEventListener?.('storage',onStorage);
-  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,strata:strata.book,micro:micro.book,ice:ice.book,satellites:satellites.book,
+  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,strata:strata.book,micro:micro.book,ice:ice.book,ancient:ancient.book,metals:metals.book,satellites:satellites.book,
     get fieldPoints(){return fieldPoints},
+    get experimentPoints(){return satellites.points+metals.points},
     get latestFlyby(){return latest??records.get(flybyKey)??null},
     get installed(){return [...installed]},
     get evidence(){return [...records.values()]},
     get balance(){return balance()},
     get spent(){return spent()},
     get earned(){return earned()},
-    get persistent(){return persistent&&discovery.persistent&&outposts.persistent&&micro.persistent&&ice.persistent&&satellites.persistent},
+    get persistent(){return persistent&&discovery.persistent&&outposts.persistent&&micro.persistent&&ice.persistent&&ancient.persistent&&metals.persistent&&satellites.persistent},
     get revision(){return revision},
     dispose(){events.removeEventListener?.('storage',onStorage)},
   };

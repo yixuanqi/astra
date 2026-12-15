@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {reliefHeight} from './relief.mjs';
-import {capability} from './catalog.mjs';
+import {reliefHeight,terrainKind} from './relief.mjs';
+import {capability,workshop} from './catalog.mjs';
 import {flightConfig,recoveryConfig} from './tuning.mjs';
 
 // A single cloud of repeatable seeds follows the observer. In debris and
@@ -36,12 +36,22 @@ const vertexShader = /* glsl */ `
       float power = wake ? sliding : strength;
       float height = (.018+.10*power)*(.24+.76*seed.z)*4.*t*(1.-t);
       float r = .026 + (.048+.19*power)*t*(.6+seed.y);
+      // The same finite pool covers a few low flakes on the mirror,
+      // sharp chips at the ledge and a spreading fan of finer powder.
+      bool mirror=uContact.w==3.,powder=uContact.w==5.;
+      if(mirror)height*=.43;
+      if(powder){height*=.72;r*=1.25;}
       p = radial*r + uUp*(height-uHeight);
       if (wake) p += uVelocity*(.032-.14*t);
       tint.rgb = uContact.w>1.5 ? vec3(.94,.52,.26) : mix(vec3(.71,.98,1.),vec3(.48,.88,1.),ice);
       tint.a = (.48+.44*sparkle)*(1.-smoothstep(.35,1.,t))*smoothstep(0.,.08,t);
       facet = ice;
       size = (.00045+.0015*sparkle)*(.48+power);
+      if(uContact.w>2.5){
+        tint.rgb=mix(vec3(.89,.47,.07),vec3(1.,.89,.51),sparkle);
+        if(mirror)tint.a*=.46;
+        if(powder){facet=.07;tint.a*=.57;size*=1.6;}
+      }
     } else {
       float ring = uMedium.x, belt = uMedium.y, gas = uMedium.z, beam = uMedium.w;
       float density = max(max(ring,belt),max(gas,beam));
@@ -116,12 +126,15 @@ export function createSpray(byId,random,time) {
         up.set(p[0]-c[0],p[1]-c[1],p[2]-c[2]);
         const radius=up.length();
         up.normalize();
-        const lift=reliefHeight(body.id,up.toArray());
+        const n=up.toArray(),lift=reliefHeight(body.id,n);
         uniforms.uHeight.value = radius-body.radius-lift;
         velocity.fromArray(state.velocity).projectOnPlane(up);
         const wake = sliding ? Math.min(1,velocity.length()/1.4) : 0;
         const burst = Math.min(1,.32+hit.normalSpeed/recoveryConfig.hardNormal+hit.tangentSpeed*.11);
-        impact.set(age,burst,wake,capability(body).surface==='ice' ? 1 : capability(body).surface==='rock' || lift>0 ? 2 : 0);
+        const surface=capability(body).surface;
+        const material=workshop.profile(body.id)==='gold'?terrainKind(body.id,n,lift)+1:
+          surface==='ice'?1:surface==='rock'||lift>0?2:0;
+        impact.set(age,burst,wake,material);
       }
     }
     // A zero draw range still warms the material and attribute bindings.

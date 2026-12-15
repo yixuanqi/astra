@@ -1,6 +1,6 @@
 import {eachFormation} from './landforms.mjs';
 import {surfaceNormal,surfaceRegion,surfaceField,surfaceHeading} from './rover.mjs';
-import {flightGalaxy as bodies} from './catalog.mjs';
+import {flightGalaxy as bodies,workshop} from './catalog.mjs';
 import {bayReefs,bayReading,archCenter,bayForward,bayRight} from './echo-bay.mjs';
 import {reliefHeight,reliefLimit,terrainKind} from './relief.mjs';
 import {groundDistance} from './field-guide.mjs';
@@ -9,6 +9,7 @@ import {allFieldSites as fieldSites} from './field-research.mjs';
 // The local chart projects onto the tangent plane, even at a pole. The full
 // chart uses planet-fixed latitude and longitude and splits the wrap seam.
 const colours={
+  gold:[[88,48,31],[183,122,42],[255,238,170],[241,162,68],[125,79,38]],
   kiln:[[83,54,56],[155,84,61],[51,41,53],[230,136,71],[246,202,126]],
   rime:[[51,75,116],[94,170,197],[22,83,128],[224,251,249],[131,212,232]],
   shoal:[[79,66,63],[115,102,91],[77,70,72],[201,168,126],[159,139,116]],
@@ -27,6 +28,7 @@ const iceCrack=[26,114,176],shelf=[185,234,248],cone=[126,61,47],bowl=[212,154,1
 // A full globe cannot resolve wheel-scale stripes. Use the broad field
 // for sea colour and relief for ice/rock; preserve local mineral bands.
 const palette={
+  gold:[[64,39,35],[184,115,48],[255,236,143]],
   kiln:[[43,31,49],[153,81,54],[248,184,98]],
   rime:[[18,58,110],[88,177,214],[212,252,255]],
   shoal:[[41,39,45],[137,116,102],[229,204,164]],
@@ -40,7 +42,7 @@ const palette={
   ochre:[[110,55,44],[185,91,56],[244,183,107]]
 };
 function globalInk(id,h,broad,out){
-  const ramp=palette[id],x=Math.min(1,Math.max(0,id==='blue'?broad:h/reliefLimit(id)*.86+.14*broad))*2;
+  const ramp=palette[workshop.profile(id)],x=Math.min(1,Math.max(0,id==='blue'?broad:h/reliefLimit(id)*.86+.14*broad))*2;
   const i=Math.min(1,Math.floor(x));
   for(let j=0;j<3;j++)out[j]=ramp[i][j]+(x-i)*(ramp[i+1][j]-ramp[i][j]);
   return out;
@@ -69,7 +71,7 @@ function showSections(area,guide,discovery){
   const c=plot.getContext('2d');
   select.onchange=()=>{
     const e=entries[select.selectedIndex],max=reliefLimit(e.id);
-    const colour={kiln:'#ffad73',rime:'#94eaff',shoal:'#d2b899',blue:'#66e7b7',drift:'#82dfff',ochre:'#ffad6d',amber:'#ffd481',prism:'#c8aaff',dune:'#f2bd66',caldera:'#ff805b',brine:'#88f3d2'}[e.id];
+    const colour={gold:'#ffd36b',kiln:'#ffad73',rime:'#94eaff',shoal:'#d2b899',blue:'#66e7b7',drift:'#82dfff',ochre:'#ffad6d',amber:'#ffd481',prism:'#c8aaff',dune:'#f2bd66',caldera:'#ff805b',brine:'#88f3d2'}[workshop.profile(e.id)];
     const rise=value=>182-value/max*145;
     const ground=c.createLinearGradient(0,25,0,185);
     ground.addColorStop(0,colour+'bf');ground.addColorStop(1,colour+'22');
@@ -165,7 +167,7 @@ export function createSurveyMap(rover,discovery,research,guide){
           for(let i=0;i<3;i++)n[i]=frame.normal[i]*c+k*(u*frame.right[i]+v*.5*frame.forward[i]);
         }else surfaceNormal(body.id,v*180,u*360,n);
         surfaceField(body.id,n,s);
-        const tint=colours[body.id][s.zone],k=(y*width+x)*4;
+        const tint=colours[workshop.profile(body.id)][s.zone],k=(y*width+x)*4;
         if(channel){
           const depth=bayReading(n,s).depth;
           const t=Math.min(1,depth/75),contour=depth%5<.45?25:0;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {version as currentVersion} from '../src/version.mjs';
 import {openBackup,openBackupSession,needsRecovery,backupLimit} from '../src/backup.mjs';
 import {flightGalaxy as bodies,layoutId,sector} from '../src/catalog.mjs';
 import {createFlightSession} from '../src/flight.mjs';
@@ -13,6 +14,7 @@ import {createResearch,researchPrefix as lab} from '../src/research.mjs';
 import {createWaypointLog} from '../src/flight-lab.mjs';
 import {flightConfig} from '../src/tuning.mjs';
 import {outpostKey} from '../src/outposts.mjs';
+import {satellitePrefix} from '../src/satellite-science.mjs';
 
 const steps=flightConfig.stepHz;
 const discover='astra:discovery:1:',deep=lab+'deep:'+layoutId+':';
@@ -340,7 +342,7 @@ test('N4/S1 / control and sand alone need no water sample, B1 first award or geo
 test('N4/S1 / all six particles per surface stay linked to one first reading even off the rover shelf',async()=>{
   const source=rockLedger(),{d,r}=play(source.open());
   const planets=[...new Set(allFieldSites.map(s=>s.id))];
-  for(const id of planets)assert.equal(d.sample({id,tick:119,normal:[0,0,1]}),5);
+  for(const id of planets)assert.equal(d.sample({id,tick:119,normal:[0,0,1]}),id==='gold'?0:5);
   assert.ok(await r.install('B1'));
   const before=r.balance;
   for(const s of d.evidence.filter(e=>e.type==='sample')){
@@ -454,17 +456,119 @@ function drillStages(){
   return steps;
 }
 
-for(const version of ['0.24.0','0.24.1'])test('v'+version+' full ice archive keeps all 80 records and the science balance on import',()=>{
-  const file=JSON.parse(drillStages().at(-1).text);
-  file.version=version;
+// The two original offline builds exported drillStages() in isolated Chrome
+// contexts. Keep the generated control as well as the historical records.
+for(const version of ['0.24.0','0.24.1'])test('W4 / v'+version+' full ice archive keeps all 80 records and the science balance on import',()=>{
+  const text=readFileSync(new URL('fixtures/v'+version.replaceAll('.','')+'-ice.json',import.meta.url),'utf8');
+  const file=JSON.parse(text);
+  assert.deepEqual(JSON.parse(drillStages().at(-1).text).records,file.records);
   const storage=memory(),client=storage.open();
-  assert.equal(client.preview(JSON.stringify(file)).version,version);
+  assert.equal(client.preview(text).version,version);
   client.confirm();client.dispose();
   const reloaded=storage.open();
   assert.equal(Object.keys(file.records).length,80);
-  assert.equal(play(reloaded).r.balance,127);
+  const {r,net,rover}=play(reloaded);
+  assert.deepEqual([r.earned,r.spent,r.balance],[215,88,127]);
+  assert.deepEqual(r.installed,['S1','S3','P3','B1','M1','M2']);
+  assert.ok(r.ice.file.solved&&r.ice.file.linked&&r.micro.file.solved&&r.strata.file.solved);
+  assert.equal(rover.samples.length,2);
+  assert.deepEqual([r.voyage.stock(sand),r.voyage.stock(ice)],['ready','raw']);
+  assert.deepEqual(net.stations.map(s=>[s.key,s.stock]),[[sand,0],[ice,2]]);
+  assert.deepEqual(net.shipments.map(s=>s.remaining),[21]);
   assert.deepEqual(JSON.parse(reloaded.exportFile()).records,file.records);
+  const original=new Map(storage.db);
+  for(const key of [cores+'core:6',cores+'mark',lab+'installed']){
+    const broken=JSON.parse(text);
+    delete broken.records[key];
+    assert.throws(()=>reloaded.preview(JSON.stringify(broken)),key);
+    assert.deepEqual(storage.db,original);
+  }
   reloaded.dispose();
+});
+
+// v0.24.2 production discovery/field actions seeded isolated storage. The
+// unchanged offline title screen downloaded each file via the save desk.
+const workshopSave=name=>readFileSync(new URL('fixtures/v0242-'+name+'.json',import.meta.url),'utf8');
+for(const [name,earned,spent,balance,installed,samples,pairs,sections] of [
+  ['scan',4,0,4,[],0,0,0],
+  ['partial',29,12,17,['S1'],1,1,2],
+  ['satellites',159,24,135,['S1','B1'],3,9,9]
+])test('W4/S1 / v0.24.2 '+name+' survives cancel, import, reload, export and a second import',()=>{
+  const text=workshopSave(name),original=JSON.parse(text);
+  const db=memory(),client=db.open(),view=client.preview(text);
+  assert.equal(view.version,'0.24.2');
+  assert.equal(view.balance,balance);
+  assert.equal(view.installed,installed.length);
+  client.cancel();
+  assert.throws(()=>client.confirm(),/预览/);
+  assert.deepEqual(db.writes,[]);
+  client.preview(text);client.confirm();client.dispose();
+  for(let pass=0;pass<2;pass++){
+    const reopened=db.open(),{d,r,net}=play(reopened);
+    assert.deepEqual([r.earned,r.spent,r.balance],[earned,spent,balance]);
+    assert.deepEqual(r.installed,installed);
+    assert.equal(d.evidence.filter(e=>e.type==='sample').length,samples);
+    const files=['kiln','rime','shoal'].map(id=>r.satellites.file(id));
+    const sites=files.flatMap(f=>f.sites);
+    assert.equal(sites.filter(s=>s.paired).length,pairs);
+    assert.equal(sites.filter(s=>s.section).length,sections);
+    assert.deepEqual(files.filter(f=>f.solved).map(f=>[f.id,f.marked,f.choice]),name==='satellites'?
+      [['kiln','kiln:2','impact'],['rime','rime:3','compression'],['shoal','shoal:2','sorting']]:[]);
+    assert.deepEqual(net.shipments,[]);
+    assert.deepEqual(net.stations,[]);
+    assert.equal(d.scan({id:'kiln',...other}),0);
+    const exported=reopened.exportFile(),result=JSON.parse(exported);
+    assert.equal(result.version,currentVersion);
+    assert.equal(result.schema,1);
+    assert.deepEqual(result.records,original.records);
+    if(!pass){
+      const count=db.writes.length;
+      reopened.preview(exported);reopened.confirm();
+      assert.equal(db.writes.length,count);
+    }
+    reopened.dispose();
+  }
+});
+
+test('W4/S2 / reject forged TP, switched bodies and detached verdicts before touching the previous save',()=>{
+  const db=iceLedger(),client=db.open(),before=new Map(db.db),text=workshopSave('satellites');
+  const sample=lab+'field:kiln:3:sample';
+  for(const change of [
+    f=>{f.records={}},
+    f=>{f.records[discover+'scan:kiln'].points++},
+    f=>{f.records[sample].reward=12},
+    f=>{f.records[sample]=f.records[lab+'field:rime:3:sample']},
+    f=>{f.records[satellitePrefix+'kiln']=f.records[satellitePrefix+'shoal']},
+    f=>{delete f.records[sample]}
+  ]){
+    const bad=JSON.parse(text);
+    change(bad);
+    client.preview(text);
+    assert.throws(()=>client.preview(JSON.stringify(bad)));
+    assert.throws(()=>client.confirm(),/预览/);
+    assert.deepEqual(db.db,before);
+  }
+  client.dispose();
+});
+
+test('W4/S2/S3 / an interrupted upgrade rolls back, a late satellite observation cancels the replacement',()=>{
+  const text=workshopSave('satellites'),db=iceLedger(workshopSave('partial')),client=db.open();
+  const before=new Map(db.db);
+  client.preview(text);
+  db.fail=k=>k===satellitePrefix+'shoal';
+  assert.throws(()=>client.confirm(),/已保留/);
+  assert.deepEqual(db.db,before);
+  db.fail=null;
+  client.preview(text);
+  const otherTab=db.open();
+  assert.equal(play(otherTab).d.scan({id:'rime',...other}),4);
+  const live=new Map(db.db);
+  assert.throws(()=>client.confirm(),/变化/);
+  assert.deepEqual(db.db,live);
+  const {r}=play(client);
+  assert.ok(r.field('kiln:3').paired&&!r.satellites.file('kiln').solved);
+  assert.equal(r.balance,21);
+  client.dispose();otherTab.dispose();
 });
 
 test('N3/S1 / single ice transfers preserve a 0 m mark, partial views and both explicit judgments independently',()=>{

@@ -379,6 +379,7 @@ export function createDeepAtlas(panel,bodies,discovery){
     $('deepPeriod').textContent=sample.period?'周期 '+sample.period+' s':'未检出周期';
     $('deepHint').textContent=dust&&thermal?'最亮的光斑是恒星。周围的三个热源已分离。':
       source&&radio&&!fix?'重复窄脉冲。先用双站测向确定来向与距离。':
+      source&&radio&&near&&r.ancient.file.plan?'已在近场。七拍双路采样在 K → 科学档案 → 远古回声。':
       source&&radio&&deep.visited?'近场读数已归档。可在冰海回声中比较初测与复测。':
       source&&radio&&!near?'已定位。进入距源不超过 20 u 的近场后再测射电。':
       source&&radio&&near&&!deep.visited?'已在近场，选择「近场记录」保存这一段射电读数。':sample.hint;

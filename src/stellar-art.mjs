@@ -1,3 +1,4 @@
+import {workshop} from './catalog.mjs';
 // Chart art stays in screen space. Precompute the dust field and small body
 // portraits once, without touching the flight renderer or its frame clock.
 const tau=2*Math.PI;
@@ -80,6 +81,7 @@ export function starfield() {
 // Small schematic survey plates. Project the texture onto the visible
 // hemisphere so wind streaks and shorelines narrow near the limb.
 function terrainPlate(c,id,r){
+  id=workshop.profile(id);
   const el=layer(2*r,2*r),ctx=el.getContext('2d');
   const image=ctx.createImageData(2*r,2*r),noise=noiseField();
   const clamp=n=>Math.min(1,Math.max(0,n));
@@ -93,7 +95,19 @@ function terrainPlate(c,id,r){
     const f=noise(6*a+w,6*b+h),grain=noise(23*a,23*b);
     const height=.55*w+.28*h+.13*f+.04*grain;
     let red,green,blue;
-    if(id==='kiln'){
+    if(id==='gold'){
+      // Faceted folds around a hexagonal mirror and its narrow solar image.
+      const ax=Math.abs(x+.19),ay=Math.abs(y+.13);
+      const hex=Math.max(ax,.5*ax+.866*ay),sheet=clamp(22*(.266-hex));
+      const plane=clamp(12*(height-.45)),joint=peak(height-.48,53);
+      const rift=peak(Math.abs(x-.38+.064*Math.sin(6*v))-.101,21);
+      const light=peak(y+.14+.52*(x+.19)+.03*(f-.5),26);
+      const spec=sheet*light+.65*peak(hex-.235,44)+.41*rift;
+      const tone=(1-sheet)*(.21+.38*plane+.46*h-.17*joint)+sheet*(.81+.18*h);
+      red=61+194*tone+150*spec;
+      green=19+143*tone+137*spec;
+      blue=9+42*tone+195*spec;
+    }else if(id==='kiln'){
       // Melt glass, a broken rim and sixteen rays seen from the port.
       const d=Math.hypot(x+.19,y+.13)+.081*(h-.5)+.034*(grain-.5);
       const a=Math.atan2(y+.13,x+.19);

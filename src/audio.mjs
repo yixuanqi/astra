@@ -287,6 +287,14 @@ export function createAudio(bodies) {
     get paused(){return paused;},
     get enabled(){return enabled;},
     sciencePulse,
+    // Explicit playback after returning to flight. Use the same environment
+    // bus, focus and pause/volume cancellation as the pulse instrument.
+    replayEcho(amplitudes,spacing){
+      if(!enabled||paused||disposed||!mix.values.environment)return;
+      const start=ctx.currentTime+.55;
+      focus.hold('environment',.55+amplitudes.length*spacing);
+      amplitudes.forEach((level,i)=>pulse('environment',660,start+i*spacing,.1*level,.009,.18));
+    },
     get running(){return enabled && ctx.state==='running';},
     get nodes(){return live.size;},
     get metrics(){return {...music?.metrics,...mechanics?.metrics,...lanes?.metrics,...surface?.metrics,
