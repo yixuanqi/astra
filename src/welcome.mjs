@@ -149,17 +149,24 @@ export function createDesks({backup,reopenSave,flush,persistent,summary,settings
     output.value=lines.join('\n');
     status.textContent='';
   }
+  function clearFeedback(){
+    device.checked=log.checked=false;
+    entry.value=output.value=status.textContent='';
+  }
+  function closeFeedback(){
+    clearFeedback();
+    feedback.close();
+  }
   $('openFeedback').onclick=()=>{
+    clearFeedback();
     refresh();
     feedback.showModal();
     feedback.scrollTop=0;
   };
   for(const input of [entry,device,log])input.oninput=refresh;
-  $('closeFeedback').onclick=()=>feedback.close();
-  feedback.onclose=()=>{
-    device.checked=log.checked=false;
-    entry.value=output.value='';
-  };
+  $('closeFeedback').onclick=closeFeedback;
+  // Native close events can arrive after the next dialog has opened.
+  feedback.onclose=()=>{if(!feedback.open)clearFeedback()};
   $('copyFeedback').onclick=async()=>{
     const text=output.value;
     try{
@@ -172,5 +179,5 @@ export function createDesks({backup,reopenSave,flush,persistent,summary,settings
     }
     status.scrollIntoView({block:'nearest'});
   };
-  return {get active(){return save.open||feedback.open},close(){save.close();feedback.close()}};
+  return {get active(){return save.open||feedback.open},close(){save.close();closeFeedback()}};
 }

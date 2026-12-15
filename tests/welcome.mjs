@@ -85,6 +85,30 @@ async function feedback(touch=false){
   await shot(touch?'feedback-offline':'feedback');
   await click('closeFeedback',touch);await step(2);
   assert.equal(await q('feedbackInput').inputValue(),'');
+  assert.equal(await q('includeDevice').isChecked(),false);
+  assert.equal(await q('includeLog').isChecked(),false);
+  // Reopen in the same task, before the browser delivers the old close event.
+  const rapid=await page.evaluate(async()=>{
+    const el=id=>document.getElementById(id),entry=el('feedbackInput');
+    el('openFeedback').click();
+    entry.value='前一份反馈';
+    el('includeDevice').click();
+    el('includeLog').click();
+    const closed=new Promise(resolve=>el('feedbackDesk').addEventListener('close',resolve,{once:true}));
+    el('closeFeedback').click();
+    const cleared=entry.value;
+    el('openFeedback').click();
+    const fresh=[entry.value,el('includeDevice').checked,el('includeLog').checked];
+    entry.value='新反馈';
+    entry.dispatchEvent(new Event('input'));
+    await closed;
+    return {cleared,fresh,current:entry.value,preview:el('feedbackPreview').value};
+  });
+  assert.equal(rapid.cleared,'');
+  assert.deepEqual(rapid.fresh,['',false,false]);
+  assert.equal(rapid.current,'新反馈');
+  assert.ok(rapid.preview.endsWith(rapid.current));
+  await click('closeFeedback',touch);await step(2);
   assert.equal(await q('panel').getAttribute('data-section'),'guide');
   assert.deepEqual(await stored(),before);
 }
