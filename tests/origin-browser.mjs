@@ -305,11 +305,13 @@ async function align(v,byBand){
     const label=el.querySelector('text'),m=el.getScreenCTM();
     const r=label.getBoundingClientRect(),frame=el.ownerSVGElement.getBoundingClientRect();
     return {d:+el.dataset.cut,y:m.f,text:el.textContent.trim(),h:r.height,
+      sideMargin:Math.min(r.left-frame.left,frame.right-r.right)/m.a,
       inside:r.left>=frame.left-1&&r.right<=frame.right+1&&r.top>=frame.top-1&&r.bottom<=frame.bottom+1};
   }));
   (report.alignments??=[]).push({byBand,cuts});
   assert.deepEqual(cuts.map(c=>c.d),[0,3,6,10,14,0,6,10]);
   for(const c of cuts)assert.ok(c.inside&&c.h>=8,'clipped or tiny '+JSON.stringify(c));
+  for(const c of cuts)assert.ok(c.sideMargin>=6,'no margin for CJK fallback '+JSON.stringify(c));
   const [,,,,,surface,marker,deep]=cuts;
   near(cuts[3].y,byBand?marker.y:deep.y,.01);
   assert.ok(surface.y<marker.y&&marker.y<deep.y);

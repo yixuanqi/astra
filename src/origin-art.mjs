@@ -12,6 +12,9 @@ export function comparison(ice,file,align){
   const top=48,scale=11.4,y=d=>top+d*scale;
   const offset=byBand?bore.reference-bore.band:0;
   const shift=offset*scale;
+  // Reserve 124 units per outer label for wider CJK fallback fonts. Keep
+  // the scale and type size unchanged in both alignment modes.
+  const width=468,left=164,right=width-left;
   function strip(x,depths,views,label,dy,band){
     const bandY=bore?y(band)+dy:0;
     const texture=times(46,i=>{
@@ -19,8 +22,8 @@ export function comparison(ice,file,align){
       return `<path d="M${x-25} ${h}l50 ${noise(i)*6-3}" stroke="#e2ffff" opacity="${.04+noise(i+1)*.18}"/>`;
     });
     const points=depths.map(d=>{
-      const v=sample(views,d),h=y(d)+dy,first=x<200;
-      const labelX=first?x-43:x+43;
+      const v=sample(views,d),h=y(d)+dy,first=x===left;
+      const labelX=first?x-40:x+40;
       const desc=v?(v.groups?'点群 × '+v.groups:'无点群'):'未复查';
       return `<g transform="translate(0 ${h})" data-cut="${d}">
         <rect x="${x-26}" y="-9" width="52" height="18" rx="4" fill="${v?.groups?'#133d44':'#0c2134'}" stroke="${v?.groups?'#9cffe1':'#739bb0'}" stroke-dasharray="${v?'none':'3 3'}"/>
@@ -34,14 +37,14 @@ export function comparison(ice,file,align){
       ${bore?`<path d="M${x-32} ${bandY-5}h64m-64 5h64m-64 5h64" stroke="#ffca89" stroke-width="2"/>`:''}${points}`;
   }
   const a=bore?y(bore.reference):0,b=bore?y(bore.band)+shift:0;
-  const match=bore?`<path d="M166 ${a}H302" stroke="#6cbedc" stroke-dasharray="3 5"/>
-    ${[-5,0,5].map((dy,i)=>`<path d="M168 ${a+dy}L300 ${b+dy}" stroke="#edb46c" stroke-width="${i===1?3:1}" opacity=".84"/>`).join('')}`:'';
-  return `<svg class="orPlot" role="img" aria-label="两孔剖面，${byBand?'暗带':'冰面'}对齐" viewBox="0 0 468 ${250+shift}">
+  const match=bore?`<path d="M${left+26} ${a}H${right-26}" stroke="#6cbedc" stroke-dasharray="3 5"/>
+    ${[-5,0,5].map((dy,i)=>`<path d="M${left+28} ${a+dy}L${right-28} ${b+dy}" stroke="#edb46c" stroke-width="${i===1?3:1}" opacity=".84"/>`).join('')}`:'';
+  return `<svg class="orPlot" role="img" aria-label="两孔剖面，${byBand?'暗带':'冰面'}对齐" viewBox="0 0 ${width} ${250+shift}">
     <defs><linearGradient id="orCore"><stop stop-color="#417c9c"/><stop offset=".31" stop-color="#91cddd"/><stop offset=".75" stop-color="#397795"/><stop offset="1" stop-color="#285b7e"/></linearGradient></defs>
     ${match}
-    ${strip(140,ice.views.map(r=>r.depth),ice.views,'中心孔',0,bore?.reference)}
-    ${bore?strip(328,originDepths,file.views,'旁孔',shift,bore.band):
-      '<path d="M328 44v175" stroke="#618599" stroke-dasharray="3 6"/><text x="328" y="21" text-anchor="middle" fill="#a9c4d7">旁孔待取</text>'}
+    ${strip(left,ice.views.map(r=>r.depth),ice.views,'中心孔',0,bore?.reference)}
+    ${bore?strip(right,originDepths,file.views,'旁孔',shift,bore.band):
+      `<path d="M${right} 44v175" stroke="#618599" stroke-dasharray="3 6"/><text x="${right}" y="21" text-anchor="middle" fill="#a9c4d7">旁孔待取</text>`}
   </svg>`;
 }
 
