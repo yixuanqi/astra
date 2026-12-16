@@ -109,7 +109,7 @@ export function createDesks({backup,reopenSave,flush,persistent,summary,settings
       notice.textContent='';
       $('saveSummary').textContent='v'+s.version+'　'+new Date(s.createdAt).toLocaleString()+
         '\n安全点 '+s.anchors+' · 扫描 '+s.scans+' · 样本 '+s.samples+' · 余额 '+s.balance+' TP'+
-        (s.skippedAnchors?'\n注意 · 新天体使 '+s.skippedAnchors+' 个旧安全点不再安全。确认导入会跳过这些点。':'')+
+        (s.skippedAnchors?'\n注意 · 星域变化使 '+s.skippedAnchors+' 个旧安全点不再安全。确认导入会跳过这些点。':'')+
         '\n设备 '+s.installed+' · 科研记录 '+s.measurements+' · 前哨 '+s.stations+' · 在途 '+s.shipments+
         (s.strataReadings?'\n地层记录 '+s.strataReadings+' · '+(s.strataSolved?'已核验形成历史':'尚未核验形成历史'):'')+
         (s.microReadings?'\n显微复查 '+s.microReadings+' · '+(s.microSolved?'已核验生命线索':'尚未核验生命线索'):'')+
@@ -118,6 +118,9 @@ export function createDesks({backup,reopenSave,flush,persistent,summary,settings
           (s.iceSolved?' · 已核验深度':'')+(s.iceLinked?' · 已比对旧样':''):'')+
         (s.ancientPlan||s.ancientPrior?'\n远古回声'+(s.ancientPrior?' · 预测前观测':'')+
           (s.ancientPlan?' · 已预测':'')+(s.ancientSample?' · 已复测':'')+(s.ancientSolved?' · 已核验':''):'')+
+        (s.originPlan?'\n生命之源 · 已预测'+(s.originBore?' · 旁孔已封存 · 双场 '+s.originViews+'/3':'')+
+          (s.originSolved?' · 已核验':''):'')+
+        (s.sightings?'\n断弦裂隙 · '+s.sightings+' 处实测视线':'')+
         (s.diamondAngles||s.diamondOrbits?'\n晶光之境 · 折射 '+s.diamondAngles+' 档 · 轨道 '+s.diamondOrbits+' 档'+(s.diamondSolved?' · 已核验':''):'')+
         (s.goldCompared||s.goldOrbits?'\n黄金世界'+(s.goldCompared?' · 已比较反光':'')+
           ' · 轨道 '+s.goldOrbits+' 档'+(s.goldSolved?' · 已核验':''):'')+

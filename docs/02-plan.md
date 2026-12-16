@@ -2,6 +2,12 @@
 
 **后续开发入口**　[路线与当前接力点](40-roadmap.md) · [第一章《一滴海水》与宇宙设定（含剧透）](41-first-drop.md) · [自检矩阵与交接模板](42-agent-checks.md) · [星球扩展与科研平衡规划](52-expansion-plan.md)。下方按版本记录已有模块。
 
+[生命之源](64-origin-of-life.md) · [证据重放](../src/origin.mjs)依赖中心孔的五张图与已确认的跨星参照，车体状态只决定驻车资格和孔位。只有最终判断需要跨星参照。[调查界面](../src/origin-desk.mjs)复用日志和科学档案，显示[两种剖面对齐、取芯区和显微图](../src/origin-art.mjs)。[同页改标](../src/ice-core.mjs)通知关联分支重算，恢复时先处理中心孔再核对派生记录。详见[证据模型](63-origin-evidence.md)。
+
+[星际工坊](62-stellar-workshop.md) · [测绘](../src/surface-lab.mjs)持有测线与真实发射时刻。[机构控制](../src/echo-drive.mjs)按 120 Hz 读取车况和已安装的 S1，[地表镜头](../src/ground.mjs)将只读姿态交给[车尾双翼](../src/echo-rig.mjs)。[科研舱预览](../src/rig-desk.mjs)用独立时钟驱动同一探测车，演示不写实测。见[收纳与渲染验证](61-echo-rig.md)。
+
+[星辰碎片](60-star-fragments.md) · [共享岩体](../src/rift-hull.mjs)提供固定岩块、坐标变换、射线与余隙。[飞控](../src/rift.mjs)在 120 Hz 读取真实位姿，[材质和网格](../src/rift-art.mjs)复用相同顶点。[实测记录](../src/rift-study.mjs)只保存船位和时刻，[裂隙图](../src/rift-desk.mjs)沿航线剖切岩体。界面和画质不参与碰撞、预警或存档判定。见[飞行验收](59-rift-flight.md)。
+
 [晶光之境](58-crystal-light.md) · [折射模型](../src/diamond-science.mjs)用探测车采样位置的散射读数推算片内角。[光路图](../src/diamond-desk.mjs)和数值表同源。三个实验天体共用轨道记录器、证据重放和首次测量去重。独有判读独立计分。[飞行验收](57-crystal-flight.md)记录落点、轨道与返航约束。
 
 [黄金世界](56-golden-world.md) · [工坊定义](../src/satellite-data.mjs)提供金曜星三处地标、样本与独立奖励规则。[滑行记录器](../src/gold-orbit.mjs)只订阅实际飞行 tick，两个目标共用[实验与证据](../src/gold-science.mjs)和[物质与引力实验台](../src/gold-desk.mjs)。轨道误差与实测采样见[测重记录](55-gold-orbit.md)。[正式账本和历史推演](../tools/workshop-budget.mjs)分列。

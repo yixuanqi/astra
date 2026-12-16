@@ -3,6 +3,8 @@ import {sceneryQuality,systems} from './catalog.mjs';
 import {createStarLanes} from './starlanes.mjs';
 import {addPhenomenon} from './phenomena.mjs';
 import {addSurface} from './surface.mjs';
+import {hasRift} from './rift-hull.mjs';
+import {addRift} from './rift-art.mjs';
 import {createSpray,createDistantLights} from './encounters.mjs';
 
 const V = THREE.Vector3;
@@ -200,6 +202,7 @@ export function createWorld(bodies) {
   const field = noiseVolume();
   const eyes = [];
   const byId = new Map(bodies.map(b => [b.id,b]));
+  const rift=hasRift(bodies)?addRift(scene,field,generator(287)):null;
   const dustBank=byId.has('gloam')?gloamDust(scene,field):null;
   const spray = createSpray(byId,generator(452),uTime);
   const transmission = new V(1,1,1);
@@ -305,6 +308,7 @@ export function createWorld(bodies) {
     transmission.set(1-.62*dust,1-.78*dust,1-.85*dust);
     if (camera) {
       dustBank?.(camera);
+      rift?.(camera,quality);
       // Subtract in CPU double precision before uploading the offset.
       for (const {center,offset} of eyes) offset.subVectors(camera.position,center);
       for (const tiles of terrain) tiles.update(camera,quality);

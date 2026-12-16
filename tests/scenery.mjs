@@ -24,7 +24,7 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path === '/') return route.fulfill({contentType:'text/html',body:
       '<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>'});
-    if (['/world.mjs', '/starlanes.mjs','/surface.mjs','/cube-sphere.mjs','/relief.mjs','/echo-bay.mjs','/rock.mjs','/galactic-seed.mjs','/catalog.mjs','/workshop.mjs','/satellite-data.mjs','/sky.mjs','/phenomena.mjs','/three.js',
+    if (['/rift-art.mjs','/rift-hull.mjs','/world.mjs', '/starlanes.mjs','/surface.mjs','/cube-sphere.mjs','/relief.mjs','/echo-bay.mjs','/rock.mjs','/galactic-seed.mjs','/catalog.mjs','/workshop.mjs','/satellite-data.mjs','/sky.mjs','/phenomena.mjs','/three.js',
       '/tuning.mjs','/environment.mjs','/encounters.mjs','/remote-material.mjs','/satellite-material.mjs','/camera.mjs'].includes(path)) {
       return route.fulfill({contentType:'text/javascript', path:join(root,path==='/three.js' ?
         'node_modules/three/build/three.module.min.js':'src'+path)});

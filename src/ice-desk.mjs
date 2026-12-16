@@ -56,7 +56,7 @@ function compare(file,micro,slides,reason,choice){
     <div class="iceRefs">${references(file,slides)}</div>
     ${!file.solved?'':file.linked?
       `<div id="iceHypothesis"><b>待检验 · 一次外来沉积？</b><p>冰中点群与水样的排列相似，细砂上也有对应的小坑。如果它们随物质迁徙到这里，同期沉积在别处的冰里也可能留下痕迹。</p>
-        <p>下一步要在别处取芯，对照同一时期的冰层，并排查取样污染和非生物成因。单孔不能确定年代、迁徙方向或生命同源。</p></div>`:
+        <p>可在别处取芯，对照沉积纹层，并排查取样污染和非生物成因。单孔不能确定年代、迁徙方向或生命同源。</p></div>`:
       `<h3>哪些解释值得追查？</h3><div class="iceIdeas">${choices.map(([id,text])=>
         `<button data-ice-theory="${id}"${pressed(id===choice)}>${text}</button>`).join('')}</div>
         <button id="icePropose">核对假说</button>`}
@@ -142,7 +142,8 @@ export function createIceDesk({research,discovery,state,rover,menu,enterLab,rese
       <p id="iceFeedback" role="status" tabindex="-1"></p>
       ${file.solved?`<div id="icePeak"><b>${file.marked} m · 点群集中层</b>
         <p>五处取样中，只有这一截出现带内圈和点群的结构。表面与上下邻层都未见。尚未取样的深度仍是空白，单凭形态不能证明生命。改标会撤回判断。</p></div>`:''}
-      ${compare(file,micro,slides,reason,choice)}`;
+      ${compare(file,micro,slides,reason,choice)}
+      ${file.solved?'<button id="iceOriginNext" aria-haspopup="dialog">生命之源 · 比对两孔 ↗</button>':''}`;
     if(focus&&focus!=='pick')root.querySelector(focus)?.focus({preventScroll:true});
   }
   function open(){

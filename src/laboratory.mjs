@@ -1,3 +1,4 @@
+import {createRigDesk} from './rig-desk.mjs';
 import {instruments,codes,cost,reward} from './research.mjs';
 import {flightSystems,workshop} from './catalog.mjs';
 import {studyReward} from './outposts.mjs';
@@ -22,7 +23,7 @@ const guide={
   D1:['从实飞轨迹复核平均密度。','在物质与引力实验台免费记录两档稳定轨道，再安装仪器复核误差。缺科研点时可以首扫新天体，或在有配对奖励的地标首次取样测绘。'],
   N1:['给走过的路留下坐标。','飞行时按 I 标定航点，或在星图选择过去的航迹。飞离至少 8 u，再从反方向回到 2 u 内。'],
   N2:['借引力转向，留下实测曲线。','低速掠过带环行星时松开推力，仪器自动记录完整偏转。按 O 预览掠行路线，按 I 回看实测。'],
-  S1:['把回声变成一张剖面图。','在探测车上按 G 开启测绘。横穿海床、冰层或岩层厚度发生突变的区域，留意回波变化。'],
+  S1:['把回声变成一张剖面图。','放车后按 G 或点「回声测绘」展开车尾阵列。横穿冰脊或断层，沧蓝星需先驶入海面。'],
   M1:['比较外壳在不同高度承受的载荷。','在大气层外按 I 开始记录，缓慢下降，取得两个高度的读数。发现危险就及时拉升。'],
   V1:['用信标追踪水流、气流或近地漂尘。','在探测车上按 I 投放信标，观察漂移方向。横穿流带、风带或漂尘带。'],
   B1:['放大观察水样、冰样与岩样。','调出一份已采集的样本，切换明场与暗场，再选取一颗微粒。以往保存的样本也能使用。'],
@@ -40,7 +41,8 @@ const name=k=>instruments[k].name;
 const rows=content=>'<div class="labRows">'+content+'</div>';
 const row=(title,info,value='')=>'<div class="labRow"><div><b>'+title+'</b><span>'+info+'</span></div><strong>'+value+'</strong></div>';
 
-export function createLaboratory(research,discovery,state,menu,changed,markEcho,sound,orbitLog) {
+export function createLaboratory(research,discovery,state,menu,changed,markEcho,sound,orbitLog,motion,originDesk) {
+  const rigDesk=createRigDesk(research,motion);
   const page=$('labPage'),status=$('labStatus'),tabs=$('labTabs');
   const samples=()=>discovery.evidence.filter(e=>e.type==='sample').reverse();
   let tab='tree',selected='N1',confirming=false,open=false,skyReady=false,busy=false;
@@ -132,6 +134,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
     $('logGold').hidden=!goldDesk.visible().length;
     $('logGold').querySelector('span').textContent=$('logGold').hidden?'':goldDesk.summary();
     $('logAncient').querySelector('span').textContent=ancientDesk.summary();
+    $('logOrigin').querySelector('span').textContent=originDesk.summary();
     $('logCase').querySelector('span').textContent=echoSummary(research.deep.caseFile);
     $('tpTotal').textContent=research.balance+' TP';
     $('labSummary').textContent='累计获得 '+research.earned+' TP　·　研究支出 '+research.spent+' TP';
@@ -265,6 +268,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
       <div class="labFinding"><span>${t.result}</span><b>${completeText(k)}</b></div>
       ${proof}<p>${desc}</p>
       <div class="labActions">${confirming?'<button id="labCancel">取消</button>':''}
+      ${k==='S1'&&!confirming?'<button id="rigDoor" aria-haspopup="dialog" aria-controls="rigDesk">星际工坊 ↗</button>':''}
       <button id="labAction" class="labPrimary" ${!installed&&!available()||busy?'disabled':''}>${action}${!installed&&available()?'　·　'+cost(k)+' TP':''}</button></div>`;
     $('labDetail').scrollTop=0;
   }
@@ -277,6 +281,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
       '<button id="openStrata"><b>时间的痕迹</b><span>'+strataSummary(research.strata.file)+'</span>↗</button>'+
       '<button id="openMicro"><b>生命微光</b><span>'+microSummary(research.micro.file)+'</span>↗</button>'+
       '<button id="openIce"><b>冰下世界</b><span>'+iceSummary(research.ice.file)+'</span>↗</button>'+
+      '<button id="openOrigin" aria-controls="originDesk" aria-haspopup="dialog"><b>生命之源</b><span>'+originDesk.summary()+'</span>↗</button>'+
       '<button id="openAncient"><b>远古回声</b><span>'+ancientDesk.summary()+'</span>↗</button>'+
       (research.sky.known('diamond')?'<button id="openDiamond"><b>晶光之境</b><span>'+goldDesk.diamondSummary()+'</span>↗</button>':'')+
       (goldDesk.visible().length?'<button id="openGold"><b>物质与引力</b><span>'+goldDesk.summary()+'</span>↗</button>':'')+
@@ -382,10 +387,12 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
   page.onclick=async e=>{
     const b=e.target.closest('button');
     if(!b||busy)return;
+    if(b.id==='rigDoor')return rigDesk.open();
     if(b.id==='openDiamond')return goldDesk.open('diamond');
     if(b.id==='openGold')return goldDesk.open();
     if(b.id==='metalTree')return select('E1',false);
     if(tab==='gold')return goldDesk.handle(b);
+    if(b.id==='openOrigin'||b.id==='ancientOrigin')return originDesk.open(b);
     if(b.id==='openAncient')return ancientDesk.open();
     if(tab==='ancient')return ancientDesk.handle(b);
     if(b.id==='openSatellites')return satelliteDesk.open();
@@ -496,7 +503,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
     try{ok=await research.install(k,()=>open&&confirming&&selected===k)}
     finally{busy=false;confirming=false}
     if(!open)return;
-    render(ok?name(k)+'已安装　·　−'+cost(k)+' TP':'研究状态已更新');
+    render(ok?(k==='S1'?'车尾回声阵列已安装':name(k)+'已安装')+'　·　−'+cost(k)+' TP':'研究状态已更新');
     changed();$('labAction')?.focus({preventScroll:!instruments[k].voyageTech});
   };
   $('labExit').onclick=()=>menu();
@@ -523,6 +530,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
     },
     refresh(){
       if(!open)return;
+      rigDesk.refresh();
       if(tab==='scope'||tab==='micro'){
         if(!micro.refresh(tab))totals();
         return;
@@ -536,6 +544,6 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
         page.scrollTop=top;
       }
     },
-    close(){open=false;confirming=false;page.replaceChildren()},
+    close(){rigDesk.close();open=false;confirming=false;page.replaceChildren()},
   };
 }

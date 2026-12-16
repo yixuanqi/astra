@@ -43,7 +43,7 @@ function matches(value,model){
 }
 const fail=message=>({ok:false,message});
 
-export function createIce({field,installed,micro,read,write,retire,refresh,persistent,changed}){
+export function createIce({field,installed,micro,read,write,retire,refresh,persistent,changed,markerChanged=()=>{}}){
   const cores=new Map(),views=new Map(),session=new Map(),detached=new Set();
   let marker=null,peak=null,link=null;
   const ordered=records=>freeze(iceDepths.map(d=>records.get(d)).filter(Boolean));
@@ -185,6 +185,9 @@ export function createIce({field,installed,micro,read,write,retire,refresh,persi
       if(link)discard(linkKey,false);
       if(peak)discard(caseKey,false);
       peak=link=null;
+      // Direct edits have no storage event in this tab. Invalidate dependent
+      // interpretations before a save can be exported from the same menu.
+      markerChanged();
     }
     return done('已标记 '+depth+' m。');
   }

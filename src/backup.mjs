@@ -16,9 +16,11 @@ import {strataKeys,strataPrefix} from './strata.mjs';
 import {microKeys,microPrefix} from './micro.mjs';
 import {satelliteKeys,satellitePrefix} from './satellite-science.mjs';
 import {iceKeys,icePrefix} from './ice-core.mjs';
+import {originKeys} from './origin.mjs';
 import {metalKeys,metalTech} from './gold-science.mjs';
 import {ancientKeys} from './ancient.mjs';
 import {reception} from './galactic-survey.mjs';
+import {riftKeys,validRiftRecord} from './rift-study.mjs';
 import {outpostKey} from './outposts.mjs';
 
 export const backupLimit=2*1024*1024;
@@ -31,14 +33,17 @@ const light=survey+'light:'+sector.seed+':',latest=lab+'N2:rings:latest';
 const beforeCompanions=['0.20.0','0.20.1','0.21.0','0.22.0','0.23.0','0.24.0','0.24.1'];
 const beforeChapter=[...beforeCompanions,'0.24.2','0.24.3'];
 const beforeMetal=[...beforeChapter,'0.25.0'];
-const chapterKeys=Object.values(ancientKeys);
+const beforeDiamond=[...beforeMetal,'0.26.0'];
+const beforeRift=[...beforeDiamond,'0.27.0'];
+const beforeOrigin=[...beforeRift,'0.28.0','0.29.0'];
+const chapterKeys=Object.values(ancientKeys),originSlots=Object.values(originKeys);
 const owned=new Set([
   scans,observations,safe,trail,legacy,specimens,sections,waypoints,outpostKey,
   ...Array.from(discoverySlots(bodies),k=>discovery+k),
   lab+'installed',lab+'field:migrated',latest,...researchSlots.map(k=>lab+k),
   ...allFieldSites.flatMap(s=>['sample','section'].map(t=>lab+'field:'+s.key+':'+t)),
   ...remoteFieldSites.map(s=>lab+'refined:'+s.key),
-  ...strataKeys,...microKeys,...iceKeys,...satelliteKeys,...chapterKeys,...metalKeys,
+  ...strataKeys,...microKeys,...iceKeys,...originSlots,...satelliteKeys,...chapterKeys,...metalKeys,...riftKeys,
   deep+'bearing',deep+'near',deep+'case',survey+'first',
   ...skyTargets.flatMap(t=>bands.map(b=>deep+t.id+':'+b.id)),
   ...flightSystems.slice(1).flatMap(s=>[arrival+s.id,survey+'entry:'+s.id]),
@@ -55,9 +60,10 @@ function parse(text){
   catch{throw Error('无法读取 JSON，文件可能已截断。')}
 }
 function inspect(v,depth=0,source=version){
-  if(source!==version&&typeof v==='string'){
+  if(beforeRift.includes(source)&&typeof v==='string'){
     const parts=v.split(':');
-    check(!parts.includes('diamond')&&(!beforeMetal.includes(source)||!parts.includes('gold')));
+    check(!parts.includes('rift')&&(!beforeDiamond.includes(source)||!parts.includes('diamond'))&&
+      (!beforeMetal.includes(source)||!parts.includes('gold')));
   }
   check(depth<14);
   if(typeof v==='number')check(Number.isFinite(v));
@@ -70,7 +76,7 @@ function inspect(v,depth=0,source=version){
 // Authored additions are the only change to the flight catalogue in these
 // save versions. Validate every checkpoint against its original world first.
 function originalBodies(source){
-  if(source===version)return bodies;
+  if(!beforeDiamond.includes(source))return bodies;
   if(beforeCompanions.includes(source))return bodies.filter(b=>!b.satellite);
   return bodies.filter(b=>b.id!=='diamond'&&(!beforeMetal.includes(source)||b.id!=='gold'));
 }
@@ -91,9 +97,10 @@ function validateJournal(data,journal,source){
     const anchors=journal.anchors;
     check(Array.isArray(data[safe])&&anchors.length===data[safe].length&&
       data[safe].every((p,i)=>Object.keys(p).every(k=>Object.hasOwn(anchors[i],k))));
-    const simulate=bodies=>createFlightSession({...flightConfig,bodies,layoutId,anchors}).safeAnchors();
-    check(simulate(originalBodies(source)).length===anchors.length,'安全航迹无法恢复，请检查存档。');
-    if(source===version)return data[safe];
+    const simulate=(bodies,rift=true)=>createFlightSession({...flightConfig,bodies,layoutId,anchors,rift}).safeAnchors();
+    check(simulate(originalBodies(source),!beforeRift.includes(source)).length===anchors.length,'安全航迹无法恢复，请检查存档。');
+    // The collision catalog is unchanged since v0.28, including the ridge.
+    if(!beforeRift.includes(source))return data[safe];
     // Journal decoding already enforces one point per kind. Keep original
     // order and values, including quaternions before solver normalization.
     const usable=new Set(simulate(bodies).map(a=>a.kind));
@@ -119,6 +126,11 @@ function replay(data,source=version){
     getItem(k){read.add(k);return db.get(k)??null},
     setItem(k,v){if(!owned.has(k))damaged=true;else db.set(k,v)}
   });
+  let sightings=0;
+  for(const key of riftKeys)if(Object.hasOwn(data,key)){
+    check(!beforeRift.includes(source)&&validRiftRecord(key,JSON.parse(storage().getItem(key))));
+    sightings++;
+  }
   const d=createDiscovery(bodies,storage,{}),journal=createJournal(bodies,storage);
   const anchors=validateJournal(data,journal,source);
   const skippedAnchors=journal.anchors.length-anchors.length;
@@ -150,6 +162,10 @@ function replay(data,source=version){
   if(ice.marked!==null)iceRecords.add(icePrefix+'mark');
   if(ice.solved)iceRecords.add(icePrefix+'case');
   if(ice.linked)iceRecords.add(icePrefix+'link');
+  const origin=r.origin.file;
+  for(const key of originSlots)if(Object.hasOwn(data,key)){
+    check(!beforeOrigin.includes(source)&&r.origin.owns(key));
+  }
   const chapter=r.ancient.file;
   const chapterRecords={
     [ancientKeys.plan]:!!chapter.plan,[ancientKeys.prior]:!!chapter.prior,
@@ -195,15 +211,19 @@ function replay(data,source=version){
     if(k.startsWith(lab)&&researchSlots.includes(k.slice(lab.length))){
       const row=results.get(k);
       check(row&&(v.tech===undefined||row.tech===v.tech));
+      // Older S1 records may omit the trace. If present it must replay.
+      // A deployment or animation state is never part of the measurement.
+      if(row.tech==='S1')check(Object.keys(v).every(name=>Object.hasOwn(row,name)&&row[name]!==undefined));
     }
   }
   const summary={scans:journal.records.length,samples:rover.samples.length,balance:r.balance,
     installed:r.installed.length,stations:r.outposts.stations.length,shipments:r.outposts.shipments.length,
-    anchors:anchors.length,skippedAnchors,measurements:r.evidence.length,
+    anchors:anchors.length,skippedAnchors,sightings,measurements:r.evidence.length,
     strataReadings:Object.values(readings).filter(Boolean).length,strataSolved:solved,
     microReadings:particles.size,microSolved:micro.solved,
     iceCores:ice.cores.length,iceViews:ice.views.length,iceMarked:ice.marked,
     iceSolved:ice.solved,iceLinked:ice.linked,
+    originPlan:!!origin.plan,originBore:!!origin.bore,originViews:origin.views.length,originSolved:origin.solved,
     ancientPlan:!!chapter.plan,ancientPrior:!!chapter.prior,
     ancientSample:!!chapter.sample,ancientSolved:chapter.solved,
     diamondAngles:r.metals.file('diamond').beams.filter(Boolean).length,diamondSolved:r.metals.file('diamond').solved,
@@ -218,7 +238,7 @@ function replay(data,source=version){
 function decode(text){
   check(typeof text==='string'&&size(text)<=backupLimit,'请选择不超过 2 MiB 的 ASTRA 备份。');
   const file=parse(text);
-  check(file?.format==='astra-save'&&file.schema===1&&[...beforeMetal,'0.26.0',version].includes(file.version),
+  check(file?.format==='astra-save'&&file.schema===1&&[...beforeOrigin,version].includes(file.version),
     '不支持此备份格式或版本。');
   check(file.layoutId===layoutId&&file.seed===sector.seed,'这份备份的宇宙布局或种子不匹配。');
   check(Object.keys(file).every(k=>['format','schema','version','createdAt','layoutId','seed','records'].includes(k)));

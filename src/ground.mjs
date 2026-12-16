@@ -287,7 +287,7 @@ export function createGroundStage(bodies,rocket,ship){
       camera.up.copy(tmp);
     }
   }
-  function update(s,rig,r,tier,motion,photo,show){
+  function update(s,rig,r,tier,motion,photo,show,echoPose){
     const camera=rig.camera;
     let body=null,alt=3.2;
     for(const b of planets) {
@@ -432,7 +432,7 @@ export function createGroundStage(bodies,rocket,ship){
         car.root.quaternion.slerp(q,blend);
         car.root.rotateX(ride.pitch);
       }
-      car.update(r,s.time,motion,ride);
+      car.update(r,s.time,motion,ride,echoPose);
     }
     // One reversible tracking shot. Start at the parked view, see into
     // the aft hatch, truck alongside the axles, end at the driving view.

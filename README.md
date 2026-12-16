@@ -1,10 +1,30 @@
-# ASTRA · 星海漫游　v0.27.0「晶光之境」
+# ASTRA · 星海漫游　v0.30.0「生命之源」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十九个天体共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## 生命之源
+
+冰面下，同一深度一定是同一层吗？在 **L → 生命之源** 或 **K → 科学档案 → 生命之源** 看看旧水样、中层细砂与中心孔的冰芯。先记下你对点群位置的预测，再回层冰台验证。
+
+在中心孔外 **0.14～0.26 u** 处停稳探测车，打开日志封存旁孔。收车后用 B1 复查，试着分别对齐两孔的冰面与暗带。预测可以被反驳，不扣科研点。参见[实地调查与回放（含读数）](docs/64-origin-of-life.md)。
+
+## 星际工坊
+
+在 **K → S1 回声测绘 → 星际工坊** 旋转探测车，切换后视、侧视或原车对照。先试着把车尾两支探头放平，再决定是否花 12 TP 安装。
+
+降落后按 **E** 放车，按 **G** 或点「回声测绘」。沿冰脊驶过一段厚度不同的冰层，看看车尾的青灯和回波曲线。沧蓝星要先驶入海面。再次按 **G** 收起，随时可以换个方向继续。见[实车与工坊回放](docs/62-stellar-workshop.md)。
+
+## 星辰碎片
+
+在本地星系按 **3**，或打开 **星图 → 去哪里 → 断弦裂隙**。沿左壁的琥珀色矿脉爬升，或者潜入另一边的青色悬岩下。俯视图上有两条线。拖动切层高度，看看那道缺口是不是真的连通，再沿纵剖面挑一条想飞的路。
+
+选择「接近入口」，引导驾驶时按住 **G** 或「点火」至停稳。也可以选智能驾驶自动点火，或手动跟随菱形标记。按 **J** 结束机动。抵达对岸后可以换路回来，也可以随时掉头。
+
+岩脊背后能同时望见入口和对岸吗？打开裂隙图「实测视线」，或在没有锁定天体时点按扫描、按 **F** 留下船位。按 **L → 星辰碎片** 回看。无需新设备，观测和换路都不消耗科研点。详见[本地开发与回放](docs/60-star-fragments.md)。在线版以实际部署为准。
 
 ## 晶光之境
 
@@ -283,9 +303,15 @@ npm run verify
 
 [远古回声](docs/54-ancient-echo.md)记录了预测和近场复测的证据规则。构建后运行 `npm run test:ancient`，验证四种旧档、实飞、离线触控及撤证。
 
+构建后执行 `npm run test:origin`，测试未发现时跳过、三份原版旧档、旁孔实车停车、显微取证、两孔对齐、触控及跨页撤证。见[证据模型](docs/63-origin-evidence.md)。
+
+构建后用 `npm run test:echo-rig` 实飞安装前后、海床和冰层测绘、触控及旧档重测。`npm run test:echo-rig-light` 单独检查[模型收纳、弱动态与高低画质](docs/61-echo-rig.md)。
+
+构建后用 `npm run test:rift` 验证新档往返、切层、沿途测量、接管与撞击救援。`npm run test:rift-light` 在高低画质下对照实际遮挡、贴壁与资源释放。几何、预报和安全点规则见[裂隙飞行记录](docs/59-rift-flight.md)。
+
 构建后用 `npm run test:diamond` 回放钻石星发现、跳过、两端实飞和触控，用 `npm run test:diamond-light` 对照三地标在高低画质下的折射和逆光。前者可拆成 diamond-visibility、diamond-web 和 diamond-offline 三组。重跑完整回放后用 `npm run diamond:review` 生成 `reports/diamond-review.html`，可逐笔查看两条路线的科研支出并试算不同价格。
 
-开发新地貌前可参考[星球工坊](docs/53-workshop.md)。运行 `npm run workshop:budget`，打开 `reports/workshop-budget.html` 对照十种探索顺序的收支。钻石星、金曜星的正式收入和旧版候选规则分开显示。构建后用 `npm run test:workshop-ledger` 核对双页首测和正式包，用 `npm run test:workshop-backup` 核对十份旧档的离线导入。`npm run test:gold` 覆盖金曜星新档实飞和回访，`npm run test:gold-light` 单独对照逆光、触地和车辙。完成实飞后运行 `npm run gold:review`，可在 `reports/gold-review.html` 调整起始余额和仪器价格，对照正式收支。
+开发新地貌前可参考[星球工坊](docs/53-workshop.md)。运行 `npm run workshop:budget`，打开 `reports/workshop-budget.html` 对照十种探索顺序的收支。钻石星、金曜星的正式收入和旧版候选规则分开显示。构建后用 `npm run test:workshop-ledger` 核对双页首测和正式包，用 `npm run test:workshop-backup` 核对十八份旧档的离线导入。`npm run test:gold` 覆盖金曜星新档实飞和回访，`npm run test:gold-light` 单独对照逆光、触地和车辙。完成实飞后运行 `npm run gold:review`，可在 `reports/gold-review.html` 调整起始余额和仪器价格，对照正式收支。
 
 完成构建后，`npm run test:ice` 回放分层取芯、B1 复查、层位判断、跨星比对和旋转触控，`npm run test:micro` 回放显微复查、明暗场对照、叠片和缺证判断，`npm run test:strata` 回放赭岩星现场调查和跨页撤证，`npm run test:echo` 回放缺证、旧档、跨页、触控和近场半径边界，`npm run test:welcome` 回放新档和旧档、反馈与跨站迁移，`npm run test:mobile` 检查多指操作、安全区和全屏，`npm run test:trial` 验证解压后的网页试玩包和离线版并输出 `reports/trial/`。仅需本地打包时可直接执行 `npm run trial`。这些命令不会上传游戏。
 

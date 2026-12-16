@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createEchoRig} from './echo-rig.mjs';
 import {terrainHeight} from './landforms.mjs';
 
 const tau=2*Math.PI;
@@ -148,7 +149,14 @@ export function createBuggy(){
     depthWrite:false,color:0x020710,opacity:.94}),0,.009,0);
   shade.rotation.x=-Math.PI/2;shade.scale.set(1.85,2.12,1);
 
-  function update(s,time,motion,ride){
+  // Keep the base vehicle lean until S1 is first fitted. On save changes
+  // reuse the same buffers and hide the whole attachment in one operation.
+  let echo;
+  function update(s,time,motion,ride,pose){
+    if(pose?.installed&&!echo){
+      echo=createEchoRig();body.add(echo.root);
+    }
+    echo?.update(pose);
     const water=s.water,speed=Math.min(1,Math.abs(s.speed)/.23);
     // The same extension coordinate runs backwards during retrieval. Never
     // integrate a second clock here: a pause or reversal must keep this pose.
@@ -228,6 +236,7 @@ export function createBuggy(){
     halo.scale.setScalar(.68+.98*((phase*3)%1));
   }
   function dispose(){
+    echo?.dispose();
     const resources=new Set();
     root.traverse(o=>{
       if(o.isInstancedMesh)resources.add(o);

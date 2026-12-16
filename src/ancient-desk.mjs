@@ -116,6 +116,7 @@ export function createAncientDesk({research,state,sound,page,show,menu,markEcho,
           <p>水样、冰芯和古河床细砂的点群让你预测第 ${f.plan.marks.join('、')} 拍减弱。源方向吻合，旁向在第 ${strength(f.sample.control)} 拍减弱。基础周期仍为 ${periods.signal} 秒。</p>
           <p>一次吻合仍可能出于巧合，无法证明生命同源或信号的来历。</p>
           <strong>若换一处冰孔，同一深度还会出现这样的点群吗？</strong>
+          <button id="ancientOrigin" aria-haspopup="dialog">生命之源 · 追查旁孔 ↗</button>
           <button id="ancientListen" ${audible?'':'disabled'}>${audible?'返回驾驶并听回声 · 36 倍速':'开启环境音后可听回声'}</button></div>`:''}
         ${f.prior?'<div id="ancientPrior"><h3>预测前观测 · 仅供回看</h3>'+plot(f.prior)+'</div>':''}
       </div></div></section>`;

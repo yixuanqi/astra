@@ -1,7 +1,9 @@
 import * as T from 'three';
 import {flightConfig} from './tuning.mjs';
+import {hasRift,nearRift,riftClearance} from './rift-hull.mjs';
 
 export function createRig(bodies=[]) {
+  const rift=hasRift(bodies);
   const camera = new T.PerspectiveCamera(56,1,.006,8000);
   const chase = new T.PerspectiveCamera(39,1,.1,60);
   const ship = new T.Quaternion(), follow = new T.Quaternion(), swivel = new T.Quaternion();
@@ -98,6 +100,7 @@ export function createRig(bodies=[]) {
       const [x,y,z]=body.position;
       clearance=Math.min(clearance,Math.hypot(x-s.position[0],y-s.position[1],z-s.position[2])-body.radius);
     }
+    if(rift&&nearRift(s.position,24))clearance=Math.min(clearance,riftClearance(s.position));
     const near=.006+.194*T.MathUtils.smoothstep(clearance,1,12);
     if (Math.abs(camera.fov-targetFov) > .001 || camera.aspect !== camera.userData.aspect || camera.near!==near) {
       camera.near=near;

@@ -1,3 +1,4 @@
+import {hasRift,nearRift,riftEntry,riftExit,riftClearance,riftRay,riftSkin} from './rift-hull.mjs';
 import {capability} from './catalog.mjs';
 import {recoveryConfig as cfg} from './tuning.mjs';
 import {hasRelief,reliefHeight,reliefLimit,reliefNormal,legacyReliefHeight} from './relief.mjs';
@@ -80,7 +81,7 @@ function terrainEntry(b,u,v,w,x,y,z,d2,projection,outer,t,physical) {
 // The projected-centre form retains the short chord on long segments.
 // Occlusion includes tangencies. Physical contact requires entry, except
 // when resolving a stationary point already on the support layer.
-export function firstContact(start,end,bodies,except,out,physical=true,radii) {
+export function firstContact(start,end,bodies,except,out,physical=true,radii,rift=hasRift(bodies)) {
   const x=end[0]-start[0], y=end[1]-start[1], z=end[2]-start[2];
   const d2=x*x+y*y+z*z;
   let closest=null, fraction=Infinity;
@@ -113,6 +114,14 @@ export function firstContact(start,end,bodies,except,out,physical=true,radii) {
       fraction=t;
     }
   }
+  if(rift){
+    const hit=riftRay(start,end,physical?riftSkin:0,physical);
+    if(hit&&hit.t<fraction){
+      // No synthetic body enters the catalogue, gravity field or journal.
+      closest={id:'rift',kind:'rift',position:hit.rock.center,rock:hit.rock,normal:hit.normal};
+      fraction=hit.t;
+    }
+  }
   if (out) out.fraction=fraction;
   return closest;
 }
@@ -130,6 +139,8 @@ export function classifyContact(s,body,normal,touchdownSpeed) {
     else if (normalSpeed<cfg.skimNormal && tangentSpeed>=cfg.skimMinimum && tangentSpeed<=cfg.skimSpeed) kind='skim';
     else if (normalSpeed<cfg.hardNormal && speed<cfg.hardSpeed) kind='hard';
   }
+  if(body.kind==='rift')return {tick:s.tick,id:'rift',bodyId:null,kind:'rift',rockId:body.rock.id,
+    normalSpeed,tangentSpeed,source:null};
   return {tick:s.tick,id:body.id,bodyId:body.id,kind,normalSpeed,tangentSpeed,source:null};
 }
 
@@ -188,7 +199,7 @@ export function slide(s,body,normal,dt,tuning) {
 // Bounded, session-owned history. Immutable anchor metadata can be recovered
 // from the current layout and the slot's nearest solid body index.
 const stride=13; // tick, position, velocity, quaternion, sequence, body index
-export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
+export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed,rift=hasRift(bodies)) {
   const period=Math.max(1,Math.round(stepHz/cfg.sampleHz));
   const capacity=Math.ceil(cfg.historySeconds*stepHz/period);
   const solids=bodies.filter(b=>b.radius>0);
@@ -212,7 +223,11 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     }
     return {gap,at};
   }
+  function closeRock(p,margin){
+    return rift&&nearRift(p,2*margin+1)&&riftClearance(p)<riftSkin+margin;
+  }
   function clear(p,margin,except) {
+    if(closeRock(p,margin))return false;
     for (let i=0;i<solids.length;i++) {
       const b=solids[i], c=b.position;
       if (b===except) continue;
@@ -269,7 +284,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     // checkpoint. Keep the previous safe pose until local flight resumes.
     if ((s.transit||s.transitRelease) && length(s.velocity)>cruiseSpeed) return;
     const nearest=closest(s.position);
-    if (nearest.gap<cfg.clearance || !vector(s.position) || !vector(s.velocity)) return;
+    if (nearest.gap<cfg.clearance || closeRock(s.position,cfg.clearance) || !vector(s.position) || !vector(s.velocity)) return;
     const k=stride*((h.start+h.count)%capacity);
     h.data[k]=s.tick;
     h.data.set(s.position,k+1);
@@ -331,6 +346,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     // back into the same hazard. Reject this residual approach as well.
     if (point.kind==='recent' || point.kind==='spawn') {
       const v=probe.velocity, v2=dot(v,v), p=probe.position;
+      if(rift&&riftRay(p,p.map((x,i)=>x+cfg.preferredAge*v[i]),riftSkin,true))return 'inbound';
       for (const b of solids) {
         const x=p[0]-b.position[0],y=p[1]-b.position[1],z=p[2]-b.position[2];
         const toward=-(x*v[0]+y*v[1]+z*v[2]);
@@ -393,6 +409,7 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
     return Object.values(saved);
   }
   function trimmed(point,body) {
+    if(body.kind==='rift')return {...point,velocity:[0,0,0]};
     const n=normal(point.position,body);
     const vr=dot(point.velocity,n);
     const v=point.velocity.map((x,j)=>x-vr*n[j]);
@@ -448,6 +465,14 @@ export function createRescue(bodies,stepHz,move,spawn,layoutId,cruiseSpeed) {
       if (first && s.tick-first.tick<=cfg.preferredAge*stepHz) {
         const result=attempt(first,'trail') || attempt(trimmed(first,b),'trail',true);
         if (result) return result;
+      }
+      // A narrow passage may not have room for a 2 u clearance sample.
+      // Fall back to the nearer open mouth, never to an arbitrary radial
+      // offset that could put the ship inside an adjacent slab.
+      if(b.kind==='rift'){
+        const position=distance(s.position,riftEntry)<=distance(s.position,riftExit)?riftEntry:riftExit;
+        const result=attempt({kind:'local',position,velocity:[0,0,0],quaternion:s.quaternion.slice()},'local',true);
+        if(result)return result;
       }
       for(const a of [h.saved.landed,h.saved.orbit,h.saved.recent]) {
         if (!a || a.sequence===h.excluded || a.sequence===h.lastUse || event.trials>=cfg.trials-2) continue;

@@ -102,6 +102,8 @@ export function createSurfaceLab(research,tell=()=>{}) {
       if(s.sonar || s.beacon)s.sonar=s.beacon=s.echoPing=null;
       return;
     }
+    // A restored ledger in another tab can remove the device mid-sortie.
+    if(s.sonar&&!research.has('S1'))s.sonar=s.echoPing=null;
     const {sonar,beacon,dive}=s;
     if(dive?.done && !dive.announced){
       dive.announced=true;

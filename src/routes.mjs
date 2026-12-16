@@ -198,7 +198,7 @@ export function createRoutes(bodies,state,discovery,navigation,menu,research){
     const km=available?gap(state.position,target.position):Infinity,here=km<.1;
     const grounded=!!state.landed||!!state.sliding;
     const obstruction=result?.blocked;
-    const obstacleName=obstruction&&(survey.known(obstruction)?survey.label(obstruction):'未知天体');
+    const obstacleName=obstruction==='rift'?'断弦裂隙':obstruction&&(survey.known(obstruction)?survey.label(obstruction):'未知天体');
     const near=origin===target;
     const detour=obstruction&&!near&&!origin?.generated&&origin?.planets.length>1&&transitPlan(state,origin,research);
     const viaPort=detour&&readTransit(bodies,state,detour);

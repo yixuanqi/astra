@@ -4,6 +4,7 @@ import {contactCeiling} from './recovery.mjs';
 import {hasRelief,reliefHeight} from './relief.mjs';
 import {createCruisePilot} from './cruise.mjs';
 import {createTransitPilot} from './transit.mjs';
+import {hasRift,riftBlocker,createRiftPilot} from './rift.mjs';
 
 // Positions and speeds are always taken from the physical session. A maneuver
 // supplies acceleration for one tick, never a replacement velocity or pose.
@@ -250,6 +251,11 @@ function solve(bodies,gravity,s,b,plan,out) {
       out.blocked = other.id;
     }
   }
+  if(hasRift(bodies)&&distance>0){
+    const h=-Math.sign(gap)*distance;
+    const rock=riftBlocker(s.position,h*n[0],h*n[1],h*n[2],1);
+    if(rock&&rock.t*distance<nearest)out.blocked='rift';
+  }
   // An obstructed direct approach brakes to a hold. The user picks the detour.
   if (out.blocked) for (let j=0;j<3;j++) thrust[j] = -6*v[j];
   const g = gravity(s.position,out.gravity ??= [0,0,0]);
@@ -270,6 +276,7 @@ export function createPilot(bodies) {
   const gravity = createGravity(bodies);
   const cruise=createCruisePilot(bodies,gravity);
   const transit=createTransitPilot(bodies,gravity);
+  const rift=hasRift(bodies)?createRiftPilot(bodies,gravity):null;
   const scratch = {};
   return function pilot(s,command,out) {
     out[0] = out[1] = out[2] = 0;
@@ -277,6 +284,7 @@ export function createPilot(bodies) {
       return false;
     const plan = command.maneuver;
     if (!plan || (command.mode!=='explore' && !(command.mode==='guided' && command.burn))) return false;
+    if(plan.kind==='rift')return rift?rift(s,plan,out):false;
     if(plan.kind==='cruise')return cruise(s,plan,out);
     if(plan.kind==='transit')return transit(s,plan,out);
     const b = target(index,plan);
@@ -316,7 +324,7 @@ export function createOrbitComputer(bodies) {
     const atRisk = out.radial<0 && (!land || norm(s.velocity)>=flightConfig.touchdownSpeed) &&
       out.brakingDistance > out.clearance-(capability(b).surface ? orbitLimits.contact : 0);
     out.warning = '';
-    if (out.blocked) out.warning = index.get(out.blocked).name+' 遮挡航路，请绕行';
+    if (out.blocked) out.warning = (out.blocked==='rift'?'断弦裂隙':index.get(out.blocked).name)+' 遮挡航路，请绕行';
     else if (atRisk) out.warning = '制动余量不足，请立即向外加速';
     if (!allowed(s,plan,b)) {
       out.phase = s.landed ? '已着陆':'不可降落';

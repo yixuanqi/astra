@@ -1,6 +1,7 @@
 // Right-handed body axes, forward = local -Z. Camera inputs never enter the
 // integrator. Reuse vectors in the tick loop, detach them at the API boundary.
 import {flightConfig,recoveryConfig,mediumConfig} from './tuning.mjs';
+import {hasRift,nearRift,riftClearance,riftSkin} from './rift-hull.mjs';
 import {capability} from './catalog.mjs';
 import {createEnvironment,applyMedium,createCrossings,trackCrossings} from './environment.mjs';
 import {createFlybySystem,failFlyby,flybyFailureText} from './flyby.mjs';
@@ -86,7 +87,7 @@ function steer(ship, command, rate, response, dt, tuning) {
   frame(ship);
 }
 
-function focus(p, f, bodies, halfAngle) {
+function focus(p, f, bodies, halfAngle,rift) {
   let bestId = null, bestScore = -Infinity;
   for (let i = 0; i < bodies.length; ++i) {
     const b = bodies[i];
@@ -99,7 +100,7 @@ function focus(p, f, bodies, halfAngle) {
     const angularSize = Math.asin(Math.min(1, radius / Math.max(distance, 1e-9)));
     const score = distance ? (x*f[0] + y*f[1] + z*f[2]) / distance : 1;
     if (score <= bestScore || score < Math.cos(halfAngle + angularSize)) continue;
-    if (firstContact(p,b.position,bodies,b,null,false)) continue;
+    if (firstContact(p,b.position,bodies,b,null,false,null,rift)) continue;
     bestId = b.id;
     bestScore = score;
   }
@@ -139,6 +140,7 @@ export function createFlightSession(options = {}) {
       local.id='@'+[b.kind,b.radius,...b.position,b.mu].join(',');
     return local;
   });
+  const rift=options.rift!==false&&hasRift(bodies);
   const tuning = {...flightConfig, ...options};
   const pilot = createPilot(bodies), byId = new Map(bodies.filter(b=>b.id!=null).map(b=>[b.id,b]));
   const gravity = createGravity(bodies), acceleration = [0,0,0];
@@ -169,6 +171,8 @@ export function createFlightSession(options = {}) {
   };
   normalize(spawn.quaternion);
   if (![...spawn.position,...spawn.velocity].every(Number.isFinite)) throw new RangeError('Invalid spawn');
+  if(rift&&nearRift(spawn.position,1)&&riftClearance(spawn.position)<riftSkin-1e-8)
+    throw new RangeError('Spawn inside contact layer: rift');
   for (const b of bodies) {
     if (!(b.radius>0)) continue;
     const offset=spawn.position.map((x,i)=>x-b.position[i]);
@@ -187,11 +191,11 @@ export function createFlightSession(options = {}) {
     s.strafe = s.lift = 0;
     s.approachId = s.landed = s.sliding = s.departure = null;
     s.engine.fill(0);
-    s.focusId = focus(s.position, s.forward, bodies, scanHalfAngle);
+    s.focusId = focus(s.position, s.forward, bodies, scanHalfAngle,rift);
     s.scanTicks = 0;
   }
 
-  const rescue=createRescue(bodies,stepHz,move,spawn,options.layoutId ?? 'b1-01',cruiseSpeed);
+  const rescue=createRescue(bodies,stepHz,move,spawn,options.layoutId ?? 'b1-01',cruiseSpeed,rift);
   function resetPose(s) {
     copy(spawn.position,s.position);
     copy(spawn.velocity,s.velocity);
@@ -271,7 +275,7 @@ export function createFlightSession(options = {}) {
     // tested along its entire segment, including the far endpoint.
     const longStep=remote.length&&outside(next,s.position,256);
     const hit=firstContact(s.position,next,longStep?solids:region.solids,leaving,
-      intersection,true,longStep?radii:region.radii);
+      intersection,true,longStep?radii:region.radii,rift);
     if (hit) {
       for (let j=0;j<3;j++) s.position[j] += (next[j]-s.position[j])*intersection.fraction;
       return hit;
@@ -365,6 +369,7 @@ export function createFlightSession(options = {}) {
 
   const radial = [0,0,0], slope=[0,0,0];
   function supportNormal(b) {
+    if(b.kind==='rift')return b.normal;
     return hasRelief(b) ? reliefNormal(b.id,radial,slope) : radial;
   }
   function outward(p,b) {
@@ -557,7 +562,7 @@ export function createFlightSession(options = {}) {
     s.lift = input(dot(s.engine,s.up)/tuning.strafeAccel);
 
     // The parked ship can scan the surface below even with its nose pointing up.
-    const id = s.landed || focus(s.position, s.forward, bodies, scanHalfAngle);
+    const id = s.landed || focus(s.position, s.forward, bodies, scanHalfAngle,rift);
     if (!command.scan || id !== s.focusId) s.scanTicks = 0;
     s.focusId = id;
     if (id && command.scan && !s.discoveries.has(id) && ++s.scanTicks >= scanTicks) {
@@ -766,13 +771,25 @@ export function createFlightSession(options = {}) {
       near=true;
       break;
     }
+    if(!near&&rift){
+      const vr=Math.min(limit,speed+(a+.1)*reaction);
+      const bound=speed*reaction+.5*(a+.1)*reaction*reaction+brakeRange(vr,.1,high)+2;
+      near=nearRift(p,bound);
+    }
     if (!near) return null;
     const delayed=warningPath(s,command,delay);
     if (!delayed) return null;
     const held=warningPath(s,command,Infinity);
     if (!held) return null;
     const immediate=warningPath(s,command,0);
-    const {hit,time}=held, r=contactRadius(hit)+elevationAt(hit,p);
+    const {hit,time}=held;
+    if(hit.kind==='rift'){
+      const gap=Math.max(0,riftClearance(p,[hit.rock])-riftSkin);
+      const closing=Math.max(0,-dot(v,hit.normal));
+      const stop=brakeRange(high?speed:closing,0,high);
+      return {id:hit.id,rockId:hit.rock.id,closing,gap,stop,margin:gap-stop,time,urgent:!!immediate,tick:s.tick};
+    }
+    const r=contactRadius(hit)+elevationAt(hit,p);
     const x=p[0]-hit.position[0],y=p[1]-hit.position[1],z=p[2]-hit.position[2];
     const d=Math.sqrt(x*x+y*y+z*z),gap=d-r;
     const closing=Math.max(0,-(x*v[0]+y*v[1]+z*v[2])/d);

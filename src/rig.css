@@ -1,0 +1,68 @@
+#research #rigDoor {color:var(--gold);border-color:#ffd38880;flex:1 0 88px;white-space:nowrap;padding-inline:5px}
+#research .labActions:has(#rigDoor) {flex-wrap:wrap}
+#research .labActions:has(#rigDoor) #labAction {padding-inline:6px;flex-basis:114px}
+#rigDesk {
+  --pad:clamp(15px,2.5vmin,30px);
+  inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  width:min(950px,var(--safe-width) - 22px);max-width:none;
+  max-height:calc(var(--safe-height) - 20px);padding:0;
+  border:1px solid #7293ab85;background:#0b1929;box-shadow:0 18px 100px #0008;
+}
+#rigDesk::backdrop {background:#020811ba;backdrop-filter:blur(6px)}
+#rigDesk header,.rigBar,.rigAngles,.rigControls {display:flex;align-items:center;gap:12px}
+#rigDesk header {padding:10px var(--pad);border-bottom:1px solid #6984a24d}
+#rigTitle {font-size:19px;letter-spacing:.13em;margin:0;font-weight:500}
+#rigStatus {color:var(--gold);font-size:13px}
+#rigClose {margin-left:auto;width:42px;padding:0;font-size:22px;border-radius:50%}
+.rigStage {display:grid;grid-template-columns:1fr 31%}
+.rigViewer {position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  padding:var(--pad);min-width:0;background:
+  repeating-linear-gradient(#84c6e009 0 1px,transparent 1px 32px),
+  repeating-linear-gradient(90deg,#84c6e009 0 1px,transparent 1px 32px),
+  radial-gradient(ellipse at 50% 47%,#254865,#0f263e 54%,#071423)}
+.rigBar,.rigAngles {color:#a9c8db;font-size:13px;letter-spacing:.05em}
+#rigPhase {margin-left:auto;color:var(--ice)}
+#rigPhase:before {content:'◆';font-size:10px;margin-right:6px}
+/* The buffer can be 2x the CSS size. Never use its intrinsic dimensions
+   as a grid track minimum after rotating the phone. */
+#rigCanvas {contain:size;align-self:center;width:100%;min-width:0;height:clamp(196px,43dvh,368px);touch-action:none;cursor:grab}
+#rigCanvas:active {cursor:grabbing}
+.rigAngles span {margin-right:auto}
+#rigError {position:absolute;inset:28% 10%;text-align:center;background:#102235;padding:24px}
+.rigSpec {padding:var(--pad);display:flex;flex-direction:column;justify-content:center}
+.rigSpec b {font-size:13px;color:var(--gold);letter-spacing:.1em;font-weight:500}
+.rigSpec h3 {margin:9px 0;font-size:clamp(18px,2.3vw,24px);font-weight:500}
+#rigDesk p {margin:0;line-height:1.85}
+.rigControls {flex-wrap:wrap;gap:8px;margin:24px 0 10px}
+.rigControls button {flex:1;padding-inline:6px;min-width:78px}
+#rigDemo:not(:disabled) {background:var(--ice);color:#061323;font-weight:600}
+#rigDemo:disabled {opacity:.45;cursor:default}
+#rigDesk small {color:#9cbbd2;font-size:12px}
+#rigDesk .rigUse {padding-top:16px;margin-top:20px;border-top:1px solid #becfe733;color:#daedf9}
+@media(max-width:720px),(max-height:550px){
+  #rigDesk {--pad:12px}
+  .rigStage {grid-template-columns:1fr min(40%,240px)}
+  #rigDesk header {padding-block:4px}
+  #rigTitle {font-size:16px}
+  .rigSpec h3 {margin:4px 0;font-size:17px}
+  #rigDesk p {font-size:13px;line-height:1.6}
+  .rigControls {margin:10px 0 5px}
+  #rigDesk .rigUse {margin-top:9px;padding-top:9px}
+  #rigCanvas {height:clamp(140px,calc(var(--safe-height) - 157px),272px)}
+  .rigBar,.rigAngles {font-size:12px;gap:7px}
+}
+@media(max-height:390px){
+  #rigDesk {--pad:9px;max-height:calc(var(--safe-height) - 8px);border-radius:14px}
+  #rigDesk header {padding-block:1px}
+  #rigDesk .rigSpec p {font-size:12px}
+  #rigDesk .rigUse {margin-top:6px;padding-top:6px}
+  .rigSpec h3 {margin:1px 0}
+  .rigControls {margin:6px 0 3px}
+}
+@media(max-width:550px) and (orientation:portrait){
+  .rigStage {grid-template-columns:1fr}
+  #rigCanvas {height:clamp(133px,calc(var(--safe-height) - 420px),285px)}
+  #rigDesk header {gap:7px}
+  #rigStatus {font-size:12px}
+  .rigSpec {padding:14px}
+}

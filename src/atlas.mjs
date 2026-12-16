@@ -1,4 +1,5 @@
 import {capability,systemAt,satellites} from './catalog.mjs';
+import {riftEntry,riftExit,riftPaths} from './rift-hull.mjs';
 import {profile} from './discovery.mjs';
 import {contactRadius,elevationAt} from './recovery.mjs';
 import {chartArt,starfield,dustLane} from './stellar-art.mjs';
@@ -78,6 +79,14 @@ export function createAtlas(bodies,d,mark) {
     if(veiled(b))signal(c,x,y,r);
     else art(c,b,x,y,r);
   }
+  const showRift=()=>filter.value==='all'&&view.system.id==='home'&&!view.rover.state;
+  function riftDoor(id){
+    const row=document.createElement('button');
+    row.id=id;
+    row.innerHTML='<span>断弦裂隙</span><span>入口 '+gap({position:riftEntry})+' ↗</span>';
+    row.onclick=()=>view.menu('riftDesk');
+    return row;
+  }
   function showGuide(open){
     guide.setAttribute('aria-expanded',String(open));
     destinations.hidden=!open;
@@ -109,6 +118,7 @@ export function createAtlas(bodies,d,mark) {
       const routes=document.createElement('button');
       routes.className='moreRoutes';routes.textContent='探索其他星系　↗';
       routes.onclick=()=>view.menu('routes');
+      if(showRift())destinations.append(riftDoor('starRift'));
       if(filter.value==='all'){
         const other=satellites.filter(b=>b.system!==view.system.id&&view.research.sky.status(b.system)!=='hidden');
         const stops=document.createElement('div');
@@ -199,6 +209,7 @@ export function createAtlas(bodies,d,mark) {
       row.onclick=()=>{pick(b);$('starDetails').focus({preventScroll:true})};
       results.append(row);
     }
+    if(q&&showRift()&&['断弦裂隙','星辰碎片'].some(name=>name.includes(q)))results.append(riftDoor('riftResult'));
     if(!results.childElementCount)results.textContent='没有匹配的编号或已知名称';
     results.hidden=false;results.scrollTop=0;hideHint();
   }
@@ -687,6 +698,14 @@ export function createAtlas(bodies,d,mark) {
       drawFog(ctx,w,h,X,Z,scale,view,bodies.filter(b=>(b.system??'home')===view.system.id&&known(b)));
     }
     grid();rangeRings();
+    if(local&&showRift()&&scale>1.1){
+      ctx.save();
+      ctx.setLineDash([4,3]);
+      arcPath(riftPaths.wide,'#ffc576af');arcPath(riftPaths.narrow,'#74ede5af');
+      ctx.setLineDash([]);
+      for(const p of [riftEntry,riftExit])circle(X(p),Z(p),3,'#d2eaff',1);
+      ctx.restore();
+    }
     arcPath(view.trail,'#76eaecbe');
     const flyby=local && view.research?.latestFlyby;
     if(flyby && allowed(byId.get(flyby.id))){

@@ -4,6 +4,7 @@ import {fieldSite,allFieldSites as fieldSites} from './field-research.mjs';
 import {canyonHome,outcrop} from './rock.mjs';
 import {roverConfig as cfg} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
+import {originRange,originMin,originMax} from './origin.mjs';
 import {createSurfaceLab} from './surface-lab.mjs';
 import {archCenter,echoBayNormal} from './echo-bay.mjs';
 import {diveConfig,passageTarget} from './dive.mjs';
@@ -340,7 +341,14 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     }
     const site=field??siteAt(s.id,s.normal);
     ground.hidden=!!s.dive;
-    text(ground,lastSurvey?.reading?device+' 上次 · '+lastSurvey.reading.split(' · ')[0]:
+    // A recorded prediction changes only the readout, never the controls
+    // or the normal used by the rover and the field sampler.
+    const trial=field?.key==='drift:4'&&research.origin.file;
+    const pendingBore=trial?.plan&&!trial.bore;
+    const distance=pendingBore?originRange(s):null;
+    const boreHint=pendingBore&&(research.origin.at(s)?'已停稳 · 日志取旁孔':
+      '距孔 '+distance.toFixed(3)+' u · '+(distance<originMin?'向外':distance>originMax?'靠近':'制动'));
+    text(ground,boreHint?boreHint:lastSurvey?.reading?device+' 上次 · '+lastSurvey.reading.split(' · ')[0]:
       terrainLabel(s.id,s.terrainKind)+(s.tractionHint?' · '+s.tractionHint:''));
     relief.hidden=s.elevation<=0;
     if(!relief.hidden) {
@@ -363,7 +371,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     text($('roverCoords'),coords(s));
     text($('roverSpeed'),(s.speed<-.001?'倒车 ':'')+Math.abs(s.speed).toFixed(2)+' u/s');
     text($('roverDistance'),'行程 '+s.distance.toFixed(2)+' u');
-    text($('roverLog').querySelector('span'),field?.id==='ochre'&&status.paired?'样本 · 地层':
+    text($('roverLog').querySelector('span'),pendingBore?'日志 · 旁孔':field?.id==='ochre'&&status.paired?'样本 · 地层':
       field?.key==='drift:4'&&status.paired?'样本 · 取芯':'样本　'+(rover.samples.length+resourceCount()));
     arrow.style.transform='rotate('+s.bearing+'deg)';
     text($('roverRange'),'距火箭 '+s.range.toFixed(2)+' u');

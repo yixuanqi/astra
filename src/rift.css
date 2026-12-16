@@ -1,0 +1,106 @@
+#riftDoor,#logRift {
+  width:100%;justify-content:flex-start;font-size:13px;gap:10px;margin:8px 0;
+  background:linear-gradient(105deg,#58442f82,#17365066 57%,#1b595460);border-color:#74dad863;
+}
+#riftDoor b,#logRift b {color:var(--gold);font-weight:500}
+#riftDoor kbd,#logRift kbd {margin-left:auto}
+#riftHud {min-width:54px;padding-inline:3px;color:var(--ice);min-height:40px}
+#hud[data-plan=rift] #burn {min-width:78px}
+#hud[data-plan=rift] #burn kbd {display:none}
+#riftAim {
+  position:absolute;width:26px;height:26px;transform:translate(-50%,-50%) rotate(45deg);
+  border:1.5px solid var(--gold);box-shadow:0 0 8px #081726,inset 0 0 7px #081726;border-radius:3px
+}
+#hud[data-rift-route=narrow] #riftAim {border-color:#7efbf2}
+#riftAim.edge {
+  width:16px;height:16px;border-width:3px 3px 0 0;transform:translate(-50%,-50%) rotate(calc(45deg + var(--angle)))
+}
+#panel[data-section=riftDesk] {
+  --margin:clamp(12px,2vw,24px);
+  inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  width:min(1020px,calc(var(--safe-width) - 18px));max-width:var(--safe-width);
+  max-height:calc(var(--safe-height) - 16px);padding:0;overflow:hidden;
+  background:radial-gradient(ellipse at 0 0,#1e3e55b8,transparent 58%),#071322fa;
+  border:1px solid #87b5d456
+}
+#panel[data-section=riftDesk] #resume {display:none}
+#panel[data-section=riftDesk] #close {right:var(--margin);top:16px;border:1px solid var(--line);border-radius:50%;z-index:1}
+#riftDesk {
+  color:#e7f4ff;display:flex;flex-direction:column;height:min(740px,calc(var(--safe-height) - 18px));
+  font-variant-numeric:tabular-nums;--tint:#ffca84
+}
+#riftDesk[data-line=narrow] {--tint:#85eee8}
+#riftDesk header,.riftSub,.riftSlice,#riftRecords {display:flex;align-items:center;gap:10px}
+#riftDesk header {padding:12px calc(56px + var(--margin)) 12px var(--margin);border-bottom:1px solid #9bc8e127}
+#riftDesk header>div {margin-right:auto}
+#riftDesk small {font-size:11px;letter-spacing:.16em}
+#riftDesk h1 {margin:0;font-size:22px;line-height:1.45;letter-spacing:.15em}
+#riftDesk button {font-size:14px;min-height:42px;touch-action:manipulation;padding:0 9px;line-height:1.45}
+#riftDesk button:disabled {cursor:default;opacity:.5}
+#riftDesk button:hover:not(:disabled) {background:#28415b;color:white}
+#riftDesk p,#riftReading {font-size:13px;line-height:1.75;margin:8px 0 14px;letter-spacing:.025em;color:#aec5d9}
+.riftBody {display:grid;grid-template-columns:minmax(0,1.46fr) minmax(320px,1fr);flex:1;min-height:0}
+.riftSurvey,.riftControl {overflow:auto;overscroll-behavior:contain;min-width:0;padding:var(--margin);scrollbar-width:thin}
+.riftControl {border-left:1px solid #a9c3e729;background:#0914267d}
+#riftChart,#riftProfile {background:#091727;border:1px solid #7bacd044;border-radius:12px;overflow:hidden}
+#riftDesk svg {width:100%;height:auto;stroke:none;overflow:hidden}
+#riftDesk svg text {stroke:#08192e;stroke-width:5px;paint-order:stroke fill;font-size:19px;letter-spacing:.04em}
+.riftSub {justify-content:space-between;margin:0 0 9px;color:#b3cada;font-size:13px}
+.riftSub span:first-child {color:#effaff;font-size:14px}
+#riftLevel,#riftDesk #riftTrace {color:var(--tint)}
+.riftSlice {margin:6px 0 15px;font-size:13px;color:#bacfe0}
+#riftSlice {flex:1;min-width:45px;accent-color:var(--tint);height:38px;cursor:pointer}
+#riftDesk #riftReset {font-size:13px;min-width:44px}
+#riftActions,#riftRoutes {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#riftRoutes {margin-bottom:15px}
+#riftRoutes button {display:grid;gap:3px;text-align:left;padding:12px 4px}
+#riftRoutes button b {font-size:15px;font-weight:500;color:#ffca84}
+#riftRoutes button+button b {color:#85eee8}
+#riftRoutes button span {color:#bfd5ec;font-size:12px;white-space:nowrap}
+#riftRoutes button[aria-pressed=true] {background:color-mix(in srgb,var(--tint) 11%,transparent);border-color:var(--tint)}
+#riftActions {margin-bottom:16px}
+#riftApproach:enabled,#riftCross:enabled {color:#041625;background:var(--tint);font-weight:600}
+#riftDesk #riftLock {color:#ffcda0}
+.riftControl .riftSub {border-top:1px solid #80aec441;padding-top:15px}
+#riftObserve {color:var(--ice);border-color:#77d5cf88}
+#riftReading {color:#d7eaff;font-size:14px}
+#riftRecords {gap:4px;flex-wrap:wrap}
+#riftRecords button {padding:0 5px;min-width:42px;flex:1;font-size:13px;white-space:nowrap}
+#riftDesk button[data-rift-record][aria-pressed=true] {background:#205761}
+@media(max-width:800px),(max-height:580px){
+  #panel[data-section=riftDesk] {--margin:12px;border-radius:13px}
+  #riftDesk header {padding-block:6px;min-height:56px}
+  #panel[data-section=riftDesk] #close {top:7px}
+  #riftDesk h1 {font-size:18px}
+  #riftDesk small {letter-spacing:.08em;font-size:10px}
+  .riftBody {grid-template-columns:minmax(0,1fr) minmax(278px,1fr)}
+  #riftRoutes button {padding-block:7px}
+  #riftRoutes {margin-bottom:8px}
+  #riftDesk #riftHelp {margin:4px 0 8px;font-size:12px}
+  .riftSlice {margin-block:1px 6px}
+  #riftDesk svg text {font-size:22px}
+}
+@media(max-width:594px){
+  .riftBody {display:block;overflow:auto;overscroll-behavior:contain}
+  .riftSurvey,.riftControl {overflow:visible}
+  .riftControl {border:none;padding-top:0}
+  #riftDesk button {font-size:13px}
+  #riftDesk header {gap:3px}
+  #riftDesk #riftHint {margin-bottom:0}
+}
+
+#starDestinations #starRift {
+  display:flex;justify-content:space-between;align-items:center;padding:0 10px;min-height:44px;
+  background:linear-gradient(110deg,#453a2f77,#13384575);border-color:#e4bc804f
+}
+#starDestinations #starRift span:first-child {font-family:inherit;font-size:14px;color:var(--gold)}
+#riftDesk #riftNote {margin-bottom:0}
+#riftDesk #riftNote,#riftReading {scroll-margin:10px}
+@media(min-width:900px) and (min-height:600px) {
+  .riftSurvey {display:flex;flex-direction:column}
+  .riftSurvey>* {flex-shrink:0}
+  #riftChart,#riftProfile {flex-shrink:1;min-height:0;display:grid;place-items:center}
+  #riftChart {min-height:204px}
+  #riftProfile {min-height:86px}
+  #riftDesk svg {height:100%;min-height:0}
+}

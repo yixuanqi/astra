@@ -1,6 +1,7 @@
 import {Quaternion,Vector3} from 'three';
 import {capability} from './catalog.mjs';
 import {firstContact} from './recovery.mjs';
+import {hasRift,riftRay,riftSkin} from './rift-hull.mjs';
 import {flightConfig} from './tuning.mjs';
 
 // Rescue has already restored the physical ship. Only the view travels back,
@@ -21,13 +22,14 @@ export function createReentry(bodies) {
   function begin(s,motion) {
     const hit=s.contact;
     const body=bodies.find(b=>b.id===hit?.bodyId);
-    if(!previous||!body||!capability(body).surface||s.recoveryFailed||
-       (hit.kind!=='hard'&&hit.kind!=='impact')){
+    const rift=hit?.kind==='rift'&&hasRift(bodies);
+    const surface=body&&capability(body).surface&&(hit.kind==='hard'||hit.kind==='impact');
+    if(!previous||(!surface&&!rift)||s.recoveryFailed){
       reset();return;
     }
     const distance=from.distanceTo(to.fromArray(s.position));
     const fade=!motion||s.landed||distance>180||firstContact(from.toArray(),s.position,bodies);
-    active={seq:s.eventSeq,tick:s.tick,phase:fade?'fade':'retreat',
+    active={seq:s.eventSeq,tick:s.tick,phase:fade?'fade':'retreat',eye:rift?from.toArray():null,
       duration:fade ? .36 : .85+.55*Math.min(1,distance/70)};
     previous=false;
   }
@@ -42,7 +44,17 @@ export function createReentry(bodies) {
     point.lerpVectors(from,to.fromArray(s.position),t);
     v.copy(velocity).lerp(to.fromArray(s.velocity),t);
     q.slerpQuaternions(startQ,endQ.fromArray(s.quaternion),t);
-    return {...s,position:point.toArray(),velocity:v.toArray(),quaternion:q.toArray(),
+    const position=point.toArray();
+    // The restored ship can still coast. If that moves the return view
+    // behind another shard, fade instead of tracking through the wall.
+    if(active.eye){
+      if(riftRay(active.eye,position,riftSkin,true)){
+        active.phase='fade';active.duration=.36;active.tick=s.tick;
+        return {...s,retreatOpacity:.06};
+      }
+      active.eye=position.slice();
+    }
+    return {...s,position,velocity:v.toArray(),quaternion:q.toArray(),
       forward:axis.set(0,0,-1).applyQuaternion(q).toArray(),retreat:true,retreatProgress:t};
   }
   return {remember,begin,pose,reset,get phase(){return active?.phase??''}};

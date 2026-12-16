@@ -11,6 +11,7 @@ import {createSatelliteScience,satelliteIds,satellitePrefix} from './satellite-s
 import {metalTech,metalWorlds,metalPrefix,createMetalStudy} from './gold-science.mjs';
 import {createAncient,ancientPrefix} from './ancient.mjs';
 import {ancientEvidence} from './ancient-evidence.mjs';
+import {createOrigin,originPrefix} from './origin.mjs';
 import {createIce,icePrefix} from './ice-core.mjs';
 import {createMicro,microPrefix} from './micro.mjs';
 import {createStrata,strataPrefix} from './strata.mjs';
@@ -139,7 +140,10 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     bed:()=>strata.book.file.readings.bed,read,write:store,retire,complete,refresh:reload,observed:()=>ice.repair(true),
     persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
   const ice=createIce({field,installed:()=>has('B1'),micro,read,write:store,retire,refresh:reload,
+    markerChanged(){origin.repair();ancient.repair()},
     persistent:()=>persistent&&discovery.persistent,changed:()=>revision++});
+  const origin=createOrigin({ice:ice.book,read,write:store,retire,refresh:reload,
+    persistent:()=>persistent&&discovery.persistent&&micro.persistent&&ice.persistent,changed:()=>revision++});
   const satellites=createSatelliteScience({field,read,write:store,retire,refresh:reload,
     persistent:()=>persistent,changed:()=>revision++});
   const timing=()=>records.get('P2:pulse')??null;
@@ -189,7 +193,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     if(key===purchaseKey||key===researchPrefix+'S3:space'||key===researchPrefix+'P3:space'||
         key.startsWith(researchPrefix+'deep:')||key.startsWith(researchPrefix+'field:ochre:')||
         key.startsWith(researchPrefix+'field:drift:4:')||key.startsWith(icePrefix)||
-        key.startsWith(ancientPrefix)||key===researchPrefix+'P2:pulse'||key===researchPrefix+'P1:pulse'||
+        key.startsWith(originPrefix)||key.startsWith(ancientPrefix)||key===researchPrefix+'P2:pulse'||key===researchPrefix+'P1:pulse'||
         key.startsWith(metalPrefix)||metalSlots.some(slot=>key===researchPrefix+slot)||
         key.startsWith(satellitePrefix)||surfaces.some(id=>key.startsWith(researchPrefix+'field:'+id+':'))||
         key.startsWith(strataPrefix)||key.startsWith(microPrefix)||key.startsWith(researchPrefix+'B1:'))proofs.set(key,raw);
@@ -380,6 +384,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     }
     micro.restore(reset);
     ice.restore(reset);
+    origin.restore();
     ancient.restore();
     metals.restoreCase();
     if(reset){
@@ -474,7 +479,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
   }
   reload();restoreComparison();
   events.addEventListener?.('storage',onStorage);
-  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,strata:strata.book,micro:micro.book,ice:ice.book,ancient:ancient.book,metals:metals.book,satellites:satellites.book,
+  return {install,has,complete,requirements,visible,available,collectField,surveyField,field,deep,sky,outposts,voyage:voyage.book,strata:strata.book,micro:micro.book,ice:ice.book,origin:origin.book,ancient:ancient.book,metals:metals.book,satellites:satellites.book,
     get fieldPoints(){return fieldPoints},
     get experimentPoints(){return satellites.points+metals.points},
     get latestFlyby(){return latest??records.get(flybyKey)??null},
@@ -483,7 +488,7 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     get balance(){return balance()},
     get spent(){return spent()},
     get earned(){return earned()},
-    get persistent(){return persistent&&discovery.persistent&&outposts.persistent&&micro.persistent&&ice.persistent&&ancient.persistent&&metals.persistent&&satellites.persistent},
+    get persistent(){return persistent&&discovery.persistent&&outposts.persistent&&micro.persistent&&ice.persistent&&origin.persistent&&ancient.persistent&&metals.persistent&&satellites.persistent},
     get revision(){return revision},
     dispose(){events.removeEventListener?.('storage',onStorage)},
   };

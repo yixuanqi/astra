@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./src/atlas.css">
   <link rel="stylesheet" href="./src/discovery-hud.css">
   <link rel="stylesheet" href="./src/research.css">
+  <link rel="stylesheet" href="./src/rig.css">
   <link rel="stylesheet" href="./src/surface-lab.css">
   <link rel="stylesheet" href="./src/flight-lab.css">
   <link rel="stylesheet" href="./src/cruise.css">
@@ -23,9 +24,11 @@
   <link rel="stylesheet" href="./src/strata.css">
   <link rel="stylesheet" href="./src/micro.css">
   <link rel="stylesheet" href="./src/ice.css">
+  <link rel="stylesheet" href="./src/origin.css">
   <link rel="stylesheet" href="./src/ancient.css">
   <link rel="stylesheet" href="./src/gold.css">
   <link rel="stylesheet" href="./src/satellite.css">
+  <link rel="stylesheet" href="./src/rift.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -90,6 +93,7 @@
     <div id="aim" class="reticle" aria-hidden="true"><i></i></div>
     <div id="drift" hidden></div>
     <div id="sight" hidden></div>
+    <div id="riftAim" aria-hidden="true" hidden></div>
     <section id="flightPlan" hidden aria-label="机动仪表">
       <div class="routeTitle"><span id="routeName"></span><span id="phase"></span>
         <button id="fold" aria-label="收起机动仪表" aria-expanded="true">−</button></div>
@@ -107,6 +111,7 @@
       <div class="burnRow">
         <button id="burn" data-key="KeyG">按住点火 <kbd>G</kbd></button>
         <button id="replan">调整</button>
+        <button id="riftHud" aria-keyshortcuts="3" hidden>裂隙图</button>
         <button id="abort" title="结束机动 (J)">结束</button>
       </div>
     </section>
@@ -229,7 +234,9 @@
         <button id="bookOutposts" class="labDoor" aria-keyshortcuts="1">星际前哨 <kbd>1</kbd></button>
       </div>
       <p id="bookLabHint" hidden></p>
+      <button id="logRift" aria-keyshortcuts="3"><b>星辰碎片</b><span>断弦裂隙</span><kbd>3</kbd></button>
       <button hidden id="logGold"><b>物质与引力</b><span></span><i aria-hidden="true">↗</i></button>
+      <button id="logOrigin" aria-controls="originDesk" aria-haspopup="dialog"><b>生命之源</b><span></span><i aria-hidden="true">↗</i></button>
       <button id="logAncient"><b>远古回声</b><span></span><i aria-hidden="true">↗</i></button>
       <button id="logCase"><b>冰海回声</b><span></span><i aria-hidden="true">↗</i></button>
       <button id="bookStrata" aria-controls="strataDesk" aria-expanded="false"></button>
@@ -316,8 +323,10 @@
       <aside id="starDestinations" aria-label="探索推荐" hidden></aside>
     </section>
     <section id="routes" hidden></section>
+    <section id="riftDesk" hidden></section>
     <section id="planner">
       <small>ASTRA　/　MANEUVER</small><h1>轨道与着陆<button id="routeDoor">星际航线 ↗</button></h1>
+      <button id="riftDoor" aria-keyshortcuts="3"><b>星辰碎片</b>断弦裂隙 · 规划往返<kbd>3</kbd></button>
       <div id="destinations" class="segments" role="group" aria-label="机动目标"></div>
       <button id="flybyToggle" hidden aria-expanded="false" aria-controls="flybyPanel">比较掠行路线</button>
       <div id="flybyPanel" hidden>
@@ -396,7 +405,7 @@
             <dt>空格 / Ctrl</dt><dd>上升 / 下降</dd><dt>X / Z</dt><dd>急停 / 手动逆推</dd>
             <dt>右键 / C</dt><dd>环视 / 回正</dd><dt>Shift</dt><dd>按住巡航</dd>
             <dt>B</dt><dd>对准标记</dd><dt>滚轮</dt><dd>调整远近</dd>
-            <dt>飞行中 Y</dt><dd>星际航线与返航</dd><dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
+            <dt>3</dt><dd>断弦裂隙</dd><dt>飞行中 Y</dt><dd>星际航线与返航</dd><dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
             <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>T</dt><dd>预测航迹</dd>
             <dt>按住 F</dt><dd>扫描船首或着陆点</dd><dt>L</dt><dd>观测日志与科技点</dd>
             <dt>K</dt><dd>科研舱、星际精炼及科学档案 → 冰海回声</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
@@ -465,6 +474,47 @@
       </div>
     </section>
     <button id="resume">继续飞行</button>
+  </dialog>
+  <dialog id="originDesk" aria-labelledby="originTitle">
+    <header>
+      <h2 id="originTitle">生命之源</h2>
+      <span id="originSource"></span>
+      <button id="originClose" aria-label="关闭生命之源" title="返回 (Esc)">×</button>
+    </header>
+    <nav aria-label="调查视图">
+      <button data-origin-tab="plan">起源假说</button>
+      <button data-origin-tab="field">旁孔取芯</button>
+      <button data-origin-tab="scope">显微复查</button>
+      <button data-origin-tab="compare">两孔比对</button>
+    </nav>
+    <div id="originPage" tabindex="-1"></div>
+    <footer><div id="originStatus" role="status"></div><span id="originKeep"></span></footer>
+  </dialog>
+  <dialog id="rigDesk" aria-labelledby="rigTitle">
+    <header><h2 id="rigTitle">星际工坊</h2><span id="rigStatus"></span>
+      <button id="rigClose" aria-label="返回科研页" title="返回科研页 (Esc)">×</button>
+    </header>
+    <div class="rigStage">
+      <div class="rigViewer">
+        <div class="rigBar"><span>探测车　/　尾部挂架</span><span id="rigPhase" role="status"></span></div>
+        <canvas id="rigCanvas" aria-label="探测车与尾部阵列，可拖动旋转"></canvas>
+        <div id="rigError" hidden>模型暂时无法显示。关闭工坊后可继续驾驶。</div>
+        <div class="rigAngles"><span>↔ 拖动旋转</span>
+          <button data-rig-angle="rear">后视</button><button data-rig-angle="side">侧视</button>
+        </div>
+      </div>
+      <section class="rigSpec">
+        <b>S1　/　回声测绘</b>
+        <h3>双翼回声阵列</h3>
+        <p>两侧探头伸出车体，沿途测量深度或层厚。青灯常亮时正在测绘。</p>
+        <div class="rigControls">
+          <button id="rigDemo" aria-pressed="false">展开演示</button>
+          <button id="rigBare" aria-pressed="false">对比原车</button>
+        </div>
+        <small>仅演示机构，不记录数据</small>
+        <p class="rigUse">安装后放车，按 G 或点「回声测绘」。在沧蓝星需先驶入海面。</p>
+      </section>
+    </div>
   </dialog>
   <dialog id="saveDesk" class="desk" aria-labelledby="saveTitle">
     <header><h1 id="saveTitle">存档备份</h1><small data-version></small><button id="closeSave">返回</button></header>

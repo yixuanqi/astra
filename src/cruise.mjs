@@ -1,6 +1,7 @@
 import {galaxy as bodies} from './catalog.mjs';
 import {flightConfig} from './tuning.mjs';
 import {contactCeiling} from './recovery.mjs';
+import {hasRift,riftBlocker} from './rift-hull.mjs';
 
 const {stepHz,cruiseAccel,cruiseSpeed}=flightConfig;
 export const longLeg=120;
@@ -41,6 +42,10 @@ export function blocker(obstacles,p,x,y,z,margin=1.2){
     if((a-t*x)**2+(b-t*y)**2+(c-t*z)**2<=r*r){
       first=along;id=body.id;
     }
+  }
+  if(hasRift(obstacles)){
+    const rock=riftBlocker(p,x,y,z,margin);
+    if(rock&&rock.t<first)return 'rift';
   }
   return id;
 }

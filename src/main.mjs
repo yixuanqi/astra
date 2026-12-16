@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {openBackup,needsRecovery,openBackupSession} from './backup.mjs';
 import {createCoach,createDesks} from './welcome.mjs';
+import {createOriginDesk} from './origin-desk.mjs';
 import {createIceDesk} from './ice-desk.mjs';
 import {createStrataDesk} from './strata-desk.mjs';
 import {createOpening} from './opening.mjs';
@@ -10,6 +11,7 @@ import {createRover} from './rover.mjs';
 import {createRoverUI} from './rover-ui.mjs';
 import {createFieldGuide} from './field-guide.mjs';
 import {createSurveyMap} from './survey-map.mjs';
+import {createEchoDrive} from './echo-drive.mjs';
 import {createGroundStage} from './ground.mjs';
 import {createWorld} from './world.mjs';
 import {createSky} from './sky.mjs';
@@ -36,6 +38,8 @@ import {createChart} from './chart.mjs';
 import {createGalacticDesk} from './galactic-desk.mjs';
 import {createRoutes} from './routes.mjs';
 import {independentReward} from './survey.mjs';
+import {createRiftStudy} from './rift-study.mjs';
+import {createRiftDesk} from './rift-desk.mjs';
 import {createNavigation} from './navigation.mjs';
 import {instruments} from './instruments.mjs';
 
@@ -97,10 +101,12 @@ function start() {
 
   const prefs = {motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,predict:false};
   let last = 0, paused = false, photo = false, withShip = true, lost = false, disposed = false;
-  let clean = false, dirty = true, resizePending = false;
+  let clean = false, dirty = true, resizePending = false,scanHeld=false;
   const state = sim.snapshot();
   const reentry=createReentry(bodies);
+  const riftStudy=createRiftStudy(backup.storage);
   function syncEvidence(event) {
+    if(riftStudy.refresh(event.key))rift.refresh();
     if (event.key!==null && !event.key?.startsWith('astra:discovery:1:') && !event.key?.startsWith(researchPrefix) &&
         !event.key?.startsWith('astra:arrivals:1:') && event.key!==outpostKey) return;
     dirty=true;
@@ -112,6 +118,7 @@ function start() {
     if(!research.deep.fix && ui.pin==='signal')ui.select(null);
     navigation.refreshEcho();
     if(!panel.open)return;
+    originDesk.refresh();
     if(panel.dataset.section==='book') showBook();
     if(panel.dataset.section==='research') lab.refresh();
     if(panel.dataset.section==='routes') routes.refresh();
@@ -119,6 +126,8 @@ function start() {
     if(panel.dataset.section==='outposts') desk.refresh();
     if(panel.dataset.section==='guide') updateDoor('guide');
   }
+  const echoDrive=createEchoDrive();
+  const echoPose=vehicle=>echoDrive.sample(vehicle,research.has('S1'),prefs.motion);
   const ground = createGroundStage(bodies,rocket,ship);
   // Restore legacy specimens before replaying purchases that need a sample.
   const rover = createRover(bodies,backup.storage,{
@@ -130,6 +139,7 @@ function start() {
   const research = createResearch(discovery,backup.storage,window,undefined,{
     sections:guide.entries,samples:rover.samples,persistent:guide.persistent&&rover.persistent
   });
+  const originDesk=createOriginDesk({research,discovery,state,rover,menu,enterLab,researchBlock});
   const ice=createIceDesk({research,discovery,state,rover,menu,enterLab,researchBlock});
   const strata=createStrataDesk({research,discovery,state,rover,menu});
   const network=research.outposts;
@@ -158,6 +168,7 @@ function start() {
     ui.tell(id ? discovery.name(id)+'　已标记方向' : '已取消标记');
   },discovery,flightLab,research,menu,rover);
   const navigation = createNavigation(bodies,state,ui,menu,discovery,sim,research,flightLab);
+  const rift=createRiftDesk({state,study:riftStudy,navigation,menu});
   const galaxyDesk=createGalacticDesk({state,research,discovery,navigation,menu});
   $('starGalaxy').onclick=()=>menu('galactic');
   const routes=createRoutes(bodies,state,discovery,navigation,menu,research);
@@ -173,7 +184,7 @@ function start() {
     }
     ui.select(id||null);
     sync();
-  },sound,orbitLog);
+  },sound,orbitLog,()=>prefs.motion,originDesk);
   world.scene.add(chart.course,navigation.ring);
 
   const audioUI=createSoundControls(sound,state,rover,ui);
@@ -183,7 +194,7 @@ function start() {
   });
   const coach=createCoach({state,bodies,ui,discovery,menu,release,engage:audioUI.engage,clearDeep:()=>research.deep.select('')});
   const desks=createDesks({backup,reopenSave,flush:saveProgress,
-    persistent:()=>journal.persistent&&research.persistent&&guide.persistent&&rover.persistent&&flightLab.waypoints.persistent,
+    persistent:()=>journal.persistent&&research.persistent&&guide.persistent&&rover.persistent&&flightLab.waypoints.persistent&&riftStudy.persistent,
     summary:()=>'扫描 '+journal.records.length+' · 样本 '+rover.samples.length+' · 设备 '+research.installed.length+
       ' · 前哨 '+network.stations.length+' · 余额 '+research.balance+' TP',
     settings:()=>[quality.tier==='high'?'精细':'流畅',prefs.motion?'镜头动态开':'镜头动态关',
@@ -207,6 +218,7 @@ function start() {
   }
 
   function release() {
+    scanHeld=false;
     input.release();
     roverUI.release();
   }
@@ -322,6 +334,7 @@ function start() {
     menu('research',target==='metals'||target==='diamond'||target==='gold'||target==='ancient'||target==='echo'||target==='micro'||target==='B1'?target:undefined);
   }
   function menu(section,target) {
+    originDesk.close();
     if ((section==='planner'||section==='routes') && rover.state) return;
     if (section!=='atlas' && panel.open && panel.dataset.section==='atlas') {
       chart.close();
@@ -343,8 +356,9 @@ function start() {
     $('guide').querySelector('h1').textContent=opening?.active?'飞行设置':'飞行已暂停';
     $('close').setAttribute('aria-label',opening?.active?'返回主菜单':'继续飞行');
     panel.dataset.section = section;
-    for (const name of ['book','guide','atlas','planner','research','routes','outposts','galactic']) $(name).hidden = name !== section;
+    for (const name of ['book','guide','atlas','planner','research','routes','outposts','galactic','riftDesk']) $(name).hidden = name !== section;
     navigation.show(section,target);
+    if(section==='riftDesk')rift.open();
     if(section==='galactic')galaxyDesk.open(target);
     if(section==='routes')routes.open(target);
     if(section==='outposts')desk.open(target??(network.here||undefined));
@@ -429,7 +443,11 @@ function start() {
   function markers() { research.deep.select('');ui.markers(); sync(); }
   function prediction() { prefs.predict = !prefs.predict; sync(); }
   function handleKey(code) {
-    if (lost || opening?.active || desks.active) return false;
+    if (lost || opening?.active || desks.active || $('rigDesk').open || $('originDesk').open) return false;
+    if (!photo && (code==='Digit3'||code==='Numpad3')) {
+      menu(paused&&panel.dataset.section==='riftDesk'?null:'riftDesk');
+      return true;
+    }
     if (!photo && (code==='Digit2'||code==='Numpad2')) {
       menu(paused&&panel.dataset.section==='galactic'?null:'galactic');
       return true;
@@ -531,6 +549,7 @@ function start() {
     e.preventDefault();
     lost = true;
     desks.close();
+    originDesk.close();
     freeze();
     fallback('图形连接中断，已暂停。恢复后可继续驾驶。');
   });
@@ -574,6 +593,7 @@ function start() {
         const vehicle=rover.step(controls);
         ground.step(vehicle);
         roverUI.step(vehicle);
+        echoPose(vehicle);
         survey.record(vehicle);
       }
       if(!rover.state) finishDock();
@@ -595,6 +615,11 @@ function start() {
       sim.snapshot(state);
       coach.update(command,state.records.length>count);
     }
+    if(command.scan&&!scanHeld&&!rover.state&&!state.focusId&&!previousFocus&&
+       !state.landed&&!state.sliding&&!reentry.phase&&recoveries===state.recoveries&&state.records.length===count){
+      rift.measureInFlight(ui.tell);
+    }
+    scanHeld=command.scan;
     const deliveries=network.step(state.tick-firstTick);
     if(deliveries)ui.tell('跨星系补给已送达'+(deliveries>1?' × '+deliveries:'')+'　·　按 1 查看前哨');
     if (state.recoveryFailed) {
@@ -658,7 +683,15 @@ function start() {
     } else if (canvas.style.opacity) canvas.style.opacity = '';
     const nose = rig.update(pose,dt,prefs.motion,photo);
     pose.gear = navigation.gear(pose.position);
-    ground.update(pose,rig,rover.state,quality.tier,prefs.motion,photo,!photo || withShip);
+    const echo=echoPose(rover.state);
+    ground.update(pose,rig,rover.state,quality.tier,prefs.motion,photo,!photo || withShip,echo);
+    const data=hud.dataset;
+    if(data.rigPhase!==echo.phase){
+      data.rigInstalled=String(echo.installed);
+      data.rigPhase=echo.phase;
+    }
+    if(data.rigOpen!==echo.open.toFixed(3))data.rigOpen=echo.open.toFixed(3);
+    if(data.rigPulse!==echo.pulse.toFixed(3))data.rigPulse=echo.pulse.toFixed(3);
     if (!ground.shared) rocket.root.position.y = prefs.motion && !state.landed ? .034*(1-pose.gear)*Math.sin(state.time*1.9):0;
     pose.scan = !rover.state && command.scan;
     rocket.update(state.time,pose);
@@ -687,6 +720,7 @@ function start() {
     }
     if (!photo) {
       ui.update(state,rover.state?parked:command,nose,reentry.phase);
+      ui.riftMarker(!clean&&!rover.state?navigation.riftTarget:null);
       roverUI.update(state,command);
     }
     flightLab.update(!rover.state && !photo && !clean && !paused && !lost && !opening?.active);
@@ -768,7 +802,7 @@ function start() {
     window.removeEventListener('storage',syncEvidence);
     backup.dispose();
     discovery.dispose();
-    flightLab.dispose();research.dispose();
+    originDesk.close();lab.close();flightLab.dispose();research.dispose();
     chart.course.removeFromParent();
     navigation.dispose(); chart.dispose(); cabin.dispose(); ground.dispose(); rocket.dispose(); sky.dispose(); world.dispose();
     opening?.dispose();
