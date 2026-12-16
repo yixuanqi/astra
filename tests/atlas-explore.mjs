@@ -239,7 +239,17 @@ async function touch(v){
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await step(2);
     };
     const hand={...v,hit:tap};
+    const before=page.viewportSize();
     await resize(v,box,cdp);
+    if((before.width>before.height)!==(box.width>box.height)){
+      const stopped=await state();
+      assert.equal(stopped.paused,'true');
+      assert.equal(stopped.throttle,'0');
+      await step(2);
+      assert.equal((await state()).tick,stopped.tick);
+      await tap('#close');
+      assert.equal((await state()).paused,'false');
+    }
     await tap('#pause');await tap('#map');await record(v,name);
     const paused=await state();
     assert.ok(await page.locator('#panel').evaluate(el=>el.scrollHeight<=el.clientHeight+1));

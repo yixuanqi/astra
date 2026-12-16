@@ -23,6 +23,8 @@ import {createEnergy,deviceMode} from './energy.mjs';
 import {createCabin,createRig} from './camera.mjs';
 import {createAudio} from './audio.mjs';
 import {createSoundControls} from './sound-controls.mjs';
+import {bindLandscape} from './landscape.mjs';
+import {bindInstall} from './install.mjs';
 import {createInput} from './input.mjs';
 import {createJournal} from './journal.mjs';
 import {createDiscovery} from './discovery.mjs';
@@ -198,9 +200,16 @@ function start() {
   world.scene.add(chart.course,navigation.ring);
 
   const audioUI=createSoundControls(sound,state,rover,ui);
+  bindInstall();
+  const landscape=bindLandscape({
+    release,
+    canPause:()=>!paused&&!photo&&!lost&&!opening?.active,
+    pause:()=>menu('guide'),
+    tell:text=>ui.tell(text)
+  });
   const opening=params.get('start')==='flight' ? null : createOpening({
     renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
-    audioUI,prefs,discovery,anchor:journal.anchors.length ? sim.recentSafe() : null,menu,launch,
+    audioUI,prefs,discovery,anchor:journal.anchors.length ? sim.recentSafe() : null,menu,launch,prepareDisplay:landscape.prepare,
   });
   const coach=createCoach({state,bodies,ui,discovery,menu,release,engage:audioUI.engage,clearDeep:()=>research.deep.select('')});
   const desks=createDesks({backup,reopenSave,flush:saveProgress,
@@ -217,13 +226,15 @@ function start() {
     sim.setPaused(false);
     if(!fromSave&&!journal.anchors.length&&!discovery.evidence.length&&!rover.samples.length&&
       !research.installed.length&&!guide.entries.length) coach.begin(true);
+    let restored=true;
     if (fromSave) {
-      const restored=sim.recoverRecent();
+      restored=sim.recoverRecent();
       sim.snapshot(state);
       resetFlight();
       if (!restored) ui.tell('航迹暂不可用　·　已从起点出发');
       if (prefs.motion) canvas.animate([{opacity:0},{opacity:1}],{duration:480,easing:'ease-out'});
     }
+    landscape.launched(restored);
     sync();
     draw(0);
   }
@@ -282,6 +293,7 @@ function start() {
     pressed('shipToggle',withShip);
     pressed('auto',quality.adaptive);
     energy.sync();
+    landscape.motion(prefs.motion);
     hud.dataset.quality = quality.tier;
     $('detail').textContent = '画质 · '+(quality.tier==='high'?'精细':'流畅');
     hud.dataset.paused = paused || photo;
@@ -318,6 +330,7 @@ function start() {
   function closePanel() {
     if(panel.dataset.section==='research')lab.close();
     if(panel.dataset.section==='planner')navigation.show(null);
+    landscape.close();
     panel.close();
     $('instructions').open = false;
     $('energy').open = false;
@@ -363,6 +376,7 @@ function start() {
     if (section!=='book'||target==='ice') strata.close();
     if (section!=='book'||target==='strata') ice.close();
     if (section && section!=='research' && panel.dataset.section==='research') lab.close();
+    if(section && section!=='guide') landscape.reading();
     paused = !!section;
     photo = false;
     if (paused) clean = false;
@@ -462,7 +476,7 @@ function start() {
   function markers() { research.deep.select('');ui.markers(); sync(); }
   function prediction() { prefs.predict = !prefs.predict; sync(); }
   function handleKey(code) {
-    if (lost || opening?.active || desks.active || $('rigDesk').open || $('originDesk').open) return false;
+    if (lost || opening?.active || landscape.open || desks.active || $('rigDesk').open || $('originDesk').open) return false;
     if (!photo && (code==='Digit3'||code==='Numpad3')) {
       menu(paused&&panel.dataset.section==='riftDesk'?null:'riftDesk');
       return true;
@@ -856,6 +870,7 @@ function start() {
     saveProgress();
     if (e.persisted) return;
     disposed = true;
+    landscape.dispose();
     window.removeEventListener('storage',syncEvidence);
     backup.dispose();
     discovery.dispose();

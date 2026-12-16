@@ -93,6 +93,9 @@ try {
   await touch('touchEnd');await step(2);
   assert.equal(await q('.pressed').count(),0);
   await page.setViewportSize({width:390,height:844});await step(3);
+  assert.equal((await state()).paused,'true');
+  await tap('#close');
+  assert.equal((await state()).paused,'false');
   await tap('#flightLabKey');
   assert.equal(await q('#flightLabTabs [data-device="N2"]').getAttribute('aria-pressed'),'true');
   await capture('instrument');

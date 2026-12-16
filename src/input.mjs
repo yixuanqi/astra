@@ -4,42 +4,6 @@ const thrust = new Set(['KeyW','KeyS','KeyA','KeyD','KeyX','KeyZ','Space',
 const keys = new Set([...thrust,'KeyQ','KeyE','KeyF','KeyG',
   'ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
 
-// Only a player gesture requests fullscreen. Keep the ordinary page playable
-// in a restricted iframe and on phones without element fullscreen support.
-function bindFullscreen(release) {
-  const root = document.documentElement;
-  const button = document.getElementById?.('fullscreen');
-  if (!button) return;
-  const notice = document.getElementById('screenNotice');
-  const active = () => (document.fullscreenElement || document.webkitFullscreenElement) === root;
-  function sync() {
-    release();
-    button.setAttribute('aria-pressed',String(active()));
-    button.textContent = active() ? '退出全屏' : '全屏';
-    notice.textContent = '';
-  }
-  function unavailable() {
-    sync();
-    notice.textContent = active() ? '请用浏览器的退出全屏功能。' : '无法全屏，可在当前页面继续驾驶。';
-  }
-  button.onclick = async () => {
-    notice.textContent = '';
-    try {
-      if (active()) {
-        await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-      } else {
-        const request = root.requestFullscreen || root.webkitRequestFullscreen;
-        if (!request || (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false)
-          return unavailable();
-        await request.call(root,{navigationUI:'hide'});
-      }
-    } catch { unavailable(); }
-  };
-  for (const name of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(name,sync);
-  for (const name of ['fullscreenerror','webkitfullscreenerror']) document.addEventListener(name,unavailable);
-  document.getElementById('panel').addEventListener('close',()=>{notice.textContent = '';});
-}
-
 export function createInput(canvas, pad, actions, mode) {
   const keyboard = new Set(), contacts = new Map(), look = new Map();
   const target = [0,0,-1], tapRay = [0,0,-1], {rig} = actions;
@@ -110,7 +74,6 @@ export function createInput(canvas, pad, actions, mode) {
   window.visualViewport?.addEventListener('resize', release);
   window.screen?.orientation?.addEventListener('change', release);
   window.addEventListener('pagehide', release);
-  bindFullscreen(release);
   function separation() {
     const it = look.values(), a = it.next().value, b = it.next().value;
     return Math.hypot(a.x-b.x,a.y-b.y);

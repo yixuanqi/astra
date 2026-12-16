@@ -2,6 +2,8 @@
 
 **后续开发入口**　[路线与当前接力点](40-roadmap.md) · [第一章《一滴海水》与宇宙设定（含剧透）](41-first-drop.md) · [自检矩阵与交接模板](42-agent-checks.md) · [星球扩展与科研平衡规划](52-expansion-plan.md)。下方按版本记录已有模块。
 
+[横屏启航](67-landscape.md) · [开场](../src/opening.mjs)在启航手势内调用[横屏交互](../src/landscape.mjs)。[屏幕控制器](../src/display.mjs)分别跟踪全屏和方向请求。转屏使用原有释放输入与暂停流程，查资料时允许自由旋转。[安装入口](../src/install.mjs)仅监听浏览器安装能力，网页独有[清单](../manifest.webmanifest)和应用图标。离线页与嵌入试玩包保持独立。
+
 [持久在线](66-sustained.md) · [调度与动态分辨率](../src/quality.mjs)只决定绘制时机和像素预算。[主循环](../src/main.mjs)照常读取输入并推进固定步长物理，跳过绘制时也不丢失短按。[采样器](../src/perf-log.mjs)只记录已绘制的飞行帧，分段统计有界。[设置与报告](../src/energy.mjs)在暂停面板生成趋势和本地 JSON，设备偏好独立于存档。
 
 [生命之源](64-origin-of-life.md) · [证据重放](../src/origin.mjs)依赖中心孔的五张图与已确认的跨星参照，车体状态只决定驻车资格和孔位。只有最终判断需要跨星参照。[调查界面](../src/origin-desk.mjs)复用日志和科学档案，显示[两种剖面对齐、取芯区和显微图](../src/origin-art.mjs)。[同页改标](../src/ice-core.mjs)通知关联分支重算，恢复时先处理中心孔再核对派生记录。详见[证据模型](63-origin-evidence.md)。

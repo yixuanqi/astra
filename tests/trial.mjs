@@ -285,6 +285,11 @@ async function embedded(allowed){
     assert.match(log.notice,/无法全屏/);
     await shot(label+'-fallback');
   }
+  await tap('#openScreen');
+  await tap('#installApp');
+  assert.match(await frame.locator('#installNote').innerText(),/单独打开/);
+  await tap('#closeScreen');
+  assert.equal(await frame.locator('#screenOptions').isVisible(),false);
   await tap('#openFeedback');
   await frame.locator('#feedbackInput').fill('旋转之后');
   assert.ok((await frame.locator('#feedbackPreview').inputValue()).includes('旋转之后'));

@@ -93,7 +93,13 @@ function controlBoxes(ids) {
 
 async function layout(name, width, height) {
   const before = await state();
+  const last=page.viewportSize();
   await page.setViewportSize({width,height});
+  if((width>height)!==(last.width>last.height)){
+    await until('paused',true);
+    await page.locator('#close').tap();
+    await until('paused',false);
+  }
   await until('tick',before.tick+4);
   const boxes = await controlBoxes(['pause','stick','boost','cruise','brake','reverse','scan']);
   report.controls[name] = boxes;
@@ -215,6 +221,9 @@ async function touchFlight() {
   assert.equal(await page.locator('.pressed').count(),0);
   assert.equal(await page.locator('#stick i').evaluate(knob=>knob.style.transform),'');
   await touch('touchCancel');
+  await until('paused',true);
+  await page.locator('#close').tap();
+  await until('paused',false);
   await until('tick',after.tick+30);
   assert.equal((await state()).throttle,0);
   await capture('rotated');

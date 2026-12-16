@@ -55,6 +55,32 @@ for(const [name,count,anchors,ledger] of [
   assert.deepEqual(store.db,before);
 });
 
+// Downloaded in the 0.30.1 offline replay after restoring the 0.30.0
+// two-bore case. Screen and power preferences belong to this device.
+test('S1/S2 / v0.30.1 carries both boreholes and the original ledger without device settings',()=>{
+  const text=readFileSync(new URL('fixtures/v0301-solved.json',import.meta.url),'utf8');
+  const file=JSON.parse(text),pace='astra-device-pace-v1',wide='astra-device-landscape-v1';
+  const target=memory([[pace,'eco'],[wide,'off']]);
+  assert.equal(file.version,'0.30.1');
+  assert.equal(Object.keys(file.records).length,96);
+  const view=target.load(text);
+  assert.deepEqual([view.anchors,view.skippedAnchors,view.installed,view.balance],[2,0,11,119]);
+  assert.deepEqual(flags(view),[true,true,3,true]);
+  assert.ok(view.ancientSolved&&view.iceLinked);
+  assert.deepEqual(account(target.play().r),[319,200,119]);
+  const before=new Map(target.db),result=target.backup().exportFile();
+  assert.equal(target.db.get(pace),'eco');
+  assert.equal(target.db.get(wide),'off');
+  assert.equal(JSON.parse(result).version,version);
+  assert.deepEqual(JSON.parse(result).records,file.records);
+  target.load(result);
+  for(const [key,value] of [[pace,'smooth'],[wide,'on']]){
+    const tampered={...file,records:{...file.records,[key]:value}};
+    assert.throws(()=>target.load(JSON.stringify(tampered)));
+    assert.deepEqual(target.db,before);
+  }
+});
+
 function advance(name='linked'){
   const src=memory(),steps=[];
   src.load(prior(name));
@@ -112,7 +138,7 @@ test('S1 / a local comparison can transfer before any water, sand or cross-world
 test('S2 / pre-origin and unknown releases cannot carry even an internally valid prediction or outcome',()=>{
   const target=memory(),b=target.backup();
   for(const text of [advance()[0],advance().at(-1)]){
-    for(const version of ['0.28.0','0.29.0','0.29.1','0.30.2','0.31.0']){
+    for(const version of ['0.28.0','0.29.0','0.29.1','0.30.3','0.31.0']){
       assert.throws(()=>b.preview(JSON.stringify({...JSON.parse(text),version})));
       assert.throws(()=>b.confirm(),/预览/);
     }

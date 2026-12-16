@@ -336,6 +336,9 @@ async function mobile() {
   for (const name of ['portrait','landscape']) {
     if (name === 'landscape') {
       await page.setViewportSize({width:844, height:390});
+      await until('paused','true');
+      await page.locator('#close').tap();
+      await until('paused','false');
       await advance(4);
     }
     const boost = page.locator('#boost');

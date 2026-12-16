@@ -5,6 +5,20 @@ const muteKey='astra:muted:1';
 
 export function createSoundControls(sound,state,rover,ui) {
   const bar=$('listenStart'),button=$('sound');
+  // A missing Web Audio implementation cannot be fixed by another tap.
+  // Keep this local to the current browser, without saving a mute preference.
+  if(!sound.available){
+    const title=$('titleSound');
+    title.disabled=button.disabled=$('mixToggle').disabled=true;
+    button.textContent=title.querySelector('span').textContent='声音不可用';
+    button.title=title.title='当前浏览器缺少游戏音频接口';
+    $('hud').dataset.sound='false';
+    bar.hidden=true;
+    const label=()=>$('resume').textContent=$('opening').hidden?'继续飞行':'返回主菜单';
+    sound.onChange=label;
+    label();
+    return {engage(){},toggle(){ui.tell(button.title)},closeMixer(){}};
+  }
   let muted=false,dismissed=false,failed=false,chime=false;
   try { muted=localStorage.getItem(muteKey)==='1'; } catch { /* Session only. */ }
   function remember(value) {

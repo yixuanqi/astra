@@ -4,7 +4,7 @@
 
 ## 按本轮改动选择检查
 
-在工程根目录执行，命令已更新至 v0.30.1。检查 `git status -sb` 和实际版本，先复现相关现象，再用同一组输入复测。记录原始输出、退出码、失败截图与修复后的结果。如果沿用已有依赖，核对锁文件和实际版本。全新工程使用 Node ≥20、`npm ci` 和 `npx playwright install chromium`。不要运行参考页脚本。
+在工程根目录执行，命令已更新至 v0.30.2。检查 `git status -sb` 和实际版本，先复现相关现象，再用同一组输入复测。记录原始输出、退出码、失败截图与修复后的结果。如果沿用已有依赖，核对锁文件和实际版本。全新工程使用 Node ≥20、`npm ci` 和 `npx playwright install chromium`。不要运行参考页脚本。
 
 | 改动 | 执行方式 | 注意点 |
 | --- | --- | --- |
@@ -21,6 +21,7 @@
 | v0.24.2 | 构建后执行 `npm run test:satellites`、`npm run test:galactic`、`npm run test:atlas`，另查星系、野外、前哨、移动端与备份 | 三处远航从新档获取星光，实飞、着陆、转场、九处配对、缺证、错误解释、归档与重载。验收气态母星仍只能环绕，旧档到访不会赠送证据或 TP。见[巨行星的旅伴](51-satellites.md)。 |
 | v0.24.3 | `npm run workshop:budget`，通用构建后运行 `npm run test:workshop-ledger` 与 `npm run test:workshop-backup`，再按下方 W 组跑各项 | 对照[工坊报告](53-workshop.md)核实历史入口、三条航线、双页科研舱、离线旧版原档和仅测试使用的配置。新增两项浏览器回放已注册到 verify 与 Actions。 |
 | v0.25.0 | 构建后执行 `npm run test:ancient` 和下方 N、A、S 对应专项 | 四份旧档重载、双站交点边界、手动启航、错误参照、撤证与离线触控。见[远古回声](54-ancient-echo.md)。已注册到 verify 和 Actions。 |
+| v0.30.2 | 构建后执行 `npm run test:landscape`、`npm run test:install`、`npm run test:mobile`，保留 `welcome`、`journey`、`piloting`、`power`、`workshop-backup` 26 份与 `trial` | 见[横屏启航](67-landscape.md)及下方 A4～A6。横屏与安装回放已列入 verify 和 Actions。另用支持安装的本机 Chromium 跑 `npm run test:install-profile`，使用全新临时配置验证真实安装邀请已被延后。可用 Playwright WebKit 时再跑 `npm run test:landscape-webkit`，核对竖屏与横屏、无音频接口、主屏幕引导、实际帧缓冲和恢复驾驶。授权弹窗、系统转向和实际主屏幕启动另记。 |
 | v0.30.1 | 构建后执行 `npm run test:power`、`test:mobile`、`test:recovery`、`test:visual` 与 25 份跨版备份回放，保留 verify、物理成本、原长测和下方 M 组 | [持久在线](66-sustained.md) 的短回放已注册在 verify 与 Actions。长测需闲置硬件。实际功耗只在手机单独记录。 |
 | v0.30.0 | 构建后运行 `npm run test:origin`。对照三份 v0.29.0 实飞备份，另跑 `test:workshop-backup` 的 24 份跨版档。保留章节、探测车与飞行回归 | 见[两孔证据模型](63-origin-evidence.md)与[实飞验收](64-origin-of-life.md)。已登记 verify 和 Actions。 |
 | v0.29.0 | 构建后运行 `npm run test:echo-rig` 和 `npm run test:echo-rig-light`。加入 v0.28.0 三份真实存档，重跑 `npm run test:workshop-backup` 与旧回归 | 见[星际工坊](62-stellar-workshop.md)和[收纳间隙](61-echo-rig.md)。两项专项已登记 verify 和 Actions。 |
@@ -47,6 +48,9 @@
 | A1 | 新档分别尝试跟随、直接跳过、重看。另从有安全点的旧档继续。中途切换暂停、星图和科研舱。 | 不依赖完成教学即可自由转向、制动、跳过目的地。返回驾驶后无残留按键、误点火和重复引导。旧档位置、记录和进度一致。 |
 | A2 | 键鼠桌面和模拟触控各跑一遍。覆盖 390×844、844×390、640×320，含摇杆与推进同时按下时旋转、双指变焦、切后台再恢复。 | 旋转后旧触点释放，推进归零，无卡住的摇杆。按钮可点击，星图、科研、备份面板的主要动作和关闭入口均能触达。记录关键帧截图。 |
 | A3 | 在可用的 Android Chrome、iPhone Safari 上检查横竖屏切换、安全区、地址栏、全屏进退、拒绝全屏、弱化动态和静音。完成一次扫描或着陆，再进星图。 | 文本和控件无遮挡，普通页面可继续操作。记录设备、系统、浏览器、视口、DPR、画质、运行时长、帧率和异常。无设备写未测，禁止把模拟回放当真机数据。 |
+| A4 | 新档与 v0.30.1 安全点各点一次启航，另试关开关后重载、拒绝全屏、仅拒绝锁定、延迟完成、切后台、手动退出、独立窗口。 | 标题日志不请求全屏。系统稍后自动转向时无重复暂停。玩家接管后转屏释放触点并暂停，继续前物理不推进。进入档案解除锁定，竖屏可以复查。 |
+| A5 | 320×568、390×844、640×320、844×390 模拟异形安全区，交换左右内边距。地址栏收展，模拟旧式 iOS 先通知后改变宽高。 | 标题、启航开关、日志、全屏、安装与关闭入口能点到。未获授权时仍能驾驶。方向提示按视口更新，同向改高度不误暂停。 |
+| A6 | 子路径清单与图标、安装提示接受或取消、拒绝、缺接口、嵌入、独立模式、离线包。再按[真机步骤](67-landscape.md#真机验收步骤)安装和重开。 | 未经点击不弹安装。取消后可重试，不误报安装。独立窗口可竖屏。无效入口有解释。检查跨入口备份、应用图标、更新版本，模拟值与系统实测分开。 |
 
 ## S　旧档与单份备份
 
@@ -92,6 +96,7 @@
 | v0.24.3 星球工坊 | W1～W5、A1～A2、S1～S3，保留忽略全部支线的飞行档 | `workshop-ledger`、`workshop-backup`、`satellites`、`galactic`、`atlas`、`research`、`field`、`rover`、`outposts`、`voyage`、`gloam`、`welcome`、`persistence`、`mobile` |
 | v0.25.0 远古回声 | N1～N6、A1～A2、S1～S3。四种旧记录起步，含先预测后重载、无预测先采样、错误参照和重测 | `deep`、`echo`、`strata`、`micro`、`ice`、`research`、`field`、`rover`、`welcome`、`persistence`、`mobile`、`ancient`。区分原档实飞和隔离安全点定位 |
 | v0.26.0 黄金世界及后续新天体 | W1～W9、A1～A3、S1～S3、R1～R2。旧世界调查不受影响 | 复跑星球工坊全部专项，另加 `systems`、`survey`、`landmarks`、`recovery`、`piloting`、`visual`、`mechanical`、`music`、`trial`、`performance`，并新增目标天体的完整回放 |
+| v0.30.2 横屏启航 | A1～A6、S1～S3、M0、R1～R2，延续 M1～M3、R5 的手机与性能验收 | 核对旧档、单页、试玩包与网页的不同入口。分开记录浏览器实际全屏和模拟系统授权。 |
 | v0.30.1 持久在线 | M0～M3、A1～A3、S1～S3、R5 | 保留 N1～N7、W1～W14，复核屏幕刷新率与实际绘制、旧档重导、真机与模拟边界 |
 | v0.30.0 生命之源 | N1～N7、W1～W14、A1～A3、S1～S3、R1～R2 | 新增 `origin`，保留前面版本实飞、存档、浏览器、移动及闲置性能检查 |
 | v0.29.0 星际工坊 | W13～W14、W1～W12、A1～A3、S1～S3、R1～R2 | 同上一版的实飞、测量、存档和闲置性能。追加 `echo-rig` 与 `echo-rig-light`。 |

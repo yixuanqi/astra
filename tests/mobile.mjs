@@ -77,6 +77,15 @@ async function rotate(name,target) {
   await touch('touchMove',[{...a,x:a.x+20},b]);
   await touch('touchCancel');
   await released();
+  if(name!=='toolbar'){
+    await until('paused',true);
+    const frozen=await state();
+    await shot(name+'-paused');
+    for(const key of ['tick','x','y','z'])assert.equal((await state())[key],frozen[key]);
+    await tap('#close');
+    await until('paused',false);
+    await released();
+  }else assert.equal((await state()).paused,'false','address bar paused the flight');
   await cockpit(name+'-released');
 }
 async function background(){

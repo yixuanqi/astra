@@ -1,3 +1,3 @@
-export const version = '0.30.1';
-export const releaseName = '持久在线';
+export const version = '0.30.2';
+export const releaseName = '横屏启航';
 export const release = 'v'+version+'「'+releaseName+'」';

@@ -362,6 +362,9 @@ async function touch() {
   await page.setViewportSize({width:844,height:390});
   await page.waitForFunction(()=>innerWidth===844 && innerHeight===390);
   await frames();
+  assert.equal(await page.locator('#hud').getAttribute('data-paused'),'true');
+  await click('close');await frames();
+  assert.equal(await page.locator('#hud').getAttribute('data-paused'),'false');
   await capture('landscape');await button('burn');await button('boost');await click('abort');
   await page.close();
 }

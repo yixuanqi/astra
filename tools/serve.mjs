@@ -5,7 +5,11 @@ import {extname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build, dist, publicFiles} from './build.mjs';
 
-const types = {'.html':'text/html', '.mjs':'text/javascript', '.js':'text/javascript', '.css':'text/css'};
+const types = {
+  '.html':'text/html; charset=utf-8', '.mjs':'text/javascript; charset=utf-8',
+  '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
+  '.webmanifest':'application/manifest+json', '.png':'image/png', '.mp3':'audio/mpeg'
+};
 const mounts = ['/PhotoGallery/astra/', '/astra/', '/'];
 
 async function serve(req, res) {
@@ -23,7 +27,7 @@ async function serve(req, res) {
   try {
     const data = await readFile(join(dist, file));
     res.writeHead(200, {
-      'Content-Type': extname(file)==='.mp3' ? 'audio/mpeg' : (types[extname(file)] ?? 'text/plain') + '; charset=utf-8',
+      'Content-Type': types[extname(file)] ?? 'text/plain; charset=utf-8',
       'Content-Length': data.length,
       'Cache-Control':'no-store',
     });

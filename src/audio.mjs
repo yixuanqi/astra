@@ -31,6 +31,8 @@ export function createVolumes(storage=()=>localStorage) {
 
 // Loading a preference must never start a context or download a score.
 export function createAudio(bodies) {
+  const Context=globalThis.AudioContext??globalThis.webkitAudioContext;
+  const available=typeof Context?.prototype?.createStereoPanner==='function';
   const mix=createVolumes(),buses={},live=new Set();
   let ctx,master,music,cabin,mechanics,air,source,pan,lanes,surface,focus;
   let gearLevel=1,enabled=false,paused=false,disposed=false,freezeAtEnd;
@@ -50,7 +52,7 @@ export function createAudio(bodies) {
     return {hz:oscillator.frequency,level:volume.gain};
   }
   function initialize() {
-    ctx=new AudioContext();
+    ctx=new Context();
     ctx.onstatechange=()=>{if(!disposed) notify();};
     master=track(ctx.createGain());
     master.gain.value=0;
@@ -136,7 +138,7 @@ export function createAudio(bodies) {
     clock.stop(now+length+.01);
   }
   function setEnabled(on,state,rover) {
-    if (disposed || (!on && !enabled)) return;
+    if (!available || disposed || (!on && !enabled)) return;
     if (!ctx) initialize();
     // Sample before the first input reaches physics. Otherwise the detector
     // sees a running engine on its first frame and misses the ignition.
@@ -282,7 +284,7 @@ export function createAudio(bodies) {
       if (enabled && !paused && !disposed && ctx.state==='running' && mix.values.music>0)
         music.preview(introId);
     },
-    setEnabled,update,setVolume,get volumes(){return {...mix.values};},
+    available,setEnabled,update,setVolume,get volumes(){return {...mix.values};},
     set onChange(listener){notify=listener;},
     get paused(){return paused;},
     get enabled(){return enabled;},

@@ -7,7 +7,7 @@ const duration=9,launchDuration=1.1;
 // A moving observer in the real world and a second, short-range camera
 // for the same rocket used in flight. Neither owns a second scene or model.
 export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
-  audioUI,prefs,discovery,anchor,menu,launch}) {
+  audioUI,prefs,discovery,anchor,menu,launch,prepareDisplay}) {
   const root=$('opening'),nav=$('titleNav'),skip=$('skipIntro'),panel=$('panel');
   const camera=new T.PerspectiveCamera(54,1,.02,8000);
   const portrait=new T.PerspectiveCamera(39,1,.1,120);
@@ -25,7 +25,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     start.querySelector('span').textContent='从起点出发';
   }
   const choices=Array.from(nav.querySelectorAll('button:not([hidden])'));
-  const buttons=[...choices,$('titleSound'),$('replayIntro')];
+  const buttons=[...choices,$('titleSound'),$('replayIntro')].filter(button=>!button.disabled);
   function highlight(button) {
     if (!choices.includes(button)) return;
     selected=button;
@@ -54,6 +54,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     if (stage!=='menu') return;
     returning=fromSave;
     audioUI.engage(e);
+    prepareDisplay();
     show('enter');
     document.activeElement?.blur();
   }
@@ -81,6 +82,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
   function keyboard(e) {
     if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
     if (panel.open) return;
+    if (e.target===$('wideStart') && ['Enter','Space'].includes(e.code)) return;
     e.stopImmediatePropagation();
     if (e.repeat || stage==='enter') {e.preventDefault();return;}
     if (['ArrowUp','ArrowDown','Enter','Space'].includes(e.code) && e.target!==skip) acceptEarlyChoice();

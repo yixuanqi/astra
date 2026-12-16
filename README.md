@@ -1,10 +1,18 @@
-# ASTRA · 星海漫游　v0.30.1「持久在线」
+# ASTRA · 星海漫游　v0.30.2「横屏启航」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十九个天体共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## 横屏启航
+
+手机上可竖屏打开「观测日志」，翻看以前的调查。想驾驶时横握手机，点「开始探索」或「继续航行」。支持的触屏浏览器会按标题页开关尝试全屏与横屏锁定。关掉开关后，仍可从齿轮菜单手动全屏。
+
+打开日志或科研舱会解除游戏的方向锁。驾驶中主动转屏会松开旧触点并暂停，握稳后点继续。需要手动解锁或安装时，在「飞行设置 → 屏幕与安装」操作。iPhone 在 Safari 用分享菜单添加到主屏幕。换入口前建议导出存档，独立窗口启动仍需联网。
+
+[横屏图解、iOS 操作与实测记录](docs/67-landscape.md) · [单份备份](docs/44-backup.md) · [当前版本与上线状态](docs/40-roadmap.md)
 
 ## 续航与性能
 
@@ -308,6 +316,8 @@ npm run verify
 ```
 
 [远古回声](docs/54-ancient-echo.md)记录了预测和近场复测的证据规则。构建后运行 `npm run test:ancient`，验证四种旧档、实飞、离线触控及撤证。
+
+构建后执行 `npm run test:landscape`、`npm run test:install` 和 `npm run test:mobile`，分别回放横屏启航、安装与原有触控。支持安装的本机 Chrome 另跑 `npm run test:install-profile`，仅检查安装资格与邀请，使用临时配置。装有 Playwright WebKit 时再用 `npm run test:landscape-webkit` 检查第二种浏览器内核。系统安装弹窗、方向锁授权、手机温升和实际握持手感另做真机验收。
 
 构建后执行 `npm run test:origin`，测试未发现时跳过、三份原版旧档、旁孔实车停车、显微取证、两孔对齐、触控及跨页撤证。见[证据模型](docs/63-origin-evidence.md)。
 

@@ -238,7 +238,7 @@ function replay(data,source=version){
 function decode(text){
   check(typeof text==='string'&&size(text)<=backupLimit,'请选择不超过 2 MiB 的 ASTRA 备份。');
   const file=parse(text);
-  check(file?.format==='astra-save'&&file.schema===1&&[...beforeOrigin,'0.30.0',version].includes(file.version),
+  check(file?.format==='astra-save'&&file.schema===1&&[...beforeOrigin,'0.30.0','0.30.1',version].includes(file.version),
     '不支持此备份格式或版本。');
   check(file.layoutId===layoutId&&file.seed===sector.seed,'这份备份的宇宙布局或种子不匹配。');
   check(Object.keys(file).every(k=>['format','schema','version','createdAt','layoutId','seed','records'].includes(k)));

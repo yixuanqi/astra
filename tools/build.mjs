@@ -6,12 +6,26 @@ import {soundtrackFiles} from '../src/music-score.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 export const dist = join(root, 'dist');
 
+// The installable web app needs a stable top-level URL. Keep these resources
+// out of the self-contained document and the embedded trial package.
+export const installFiles=new Set([
+  'manifest.webmanifest','icons/astra-180.png','icons/astra-192.png',
+  'icons/astra-512.png','icons/astra-maskable-512.png'
+]);
+export function withoutInstallMetadata(html){
+  const result=html.replace(/  <!-- web-install -->[\s\S]*?<!-- \/web-install -->\r?\n/,'');
+  if(result===html || result.includes('rel="manifest"'))throw Error('Expected web install metadata');
+  return result;
+}
+
 // Shared allow-list for the distributable and preview server. Never publish
 // the archived HTML, repository metadata, test fixtures or browser reports.
 const assets = new Map([
   ...soundtrackFiles.map(path => [path, path]),
+  ...Array.from(installFiles,path=>[path,path]),
   ...['index.html', 'src/version.mjs', 'src/welcome.css', 'src/welcome.mjs', 'src/backup.mjs', 'src/style.css', 'src/main.mjs', 'src/opening.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/reentry.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs','src/workshop.mjs','src/satellite-data.mjs',
     'src/world.mjs', 'src/starlanes.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs', 'src/perf-log.mjs', 'src/energy.mjs', 'src/energy.css',
+    'src/display.mjs', 'src/landscape.mjs', 'src/landscape.css', 'src/install.mjs',
     'src/instruments.mjs', 'src/audio.mjs', 'src/audio-focus.mjs', 'src/lane-audio.mjs', 'src/surface-audio.mjs', 'src/sound-controls.mjs', 'src/foley.mjs', 'src/mechanical-motion.mjs', 'src/vehicle-motion.mjs', 'src/mechanics.mjs',
     'src/music-score.mjs', 'src/envelope.mjs', 'src/music-director.mjs', 'src/music.mjs', 'src/music-bank.mjs', 'src/journal.mjs', 'src/chart.mjs',
     'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/field-guide.mjs', 'src/ground.mjs', 'src/bay.mjs', 'src/buggy.mjs', 'src/echo-rig.mjs', 'src/echo-drive.mjs', 'src/rig-desk.mjs', 'src/rig.css', 'src/terrain.mjs', 'src/relief.mjs','src/cube-sphere.mjs', 'src/landforms.mjs',
@@ -51,7 +65,7 @@ export function build() {
     throw new Error('index.html must map three to ./vendor/three.module.min.js');
   }
   rmSync(dist, {force:true, recursive:true});
-  for (const folder of ['src', 'vendor', 'music', 'listen']) mkdirSync(join(dist, folder), {recursive:true});
+  for (const folder of ['src', 'vendor', 'music', 'listen', 'icons']) mkdirSync(join(dist, folder), {recursive:true});
   for (const [target, source] of assets) copyFileSync(join(root, source), join(dist, target));
   // The recordings belong only to the listening page. Embed them there
   // so chapter seeking works even on static hosts without byte ranges.

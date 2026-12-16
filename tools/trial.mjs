@@ -7,7 +7,7 @@ import {join,resolve} from 'node:path';
 import {buffer} from 'node:stream/consumers';
 import {fileURLToPath} from 'node:url';
 import {yazl} from 'playwright-core/lib/zipBundle';
-import {dist,publicFiles} from './build.mjs';
+import {dist,publicFiles,installFiles,withoutInstallMetadata} from './build.mjs';
 import {version,release} from '../src/version.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -19,6 +19,7 @@ export const digest=data=>createHash('sha256').update(data).digest('hex');
 export function trialFiles(){
   const files=new Map();
   for(const source of [...publicFiles].sort()){
+    if(installFiles.has(source))continue;
     assert.match(source,/^(index\.html|listen\/index\.html|vendor\/(LICENSE|three\.module\.min\.js)|src\/[\w-]+\.(css|mjs)|music\/[\w-]+\.mp3)$/);
     // On a static game host, directory URLs can be forbidden. Use explicit
     // filenames and the widely mapped .js suffix for ES modules in this ZIP.
@@ -29,7 +30,7 @@ export function trialFiles(){
         .replace(/(["']\.\.?\/[\w./-]+)\.mjs(?=["'])/g,'$1.js')
         .replace('href="./listen/"','href="./listen/index.html"')
         .replace('href="../"','href="../index.html"');
-      data=Buffer.from(code);
+      data=Buffer.from(source==='index.html'?withoutInstallMetadata(code):code);
     }
     assert.ok(name.length<=240 && !files.has(name),name);
     assert.ok(data.length>0 && data.length<=200_000_000,name);

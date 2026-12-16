@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#060912">
+  <!-- web-install -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/astra-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ASTRA">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- /web-install -->
   <title>ASTRA · 星海漫游</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath fill='%23ffcc80' d='M15 0Q16 14 30 15Q16 16 15 30Q14 16 0 15Q14 14 15 0'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./src/style.css">
@@ -30,6 +38,7 @@
   <link rel="stylesheet" href="./src/gold.css">
   <link rel="stylesheet" href="./src/satellite.css">
   <link rel="stylesheet" href="./src/rift.css">
+  <link rel="stylesheet" href="./src/landscape.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -65,6 +74,14 @@
           飞行设置
         </button>
       </nav>
+    </div>
+    <div id="wideHint" hidden>
+      <svg class="tiltPhone" viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M4 19A16 16 0 0 1 20 3m-3.5-2L20 3l-3.5 3.5M36 21a16 16 0 0 1-16 16m3.5 2L20 37l3.5-3.5"/>
+          <g><rect x="7" y="12" width="26" height="16" rx="3"/><path d="M29.5 18v4m-16-1 7-4-2 6-1.4-2.6z"/></g>
+        </svg>
+      <label for="wideStart"><b id="wideLabel"></b><span id="wideSub"></span></label>
+      <button id="wideStart" role="switch" aria-checked="true" aria-label="启航时尝试全屏横向"></button>
     </div>
     <div id="titleTools">
       <button id="titleSound" aria-pressed="false">
@@ -391,6 +408,7 @@
         <button id="openSave">存档备份</button>
         <button id="openFeedback">玩家反馈</button>
         <button id="fullscreen" aria-pressed="false">全屏</button>
+        <button id="openScreen" aria-haspopup="dialog" aria-controls="screenOptions">屏幕与安装</button>
       </nav>
       <p id="screenNotice" role="status"></p>
       <div id="guideDetails">
@@ -550,6 +568,29 @@
         </div>
         <small>仅演示机构，不记录数据</small>
         <p class="rigUse">安装后放车，按 G 或点「回声测绘」。在沧蓝星需先驶入海面。</p>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="screenOptions" aria-labelledby="screenTitle">
+    <header><h1 id="screenTitle">屏幕与安装</h1><button id="closeScreen" aria-label="关闭屏幕与安装">×</button></header>
+    <div id="screenBody">
+      <section id="steerWide">
+        <h2><svg class="tiltPhone" viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M4 19A16 16 0 0 1 20 3m-3.5-2L20 3l-3.5 3.5M36 21a16 16 0 0 1-16 16m3.5 2L20 37l3.5-3.5"/>
+          <g><rect x="7" y="12" width="26" height="16" rx="3"/><path d="M29.5 18v4m-16-1 7-4-2 6-1.4-2.6z"/></g>
+        </svg><span id="displayState">横屏驾驶</span></h2>
+        <p id="turnHelp"></p>
+        <div class="screenActions">
+          <button id="enterWide">全屏横向</button>
+          <button id="releaseWide">自由旋转</button>
+        </div>
+        <p id="screenResult" role="status"></p>
+      </section>
+      <section>
+        <h2><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 4H6a3 3 0 0 0-3 3v18a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3h-5M16 2v17m-6-6 6 6 6-6M10 23h12"/></svg>从主屏幕打开</h2>
+        <p id="installHelp">从主屏幕启动需联网。不同入口的存档可能独立，建议先导出备份。</p>
+        <button id="installApp">安装到主屏幕</button>
+        <p id="installNote" role="status" hidden></p>
       </section>
     </div>
   </dialog>

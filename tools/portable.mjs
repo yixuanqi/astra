@@ -2,7 +2,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 import {soundtrackFiles} from '../src/music-score.mjs';
-import {dist, publicFiles} from './build.mjs';
+import {dist, publicFiles, withoutInstallMetadata} from './build.mjs';
 
 function read(path) {
   const file = posix.normalize(path);
@@ -10,7 +10,7 @@ function read(path) {
   return readFileSync(join(dist, file), 'utf8');
 }
 const asModule = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-const html = read('index.html');
+const html = withoutInstallMetadata(read('index.html'));
 const styles = /<link rel="stylesheet" href="([^"]+)">/g;
 const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
 const entry = html.match(/<script type="module" src="([^"]+)"><\/script>/);
