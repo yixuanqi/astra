@@ -505,8 +505,8 @@ export function createGroundStage(bodies,rocket,ship){
     rim.color.set(submerged?0xa2f8ec:body.id==='amber'?0xffa54a:body.id==='prism'?0xce95ff:body.id==='ochre'?0xffbd89:0x95d9ff);
     if(body.satellite){
       const profile=workshop.profile(body.id);
-      sun.color.set(profile==='gold'?0xfff2d4:profile==='rime'?0xe6faff:profile==='kiln'?0xffd8b4:0xffebc6);
-      rim.color.set(profile==='gold'?0xffbb59:profile==='rime'?0x64dbff:profile==='kiln'?0xff814f:0xe9b781);
+      sun.color.set(profile==='diamond'?0xeffbff:profile==='gold'?0xfff2d4:profile==='rime'?0xe6faff:profile==='kiln'?0xffd8b4:0xffebc6);
+      rim.color.set(profile==='diamond'?0xb68bff:profile==='gold'?0xffbb59:profile==='rime'?0x64dbff:profile==='kiln'?0xff814f:0xe9b781);
     }else if(body.system==='gloam'){
       sun.color.set(body.id==='brine'?0xd7fff5:body.id==='dune'?0xffd3ab:0xffc8a9);
       rim.color.set(body.id==='brine'?0x69f5d9:body.id==='dune'?0xff854c:0xff4739);

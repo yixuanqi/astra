@@ -23,11 +23,11 @@ function vector(actual,expected,where){
 test('W1: v0.24.2 ports, target order, identifiers and physical parameters',()=>{
   assert.equal(layoutId,old.layoutId);
   assert.equal(sector.seed,old.seed);
-  const additions=id=>id==='gx04'?['gold']:[];
+  const additions=id=>({gx04:['gold'],gx05:['diamond']})[id]??[];
   assert.deepEqual(flightSystems.map(s=>[s.id,s.position,s.planet,s.planets,localTargets(s)]),
     old.systems.map(([id,p,planet,planets,local])=>[id,p,planet,planets,[...local,...additions(id)]]));
   const discovery=createDiscovery(flightGalaxy,()=>null,{});
-  assert.deepEqual(flightGalaxy.map(b=>b.id),[...old.bodies.map(([id])=>id),'gold']);
+  assert.deepEqual(flightGalaxy.map(b=>b.id),[...old.bodies.map(([id])=>id),'gold','diamond']);
   for(const [id,code,name,kind,system,parent,light,axis,position,radius,mu,range,orbit,surface,hazard] of old.bodies){
     const b=flightGalaxy.find(b=>b.id===id),c=capability(b);
     assert.deepEqual([discovery.code(id),b.name,b.kind,b.system??null,b.parent??null,b.lightFrom??null],
@@ -39,8 +39,9 @@ test('W1: v0.24.2 ports, target order, identifiers and physical parameters',()=>
 });
 
 test('W1: v0.24.2 landmarks retain their normals, terrain and sample properties',()=>{
-  assert.equal(allFieldSites.length,old.sites.length+3);
+  assert.equal(allFieldSites.length,old.sites.length+6);
   assert.deepEqual(allFieldSites.filter(s=>s.id==='gold').map(s=>s.key),['gold:2','gold:3','gold:4']);
+  assert.deepEqual(allFieldSites.filter(s=>s.id==='diamond').map(s=>s.key),['diamond:2','diamond:3','diamond:4']);
   for(const [key,code,name,resource,normal,value,zone,water,site,material,metrics] of old.sites){
     const point=allFieldSites.find(s=>s.key===key);
     assert.ok(point,key);

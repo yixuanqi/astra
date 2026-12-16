@@ -319,7 +319,7 @@ function start() {
   function enterLab(target){
     const reason=researchBlock();
     if(reason){ui.tell(reason);return}
-    menu('research',target==='gold'||target==='ancient'||target==='echo'||target==='micro'||target==='B1'?target:undefined);
+    menu('research',target==='metals'||target==='diamond'||target==='gold'||target==='ancient'||target==='echo'||target==='micro'||target==='B1'?target:undefined);
   }
   function menu(section,target) {
     if ((section==='planner'||section==='routes') && rover.state) return;
@@ -481,7 +481,7 @@ function start() {
   $('guideOutposts').onclick=$('bookOutposts').onclick=()=>menu('outposts');
   $('log').onclick = ()=>menu('book');
   $('guideLab').onclick=$('bookLab').onclick=enterLab;
-  $('logGold').onclick=()=>enterLab('gold');
+  $('logGold').onclick=()=>enterLab('metals');
   $('logAncient').onclick=()=>enterLab('ancient');
   $('logMicro').onclick=()=>enterLab('micro');
   $('skyCase').onclick=$('logCase').onclick=()=>enterLab('echo');
@@ -583,7 +583,7 @@ function start() {
         const core=rover.state.fieldSample!==previousField?rover.state.fieldSample:null;
         const gain=(sample?discovery.sample(sample):0)+(core?.points??0);
         const next=!core?'':!core.paired?' · 按 N 配对剖面':
-          core.site.id==='gold'?' · 已配对 · 回舱按 K → 科学档案 → 物质与引力':core.site.id==='ochre'?
+          core.site.id==='diamond'?' · 已配对 · 回舱按 K → 科学档案 → 晶光之境':core.site.id==='gold'?' · 已配对 · 回舱按 K → 科学档案 → 物质与引力':core.site.id==='ochre'?
           ' · 停稳按 L 复查岩层':core.site.key==='drift:4'?' · 停稳按 L 分层取芯':!core.site.code||research.has(core.site.code)?
           ' · 地标已配对 · 按 1 建站':' · 按 1 建站 · 回舱按 K 研究 '+core.site.code;
         ui.tell('已采集 '+[core?.site.resource,sample?.material].filter(Boolean).join('、')+

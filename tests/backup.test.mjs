@@ -342,7 +342,7 @@ test('N4/S1 / control and sand alone need no water sample, B1 first award or geo
 test('N4/S1 / all six particles per surface stay linked to one first reading even off the rover shelf',async()=>{
   const source=rockLedger(),{d,r}=play(source.open());
   const planets=[...new Set(allFieldSites.map(s=>s.id))];
-  for(const id of planets)assert.equal(d.sample({id,tick:119,normal:[0,0,1]}),id==='gold'?0:5);
+  for(const id of planets)assert.equal(d.sample({id,tick:119,normal:[0,0,1]}),['gold','diamond'].includes(id)?0:5);
   assert.ok(await r.install('B1'));
   const before=r.balance;
   for(const s of d.evidence.filter(e=>e.type==='sample')){

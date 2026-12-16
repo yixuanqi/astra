@@ -196,6 +196,7 @@ export function grain(sample,i) {
   const ice=sample.id==='drift'||sample.id==='prism'||workshop.profile(sample.id)==='rime';
   const shape=(i+Number(sample.key.split(':').at(-1)))%3;
   const mineral={
+    diamond:['分散微粒','平行片纹','透明长柱'],
     gold:['棱面碎粒','卷边薄片','晶面条痕'],
     kiln:['玻璃断口','焊结层纹','尖角岩屑'],shoal:['细粉团聚体','细粒包层','棱角碎砾'],
     amber:['透亮砂粒','风蚀薄片','盐晶解理'],ochre:['棱角碎屑','平行薄层','柱状晶粒'],

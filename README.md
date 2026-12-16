@@ -1,10 +1,18 @@
-# ASTRA · 星海漫游　v0.26.0「黄金世界」
+# ASTRA · 星海漫游　v0.27.0「晶光之境」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
-驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十八个天体共享同一片连续空间，扫描全部可跳过。
+驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十九个天体共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## 晶光之境
+
+在素问星系夜汐星附近，转动视角追踪两道错开的亮纹。穿过棱镜林，沿雾晶谷的坡面驶下，或在解理崖踩一脚刹车。哪里能找到第二块和棱柱一样透光的断面？
+
+停稳后按 **E** 放车，在同一地标按住 **F** 取样，按 **N** 记录剖面。三处顺序不限。回舱后打开 **K → 科学档案 → 晶光之境**。切换光源角度，再点地名观察光路。亮斑有多宽？穿入薄片时，光束朝哪个方向偏了？可用表格核对，无需分辨颜色或购买仪器。已经装上 E1 或 D1 的玩家还可以复用它们做独立测量。
+
+本地版的发现条件、读数与回放见[调查报告](docs/58-crystal-light.md)和[飞行验收](docs/57-crystal-flight.md)。线上链接以实际部署版本为准。
 
 ## 黄金世界
 
@@ -90,7 +98,7 @@
 
 ## 星际前哨
 
-在任一地标放下探测车，按住 **F** 采集，按 **N** 测地形。记录配对后，在当地按 **1** 部署科研站。再次飞回来，能在原地看到穹顶、天线和采掘机。十二颗可着陆天体共有 36 处可选站址。
+在任一地标放下探测车，按住 **F** 采集，按 **N** 测地形。记录配对后，在当地按 **1** 部署科研站。再次飞回来，能在原地看到穹顶、天线和采掘机。十三颗可着陆天体共有 39 处可选站址。
 
 飞往另一个星系建第二座站，再按 **1**，选发货站和收货站即可补给。第一批两份外来资源正好够收货站升级和完成联合研究。按 **K → 科学档案** 查看两地剖面。关闭面板后生产和运输继续，退出游戏期间暂停。
 
@@ -275,7 +283,9 @@ npm run verify
 
 [远古回声](docs/54-ancient-echo.md)记录了预测和近场复测的证据规则。构建后运行 `npm run test:ancient`，验证四种旧档、实飞、离线触控及撤证。
 
-开发新地貌前可参考[星球工坊](docs/53-workshop.md)。运行 `npm run workshop:budget`，打开 `reports/workshop-budget.html` 对照十种探索顺序的收支。金曜星正式收入和旧版候选规则分开显示。构建后用 `npm run test:workshop-ledger` 核对双页首测和正式包，用 `npm run test:workshop-backup` 核对十份旧档的离线导入。`npm run test:gold` 覆盖金曜星新档实飞和回访，`npm run test:gold-light` 单独对照逆光、触地和车辙。完成实飞后运行 `npm run gold:review`，可在 `reports/gold-review.html` 调整起始余额和仪器价格，对照正式收支。
+构建后用 `npm run test:diamond` 回放钻石星发现、跳过、两端实飞和触控，用 `npm run test:diamond-light` 对照三地标在高低画质下的折射和逆光。前者可拆成 diamond-visibility、diamond-web 和 diamond-offline 三组。重跑完整回放后用 `npm run diamond:review` 生成 `reports/diamond-review.html`，可逐笔查看两条路线的科研支出并试算不同价格。
+
+开发新地貌前可参考[星球工坊](docs/53-workshop.md)。运行 `npm run workshop:budget`，打开 `reports/workshop-budget.html` 对照十种探索顺序的收支。钻石星、金曜星的正式收入和旧版候选规则分开显示。构建后用 `npm run test:workshop-ledger` 核对双页首测和正式包，用 `npm run test:workshop-backup` 核对十份旧档的离线导入。`npm run test:gold` 覆盖金曜星新档实飞和回访，`npm run test:gold-light` 单独对照逆光、触地和车辙。完成实飞后运行 `npm run gold:review`，可在 `reports/gold-review.html` 调整起始余额和仪器价格，对照正式收支。
 
 完成构建后，`npm run test:ice` 回放分层取芯、B1 复查、层位判断、跨星比对和旋转触控，`npm run test:micro` 回放显微复查、明暗场对照、叠片和缺证判断，`npm run test:strata` 回放赭岩星现场调查和跨页撤证，`npm run test:echo` 回放缺证、旧档、跨页、触控和近场半径边界，`npm run test:welcome` 回放新档和旧档、反馈与跨站迁移，`npm run test:mobile` 检查多指操作、安全区和全屏，`npm run test:trial` 验证解压后的网页试玩包和离线版并输出 `reports/trial/`。仅需本地打包时可直接执行 `npm run trial`。这些命令不会上传游戏。
 

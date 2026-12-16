@@ -9,10 +9,10 @@ import {createResearch} from '../src/research.mjs';
 
 const legacy=flightGalaxy.filter(b=>!b.satellite);
 const flight=(position,bodies=flightGalaxy)=>createFlightSession({...flightConfig,bodies,position,velocity:[0,0,0]});
-test('new companions extend only four local destinations without changing gas giant access',()=>{
+test('new companions extend only five local destinations without changing gas giant access',()=>{
   assert.equal(legacy.length,54);
   assert.equal(flightSystems.length,16);
-  assert.deepEqual(satellites.map(b=>b.id),['kiln','rime','shoal','gold']);
+  assert.deepEqual(satellites.map(b=>b.id),['kiln','rime','shoal','gold','diamond']);
   for(const [i,s] of sector.systems.entries()){
     const b=satellites[i];
     assert.deepEqual(localTargets(s),b?[...s.planets,b.id]:s.planets);

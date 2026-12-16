@@ -229,7 +229,10 @@ export function createResearch(discovery,storage=()=>localStorage,events=globalT
     }catch{return false}
   }
   function write(key,record){
-    if(!store(key,record))persistent=false;
+    // A full store may reject a large observation but still accept a small
+    // purchase. Never persist spending or results funded by session-only TP.
+    if(!persistent||!metals.persistent||!satellites.persistent||discovery.persistent===false||
+       !outposts.persistent||!store(key,record))persistent=false;
   }
   function writeStratum(key,record){
     // The sand images cite this exact exposure. Repairing the same pose

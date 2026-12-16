@@ -25,14 +25,14 @@ function openStore(){
   const db=new Map();
   return ()=>({getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)});
 }
-const metrics={kiln:'glass',rime:'bands',shoal:'median',gold:'specular'};
+const metrics={kiln:'glass',rime:'bands',shoal:'median',gold:'specular',diamond:'haze'};
 
 test('each workshop body has three distinct landmarks and deep samples',()=>{
-  assert.deepEqual(satellites.map(b=>b.id),['kiln','rime','shoal','gold']);
-  assert.equal(satelliteTerrainSites.length,12);
-  assert.equal(satelliteFieldSites.length,12);
-  assert.equal(new Set(satelliteFieldSites.map(s=>s.name)).size,12);
-  assert.equal(new Set(satelliteFieldSites.map(s=>s.resource)).size,12);
+  assert.deepEqual(satellites.map(b=>b.id),['kiln','rime','shoal','gold','diamond']);
+  assert.equal(satelliteTerrainSites.length,15);
+  assert.equal(satelliteFieldSites.length,15);
+  assert.equal(new Set(satelliteFieldSites.map(s=>s.name)).size,15);
+  assert.equal(new Set(satelliteFieldSites.map(s=>s.resource)).size,15);
 });
 
 for(const body of satellites){
@@ -88,7 +88,8 @@ for(const body of satellites){
       return {bottom,top,low,high};
     });
     const [low,high,middle]=extrema;
-    assert.ok(high.bottom>middle.top&&middle.bottom>low.top);
+    if(id==='diamond')assert.ok(middle.bottom>low.top&&low.bottom>high.top);
+    else assert.ok(high.bottom>middle.top&&middle.bottom>low.top);
     if(id==='kiln'||id==='gold')assert.ok(low.low>high.high&&high.low>middle.high);
     else assert.ok(high.low>middle.high&&middle.low>low.high);
     const normal=sites[id==='kiln'||id==='gold'?1:id==='rime'?0:2].normal;
@@ -132,9 +133,9 @@ for(const body of satellites){
     test(id+' field work '+(surveyFirst?'section then sample':'sample then section')+' persists and never pays twice',async()=>{
       const storage=openStore(),guide=createFieldGuide(storage),d=createDiscovery(flightGalaxy,storage);
       const lab=createResearch(d,storage),records=[];
-      const pair=id==='gold'?0:pairReward;
-      if(id==='gold'&&surveyFirst){
-        // Gold's field pairs give no TP. Use earlier exploration to fund
+      const optical=id==='gold'||id==='diamond',pair=optical?0:pairReward;
+      if(optical&&surveyFirst){
+        // Optical field pairs give no TP. Use earlier exploration to fund
         // both instruments without changing their price or reward.
         assert.equal(d.land('blue'),8);
         assert.equal(d.land('ochre'),8);
@@ -162,7 +163,7 @@ for(const body of satellites){
         assert.equal(lab.field(site.key).sample,null);
         controls(car,roverConfig.scanSeconds,{scan:true});
         const sample=car.samples.at(-1);
-        assert.equal(d.sample(sample),id==='gold'?0:5);
+        assert.equal(d.sample(sample),optical?0:5);
         assert.equal(d.info(id).samples,records.length+1);
         records.push(sample);
         assert.notEqual(sample.material,site.resource);

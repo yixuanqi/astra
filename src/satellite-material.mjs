@@ -79,6 +79,53 @@ export const satelliteLand=/* glsl */ `
       float filigree=.56*split+.37*fleck+.17*jointsMix;
       c+=vec3(.46,.85,1.)*(filigree+.69*pow(glint,51.)+.1*pow(limb,3.));
       c+=vec3(.008,.042,.088)*crack;
+    }else if(uSatellite==5){
+      // The white deposit settles between the two banks. Parallel traces
+      // follow the exact cleavage steps, even on the distant analytic disc.
+      vec2 valley=localFrame(n,uSite3),shelf=localFrame(n,uSite4);
+      float grove=1.-smoothstep(.8,1.48,uRadius*length(n-uSite2));
+      float mist=1.-smoothstep(.79,1.49,uRadius*length(n-uSite3));
+      float cliff=1.-smoothstep(.81,1.52,uRadius*length(n-uSite4));
+      float across=shelf.x+.17*shelf.y;
+      float rim=1.-smoothstep(.07,.18,abs(abs(across)-.54));
+      float drift=abs(valley.x+.054*sin(5.*valley.y));
+      float snow=mist*(1.-.72*smoothstep(.26,.98,drift));
+      // Two families of facets, split into smaller angular planes. Use
+      // object-fixed directions so the markings stay in place when moving.
+      vec3 grid=vec3(dot(p,vec3(.47,.36,-.22)),dot(p,vec3(.29,-.48,.33)),dot(p,vec3(-.23,.29,.47)));
+      // Bend and interrupt the repeated planes at fault lines.
+      grid+=vec3(.12,-.08,.09)*(broad-.5)+vec3(.06,.12,-.05)*sin(3.4*grid.zyx);
+      vec3 facet=abs(fract(grid)-.5);
+      float ridge=max(facet.x,max(facet.y,facet.z));
+      float plane=field(2.9*p+.25*broad);
+      float chip=field(34.*p+fine*.3);
+      float vein=1.-smoothstep(.012,.028+px*.23,abs(ridge-.444));
+      float faceA=smoothstep(-.01,.01,facet.x-facet.z);
+      float faceB=smoothstep(.46,.53,chip+.31*(fine-.5));
+      vec3 rock=mix(vec3(.014,.016,.084),vec3(.135,.114,.465),.56*faceA+.37*broad);
+      rock=mix(rock,vec3(.012,.32,.47),grove*(.63+.33*faceA));
+      rock=mix(rock,vec3(.20,.060,.38),cliff*.68);
+      rock*=.51+.48*plane+.25*smoothstep(.1,.4,facet.y)+.46*detail*(fine-.5);
+      float cuts=abs(sin(across*143.+.42*fine));
+      float striae=(1.-smoothstep(.05,.28,cuts))*(1.-smoothstep(.003,.013,px));
+      rock+=vec3(.42,.45,.69)*cliff*(.48*rim+.35*striae);
+      rock+=vec3(.07,.22,.38)*vein*(.08+.58*smoothstep(.29,.68,plane));
+      // Small, intersecting fractures anchor the near field. Filter before
+      // they become subpixel during the pull back to orbit.
+      vec3 fissure=abs(fract(grid*vec3(9.,12.,16.)+.09*fine)-.5);
+      float joint=max(fissure.x,max(fissure.y,fissure.z));
+      float seam=(1.-smoothstep(.004,.023+px,abs(joint-.394)))*(1.-smoothstep(.001,.016,px));
+      rock+=vec3(.10,.25,.41)*seam*(.07+.55*faceB+.24*plane);
+      rock*=.84+.34*broad+.16*detail*(faceB-.5)+.27*(dust-.5)-.17*steep;
+      c=mix(rock,vec3(.49,.52,.72)*(.69+.42*fine+.13*faceB*detail+.32*(dust-.5)),snow);
+      c*=light;
+      // Approximate internal strata at depth. An oblique view displaces
+      // the trace along the transmitted ray. The rough valley diffuses it.
+      vec3 ray=refract(normalize(vRay),face,1./2.42);
+      float shift=dot(ray,vec3(-.67,.17,.72))/max(.36,-dot(ray,face));
+      float trace=facet.x-facet.y+.067*shift;
+      vec3 spectrum=1.-smoothstep(vec3(.002),vec3(.019+px*.22),abs(vec3(trace)-vec3(-.016,0.,.016)));
+      c+=(1.-snow)*(.22+.78*day)*(.22*spectrum*(.16+.92*plane)+.25*fleck+vec3(.56,.84,1.)*(.18*limb+.67*pow(glint,82.)));
     }else if(uSatellite==4){
       // The mirror follows the actual hexagonal sill. Across it the grazing
       // image of the primary and the sharper sun move with the viewing ray.

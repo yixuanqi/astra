@@ -29,15 +29,16 @@ function rollout(ship,db,research){
   return car;
 }
 
-test('all 36 sites retain nine home entries, six workshop resources and nine dust belt resources before the satellites',()=>{
+test('all 39 sites retain nine home entries, six workshop resources and nine dust belt resources before the satellites',()=>{
   assert.deepEqual(allTerrainSites.slice(0,9),terrainSites);
   assert.deepEqual(allFieldSites.slice(0,9),fieldSites);
   assert.equal(remoteFieldSites.length,6);
   assert.equal(gloamFieldSites.length,9);
   assert.deepEqual(allFieldSites.slice(9,15),remoteFieldSites);
   assert.deepEqual(allFieldSites.slice(15,24),gloamFieldSites);
-  assert.equal(new Set(allFieldSites.map(s=>s.resource)).size,36);
-  assert.equal(new Set(allFieldSites.map(s=>s.key)).size,36);
+  assert.deepEqual(allFieldSites.slice(36).map(s=>s.key),['diamond:2','diamond:3','diamond:4']);
+  assert.equal(new Set(allFieldSites.map(s=>s.resource)).size,39);
+  assert.equal(new Set(allFieldSites.map(s=>s.key)).size,39);
   for(const site of [...remoteFieldSites,...gloamFieldSites]){
     assert.equal(site.code,'');
     assert.equal(terrainKind(site.id,site.normal),site.kind);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {launchBrowser} from './launch.mjs';
+import {mixed,safe} from './legacy-anchors.mjs';
 import {release,version} from '../src/version.mjs';
 
 const output='reports/browser/workshop-backup/';
@@ -82,6 +83,10 @@ async function transfer(name,source,count,balance){
     delete damaged.records['astra:research:1:ancient:'+original.layoutId+':plan'];
   }else if(name==='v0250-prior'||name==='v0250-plan'){
     damaged.records['astra:research:1:metal:'+original.layoutId+':contrast']={choice:'texture'};
+  }else if(name.startsWith('v0260-')){
+    if(name==='v0260-solved')delete damaged.records['astra:research:1:metal:'+original.layoutId+':gold:a'];
+    else if(name==='v0260-partial')damaged.records['astra:research:1:field:diamond:2:sample']=records['astra:research:1:field:gold:2:sample'];
+    else damaged.records['astra:research:1:metal:'+original.layoutId+':15'].readings[0]++;
   }else delete damaged.records['astra:research:1:ice:'+original.layoutId+':core:6'];
   await page.setInputFiles('#importFile',{
     name:'damaged.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(damaged))
@@ -90,6 +95,24 @@ async function transfer(name,source,count,balance){
   assert.ok(await page.isHidden('#savePreview'));
   assert.deepEqual(await stored(page),before);
   assert.deepEqual(report.errors,[]);
+  // A simulated crossing is kept separate from the untouched browser exports.
+  if(name==='v0260-solved'){
+    const crossing=mixed(),upload={
+      name:'crossing.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(crossing))
+    };
+    await page.setViewportSize({width:640,height:320});
+    const message=await preview(page,upload,source,balance,installed.length);
+    assert.match(message,/1 个旧安全点/);
+    assert.match(message,/安全点 2 ·/);
+    await page.locator('#saveSummary').screenshot({path:output+'crossing.png'});
+    await page.click('#cancelImport');
+    assert.deepEqual(await stored(page),before);
+    await preview(page,upload,source,balance,installed.length);
+    crossing.records[safe].splice(1,1);
+    await confirmAndExport(page,'crossing',crossing.records);
+    report.crossing=message;
+    assert.deepEqual(report.errors,[]);
+  }
   report.transfers.push({name,source,count,balance,installed,summary,rejected:await page.innerText('#saveNotice')});
   await page.context().close();
   console.log('PASS',name,count,'records',balance,'TP');
@@ -106,6 +129,10 @@ try{
   await transfer('v0250-plan','0.25.0',87,111);
   await transfer('v0250-sample','0.25.0',88,111);
   await transfer('v0250-solved','0.25.0',89,111);
+  await transfer('v0260-partial','0.26.0',34,47);
+  await transfer('v0260-optics','0.26.0',43,55);
+  await transfer('v0260-orbit','0.26.0',45,39);
+  await transfer('v0260-solved','0.26.0',54,7);
   assert.deepEqual(report.errors,[]);
   report.passed=true;
 }finally{

@@ -2,6 +2,8 @@
 
 **后续开发入口**　[路线与当前接力点](40-roadmap.md) · [第一章《一滴海水》与宇宙设定（含剧透）](41-first-drop.md) · [自检矩阵与交接模板](42-agent-checks.md) · [星球扩展与科研平衡规划](52-expansion-plan.md)。下方按版本记录已有模块。
 
+[晶光之境](58-crystal-light.md) · [折射模型](../src/diamond-science.mjs)用探测车采样位置的散射读数推算片内角。[光路图](../src/diamond-desk.mjs)和数值表同源。三个实验天体共用轨道记录器、证据重放和首次测量去重。独有判读独立计分。[飞行验收](57-crystal-flight.md)记录落点、轨道与返航约束。
+
 [黄金世界](56-golden-world.md) · [工坊定义](../src/satellite-data.mjs)提供金曜星三处地标、样本与独立奖励规则。[滑行记录器](../src/gold-orbit.mjs)只订阅实际飞行 tick，两个目标共用[实验与证据](../src/gold-science.mjs)和[物质与引力实验台](../src/gold-desk.mjs)。轨道误差与实测采样见[测重记录](55-gold-orbit.md)。[正式账本和历史推演](../tools/workshop-budget.mjs)分列。
 
 [远古回声](54-ancient-echo.md) · [四条证据](../src/ancient-evidence.mjs)从已验证的显微、冰芯、地层与射电档案建立引用。[预测与复测](../src/ancient.mjs)独立保存预测前观测、两处选择、校时双路读数和主动判断。[调查台](../src/ancient-desk.mjs)由科研舱与航行日志共用。旧射电记录和新判断各自重放，奖励仍由原研究规则结算。见[章节实飞](../tests/ancient-browser.mjs)。

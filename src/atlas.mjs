@@ -154,9 +154,9 @@ export function createAtlas(bodies,d,mark) {
     if(b.satellite){
       const study=document.createElement('button');
       study.id='starSatelliteStudy';
-      study.textContent=view.labBlock||(b.id==='gold'?'黄金世界　·　对照证据　↗':'卫星调查　·　对照证据　↗');
+      study.textContent=view.labBlock||(b.id==='diamond'?'晶光之境　·　转动光源　↗':b.id==='gold'?'黄金世界　·　对照证据　↗':'卫星调查　·　对照证据　↗');
       study.disabled=!!view.labBlock;
-      study.onclick=()=>view.menu('research',b.id==='gold'?'gold':'satellites');
+      study.onclick=()=>view.menu('research',b.id==='gold'||b.id==='diamond'?b.id:'satellites');
       sites.append(study);
     }
   }

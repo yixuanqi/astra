@@ -31,12 +31,12 @@ function visit({r,d},{id,key,normal},withRegion){
 export function legacyAudit(){
   const tech=codes.filter(k=>!instruments[k].metalTech).map(code=>({code,name:instruments[code].name,cost:cost(code),first:reward(code)}));
   const fields=fixture(),home=fixture();
-  const pairs=allFieldSites.filter(s=>s.id!=='gold').map(site=>visit(fields,site,false));
+  const pairs=allFieldSites.filter(s=>!['gold','diamond'].includes(s.id)).map(site=>visit(fields,site,false));
   const scans=nearby.map(id=>{
     if(!(body(id)?.scanRange>0))throw Error('现有目标不可扫描 '+id);
     return {id,name:body(id).name,points:home.d.scan({id,position:[0,0,0],tick:60})};
   });
-  const satellites=[...new Set(satelliteFieldSites.filter(s=>s.id!=='gold').map(site=>site.id))].map(id=>{
+  const satellites=[...new Set(satelliteFieldSites.filter(s=>!['gold','diamond'].includes(s.id)).map(site=>site.id))].map(id=>{
     const game=fixture(),record={id,tick:60,position:[0,0,0]};
     const scan=game.d.scan(record),land=game.d.land(id,{...record,landed:id});
     const sites=satelliteFieldSites.filter(s=>s.id===id).map(site=>visit(game,site,true));
@@ -46,17 +46,21 @@ export function legacyAudit(){
     pairs,fieldPoints:fields.r.fieldPoints,satellites,satellitePoints:total(satellites),scans,scanPoints:total(scans)};
 }
 
-export function goldAudit(){
-  const game=fixture(),{r,d}=game,id='gold',frame={id,position:body(id).position,tick:60};
+export const goldAudit=()=>expansionAudit('gold');
+export const diamondAudit=()=>expansionAudit('diamond');
+function expansionAudit(id){
+  const diamond=id==='diamond';
+  const game=fixture(),{r,d}=game,frame={id,position:body(id).position,tick:60};
   const tech=codes.map(code=>({code,name:instruments[code].name,cost:cost(code),first:reward(code)}));
   const scan=d.scan(frame),land=d.land(id,{...frame,landed:id});
   const sites=satelliteFieldSites.filter(s=>s.id===id).map(s=>({
     ...visit(game,s,true),elementEvidence:r.requirements('E1')[0].met,gravityEvidence:r.requirements('D1')[0].met
   }));
-  const angles=[15,70].map(a=>r.metals.expose(a).points);
-  const experiment=r.metals.compare('texture').points,repeat=r.metals.compare('texture').points;
+  const angles=diamond?[20,40,65].map(a=>r.metals.illuminate(a).points):[15,70].map(a=>r.metals.expose(a).points);
+  const conclude=()=>diamond?r.metals.identify(4):r.metals.compare('texture');
+  const experiment=conclude().points,repeat=conclude().points;
   const afterFirst=r.balance-cost('E1')+reward('E1');
-  const fields=fixture(),pairs=allFieldSites.map(site=>visit(fields,site,false));
+  const fields=fixture(),pairs=allFieldSites.filter(s=>diamond||s.id!=='diamond').map(site=>visit(fields,site,false));
   return {tech,cost:tech.reduce((sum,t)=>sum+t.cost,0),first:tech.reduce((sum,t)=>sum+t.first,0),
     sites,scan,land,angles,experiment,repeat,base:r.balance,eligible:r.available('E1'),afterFirst,
     short:Math.max(0,cost('D1')-afterFirst),pairs,fieldPoints:fields.r.fieldPoints};
@@ -156,7 +160,7 @@ const scenarios=[
 export function compareBudgets(){
   const audit=legacyAudit();
   const cases=scenarios.map(route=>({route,legacy:replay(route,legacyRewards,audit.scans),candidate:replay(route,candidate,audit.scans)}));
-  return {audit,live:goldAudit(),devices,legacyRewards,candidate,cases};
+  return {audit,live:goldAudit(),crystal:diamondAudit(),devices,legacyRewards,candidate,cases};
 }
 
 const name=k=>devices[k]?.name??instruments[k].name;
@@ -180,7 +184,7 @@ function table({route,legacy,candidate},index){
     <div><table><thead><tr><th>动作与去重键</th><th>旧奖励<small>首次可装　${timing(legacy)}</small></th>
     <th>候选奖励<small>首次可装　${timing(candidate)}</small></th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
-export function renderBudget({audit:a,live,cases,devices,legacyRewards,candidate}){
+export function renderBudget({audit:a,live,crystal,cases,devices,legacyRewards,candidate}){
   const rates=policy=>Object.entries(policy).filter(([,p])=>p).map(([k,p])=>names[k]+' '+p).join('、');
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>星球工坊 · 科研点预算</title>
@@ -194,8 +198,13 @@ td,th{border-top:1px solid #314b62;padding:.75em;vertical-align:top;min-width:16
 thead th{position:sticky;top:0;background:#213950}tr:hover{background:#17334b}
 </style><body>
 <strong>ASTRA　/　星球工坊　·　W3</strong><h1>科研点预算推演</h1>
+<h2>v0.27.0 · 钻石星</h2>
+<p>现有 ${crystal.tech.length} 项，全装 ${crystal.cost} TP，首测共 ${crystal.first} TP。${crystal.pairs.length} 处地标仅首配共 ${crystal.fieldPoints} TP。</p>
+<p>从零起步。首扫 +${crystal.scan}，初降 +${crystal.land}。三处配对后分别余 ${crystal.sites.map(s=>s.balance).join('、')} TP。
+三档折射复查免费，首次判断 +${crystal.experiment}，重复 +${crystal.repeat}。共 ${crystal.base} TP。单星刚好够装 E1，首测后还差 ${crystal.short} TP 才够购买 D1。</p>
+<p>两颗星球的基础调查合计 ${live.base+crystal.base} TP。若都只做基础调查且具备两条稳定轨道，足够先装 D1。仪器首测跨星只结算一次。</p>
 <h2>v0.26.0 · 金曜星实测</h2>
-<p>当前 ${live.tech.length} 项，全装 ${live.cost} TP，全部首测共 ${live.first} TP。${live.pairs.length} 处地标仅首配共 ${live.fieldPoints} TP。</p>
+<p>当时 ${live.tech.length} 项，全装 ${live.cost} TP，全部首测共 ${live.first} TP。${live.pairs.length} 处地标仅首配共 ${live.fieldPoints} TP。</p>
 <p>扫描 +${live.scan}，初次着陆 +${live.land}。三次配对后余额依次为 ${live.sites.map(s=>s.balance).join('、')} TP。反光比较 +${live.experiment}，重做 +${live.repeat}。<strong>从零开始共 ${live.base} TP。</strong></p>
 <table><tr><th>新设备</th><th>证据与首测条件</th><th>安装 / 首测</th></tr>
 ${live.tech.filter(t=>instruments[t.code].metalTech).map(t=>`<tr><th>${t.code}　${t.name}</th><td>${t.code==='E1'?'同星两处配对可装，三处可测':'同星两档独立滑行，可免费估算'}</td><td>−${t.cost} / +${t.first} TP</td></tr>`).join('')}</table>
@@ -217,7 +226,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   await mkdir(dir,{recursive:true});
   await writeFile(new URL('workshop-budget.json',dir),JSON.stringify(report,null,2)+'\n');
   await writeFile(new URL('workshop-budget.html',dir),renderBudget(report));
-  const {live}=report;
+  const {live,crystal}=report;
+  console.log(`钻石星 ${crystal.base} TP，折射判读 +${crystal.experiment}，复查 +${crystal.repeat}。${crystal.pairs.length} 处地标首配共 ${crystal.fieldPoints} TP。`);
   console.log(`本版 ${live.tech.length} 项共 ${live.cost} TP，首测 ${live.first} TP，金曜星 ${live.base} TP，元素首测后差 ${live.short} TP 可装测重仪。`);
   console.log(`基线科技全装 ${a.cost} TP，首次成果 ${a.first} TP。仅地标配对 ${a.fieldPoints} TP。三颗卫星路线 ${a.satellitePoints} TP。`);
   for(const {route,legacy,candidate} of report.cases)console.log(`${route.name}　旧 ${legacy.balance} / 候选 ${candidate.balance} TP　${timing(candidate)}`);

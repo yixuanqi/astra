@@ -44,7 +44,7 @@ export function createSurfaceLab(research,tell=()=>{}) {
     const water=s.id==='blue';
     const points=research.complete(tech,{id:s.id,tick:s.departureTick+s.tick,
       start:a.normal.slice(),normal:s.normal.slice(),from:a.value,to:value,distance,trace});
-    const name=tech==='S1'?(water?'海床剖面':workshop.profile(s.id)==='gold'?'金属剖面':workshop.profile(s.id)==='kiln'?'岩层剖面':workshop.profile(s.id)==='shoal'?'碎砾剖面':s.id==='brine'?'盐壳剖面':s.id==='caldera'?'熔岩剖面':s.id==='ochre'?'岩层剖面':['amber','dune'].includes(s.id)?'砂层剖面':'冰层剖面'):(water?'洋流图':workshop.profile(s.id)==='rime'?'冰尘漂移图':workshop.get(s.id)?'近地漂尘图':'风向图');
+    const name=tech==='S1'?(water?'海床剖面':workshop.profile(s.id)==='diamond'?'晶层剖面':workshop.profile(s.id)==='gold'?'金属剖面':workshop.profile(s.id)==='kiln'?'岩层剖面':workshop.profile(s.id)==='shoal'?'碎砾剖面':s.id==='brine'?'盐壳剖面':s.id==='caldera'?'熔岩剖面':s.id==='ochre'?'岩层剖面':['amber','dune'].includes(s.id)?'砂层剖面':'冰层剖面'):(water?'洋流图':workshop.profile(s.id)==='rime'?'冰尘漂移图':workshop.get(s.id)?'近地漂尘图':'风向图');
     news+=(news?'、':'')+name;
     earned+=points;
   }
@@ -69,6 +69,7 @@ export function createSurfaceLab(research,tell=()=>{}) {
         s.sonar={trace:[{normal:s.normal.slice(),value:depth}],distance:s.distance,done:false};
         sound(s,depth);
         tell(water?'横穿陡坎，测出 9 m 落差':s.id==='ochre'?'沿断层测出 3 m 岩层厚差':
+          workshop.profile(s.id)==='diamond'?'横跨晶脉，测出 3 m 晶层厚差':
           workshop.profile(s.id)==='gold'?'越过晶面，测出 3 m 金属层厚差':
           workshop.profile(s.id)==='kiln'?'越过坑缘，测出 3 m 岩层厚差':workshop.profile(s.id)==='shoal'?'穿过双丘，测出 3 m 碎砾厚差':
           s.id==='brine'?'驶过阶地，测出 3 m 盐壳厚差':s.id==='caldera'?'越过熔脉，测出 3 m 岩层厚差':

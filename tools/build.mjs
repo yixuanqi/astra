@@ -20,6 +20,7 @@ const assets = new Map([
     'src/micro.mjs','src/micro-desk.mjs','src/micro-art.mjs','src/micro.css',
     'src/satellite-material.mjs','src/satellite-science.mjs','src/satellite-desk.mjs','src/satellite.css',
     'src/ice-core.mjs','src/ice-desk.mjs','src/ice-art.mjs','src/ice.css',
+    'src/diamond-science.mjs','src/diamond-desk.mjs',
     'src/gold-orbit.mjs','src/gold-science.mjs','src/gold-desk.mjs','src/gold.css',
     'src/ancient.mjs','src/ancient-evidence.mjs','src/ancient-desk.mjs','src/ancient.css',
     'src/strata.mjs','src/strata-desk.mjs','src/strata-art.mjs','src/strata.css',

@@ -28,7 +28,9 @@ const sections='astra:geosections:1',waypoints='astra:waypoints:1:'+layoutId;
 const discovery='astra:discovery:1:',arrival='astra:arrivals:1:'+layoutId+':';
 const deep=lab+'deep:'+layoutId+':',survey=lab+'survey:'+layoutId+':';
 const light=survey+'light:'+sector.seed+':',latest=lab+'N2:rings:latest';
-const beforeChapter=['0.20.0','0.20.1','0.21.0','0.22.0','0.23.0','0.24.0','0.24.1','0.24.2','0.24.3'];
+const beforeCompanions=['0.20.0','0.20.1','0.21.0','0.22.0','0.23.0','0.24.0','0.24.1'];
+const beforeChapter=[...beforeCompanions,'0.24.2','0.24.3'];
+const beforeMetal=[...beforeChapter,'0.25.0'];
 const chapterKeys=Object.values(ancientKeys);
 const owned=new Set([
   scans,observations,safe,trail,legacy,specimens,sections,waypoints,outpostKey,
@@ -52,17 +54,27 @@ function parse(text){
   try{return JSON.parse(text)}
   catch{throw Error('无法读取 JSON，文件可能已截断。')}
 }
-function inspect(v,depth=0,legacyWorld=false){
-  if(legacyWorld&&typeof v==='string')check(!v.split(':').includes('gold'));
+function inspect(v,depth=0,source=version){
+  if(source!==version&&typeof v==='string'){
+    const parts=v.split(':');
+    check(!parts.includes('diamond')&&(!beforeMetal.includes(source)||!parts.includes('gold')));
+  }
   check(depth<14);
   if(typeof v==='number')check(Number.isFinite(v));
   if(!v||typeof v!=='object')return;
   for(const [name,value] of Object.entries(v)){
     check(!['__proto__','prototype','constructor','balance','spent','earned','tp','reward','cost'].includes(name));
-    inspect(value,depth+1,legacyWorld);
+    inspect(value,depth+1,source);
   }
 }
-function validateJournal(data,journal){
+// Authored additions are the only change to the flight catalogue in these
+// save versions. Validate every checkpoint against its original world first.
+function originalBodies(source){
+  if(source===version)return bodies;
+  if(beforeCompanions.includes(source))return bodies.filter(b=>!b.satellite);
+  return bodies.filter(b=>b.id!=='diamond'&&(!beforeMetal.includes(source)||b.id!=='gold'));
+}
+function validateJournal(data,journal,source){
   for(const k of [scans,observations])if(k in data){
     check(Array.isArray(data[k])&&data[k].every(r=>typeof r?.id==='string'&&tick(r.tick)&&
       vector(r.position)&&(k===scans||typeof r.kind==='string')));
@@ -79,21 +91,27 @@ function validateJournal(data,journal){
     const anchors=journal.anchors;
     check(Array.isArray(data[safe])&&anchors.length===data[safe].length&&
       data[safe].every((p,i)=>Object.keys(p).every(k=>Object.hasOwn(anchors[i],k))));
-    // A valid JSON pose can still be on a collision course.
-    const sim=createFlightSession({...flightConfig,bodies,layoutId,anchors});
-    check(sim.safeAnchors().length===anchors.length,'安全航迹无法恢复，请检查存档。');
+    const simulate=bodies=>createFlightSession({...flightConfig,bodies,layoutId,anchors}).safeAnchors();
+    check(simulate(originalBodies(source)).length===anchors.length,'安全航迹无法恢复，请检查存档。');
+    if(source===version)return data[safe];
+    // Journal decoding already enforces one point per kind. Keep original
+    // order and values, including quaternions before solver normalization.
+    const usable=new Set(simulate(bodies).map(a=>a.kind));
+    return data[safe].filter(a=>usable.has(a.kind));
   }
+  return [];
 }
 
 // Run the ordinary migration, instrument purchases, awards and transfer
 // ledger in private memory. No live writes, observers, or Web Locks here.
-function replay(data,legacyWorld=false){
+function replay(data,source=version){
   check(object(data)&&Object.keys(data).length>0,'这份备份没有可恢复的记录。');
   const db=new Map(),read=new Set();
   for(const [k,r] of Object.entries(data)){
     check(owned.has(k),'备份含有不支持的存储项。');
     check(r!==null);
-    inspect(r,0,legacyWorld);
+    inspect(k,0,source);
+    inspect(r,0,source);
     db.set(k,JSON.stringify(r));
   }
   let damaged=false;
@@ -102,7 +120,9 @@ function replay(data,legacyWorld=false){
     setItem(k,v){if(!owned.has(k))damaged=true;else db.set(k,v)}
   });
   const d=createDiscovery(bodies,storage,{}),journal=createJournal(bodies,storage);
-  validateJournal(data,journal);
+  const anchors=validateJournal(data,journal,source);
+  const skippedAnchors=journal.anchors.length-anchors.length;
+  if(skippedAnchors)db.set(safe,JSON.stringify(anchors));
   journal.restoreEvidence(d.evidence);
   const rover=createRover(bodies,storage),guide=createFieldGuide(storage),log=createWaypointLog(storage);
   check(journal.persistent&&rover.persistent&&guide.persistent&&log.persistent);
@@ -179,13 +199,15 @@ function replay(data,legacyWorld=false){
   }
   const summary={scans:journal.records.length,samples:rover.samples.length,balance:r.balance,
     installed:r.installed.length,stations:r.outposts.stations.length,shipments:r.outposts.shipments.length,
-    anchors:journal.anchors.length,measurements:r.evidence.length,
+    anchors:anchors.length,skippedAnchors,measurements:r.evidence.length,
     strataReadings:Object.values(readings).filter(Boolean).length,strataSolved:solved,
     microReadings:particles.size,microSolved:micro.solved,
     iceCores:ice.cores.length,iceViews:ice.views.length,iceMarked:ice.marked,
     iceSolved:ice.solved,iceLinked:ice.linked,
     ancientPlan:!!chapter.plan,ancientPrior:!!chapter.prior,
     ancientSample:!!chapter.sample,ancientSolved:chapter.solved,
+    diamondAngles:r.metals.file('diamond').beams.filter(Boolean).length,diamondSolved:r.metals.file('diamond').solved,
+    diamondOrbits:r.metals.file('diamond').orbits.length,
     goldCompared:r.metals.file('gold').compared,goldSolved:r.metals.file('gold').solved,
     goldOrbits:r.metals.file('gold').orbits.length,shoalOrbits:r.metals.file('shoal').orbits.length};
   // Stage the derived legacy slots too. Otherwise a successful import could
@@ -196,12 +218,12 @@ function replay(data,legacyWorld=false){
 function decode(text){
   check(typeof text==='string'&&size(text)<=backupLimit,'请选择不超过 2 MiB 的 ASTRA 备份。');
   const file=parse(text);
-  check(file?.format==='astra-save'&&file.schema===1&&[...beforeChapter,'0.25.0',version].includes(file.version),
+  check(file?.format==='astra-save'&&file.schema===1&&[...beforeMetal,'0.26.0',version].includes(file.version),
     '不支持此备份格式或版本。');
   check(file.layoutId===layoutId&&file.seed===sector.seed,'这份备份的宇宙布局或种子不匹配。');
   check(Object.keys(file).every(k=>['format','schema','version','createdAt','layoutId','seed','records'].includes(k)));
   const {createdAt,records}=file;
-  if(file.version!==version){
+  if(beforeMetal.includes(file.version)){
     check(object(records)&&!metalKeys.some(k=>Object.hasOwn(records,k))&&
       !Object.keys(metalTech).some(k=>records[lab+'installed']?.includes?.(k))&&
       !Object.keys(records).some(k=>k.startsWith(lab+'field:gold:')||k.startsWith(discovery)&&k.split(':').includes('gold')||
@@ -209,7 +231,7 @@ function decode(text){
   }
   if(beforeChapter.includes(file.version))check(object(records)&&!chapterKeys.some(k=>Object.hasOwn(records,k)));
   check(typeof createdAt==='string'&&Number.isFinite(Date.parse(createdAt))&&new Date(createdAt).toISOString()===createdAt);
-  const {summary,next}=replay(records,file.version!==version);
+  const {summary,next}=replay(records,file.version);
   return {summary:{version:file.version,createdAt,...summary},next};
 }
 

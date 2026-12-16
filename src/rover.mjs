@@ -28,6 +28,12 @@ const solid={accel:.53,drag:.55,limit:1,hint:''};
 const floats={accel:cfg.waterAccel,drag:cfg.waterDrag,limit:1,hint:''};
 const iceSheet={accel:cfg.iceAccel,drag:cfg.iceDrag,limit:1,hint:''};
 const contactPatches={
+  diamond:{
+    1:{accel:.42,drag:.37,limit:.95,hint:'晶脉交错'},
+    2:{accel:.39,drag:.31,limit:.89,hint:'硬晶浅纹'},
+    3:{accel:.31,drag:.96,limit:.72,hint:'碎晶增阻'},
+    4:{accel:.29,drag:.094,limit:1,slipGrade:6,hint:'断面易滑'}
+  },
   gold:{
     1:{accel:.39,drag:.46,limit:.94,hint:'片状台地'},
     2:{accel:.32,drag:.11,limit:1,slipGrade:6,hint:'镜面易滑'},
@@ -245,6 +251,9 @@ export function surfaceField(id,normal,out={}) {
   }
   return id==='ochre'?rockField(n,out):out;
 }
+// Shared game calibration for the optical bench and visible facets.
+export const crystalIndex=haze=>2.43-1.76*haze*haze;
+
 export function surfaceRegion(id,normal,out={}) {
   const n=xyz(normal), g=geo[id], water=id==='blue';
   const {value:v,zone,local}=surfaceField(id,n,out);
@@ -260,7 +269,11 @@ export function surfaceRegion(id,normal,out={}) {
   // Derive the same site diagnostics for the live scoop, the journal and
   // a later analysis of the archived sample normal. No instrument state.
   const profile=workshop.profile(id);
-  if(profile==='gold'){
+  if(profile==='diamond'){
+    // Fraction of transmitted light outside the central spot of the probe.
+    out.haze=zone===2?.06+.04*local:zone===3?.64+.10*local:zone===4?.12+.04*local:.34+.13*local;
+    out.reading='地温 '+(-68+87*solar+11*v).toFixed(1)+' °C · 散射份额 '+(100*out.haze).toFixed(1)+'%';
+  } else if(profile==='gold'){
     // Specular fraction under the same lamp, independent of the view and sun.
     out.specular=zone===2?.82+.08*local:zone===3?.47+.10*local:zone===4?.10+.08*local:.24+.15*local;
     out.reading='地温 '+(-42+88*solar+14*v).toFixed(1)+' °C · 镜向分量 '+(100*out.specular).toFixed(1)+'%';

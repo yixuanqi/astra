@@ -13,7 +13,7 @@ const fixture=readFileSync(new URL('./fixtures/v0242-partial.json',import.meta.u
 const view={width:1320,height:850};
 const slide='sample:kiln:3',firstKey=researchPrefix+'B1:'+slide;
 const forbidden=/labfixture|试验岩/i;
-const early=/labfixture|试验岩|元素分析仪|轨道测重仪|金曜星/i;
+const early=/labfixture|试验岩|元素分析仪|轨道测重仪|金曜星|钻石星|棱镜林|雾晶谷|解理崖|ASTR-023/i;
 // The standalone file embeds JavaScript as base64 modules. Inspect the
 // decoded contents too, so hidden fixtures cannot slip past a text search.
 function checkRelease(){
@@ -127,8 +127,9 @@ async function checkCatalogue({page,hit,report}){
     const {codes,instruments}=await import(new URL('src/research.mjs',location.href).href);
     return {bodies:flightGalaxy.map(b=>[b.id,b.name]),equipment:codes.map(k=>[k,instruments[k].name])};
   });
-  assert.equal(report.catalogue.bodies.length,58);
+  assert.equal(report.catalogue.bodies.length,59);
   assert.equal(report.catalogue.equipment.length,22);
+  assert.equal(Object.fromEntries(report.catalogue.bodies).diamond,'钻石星');
   assert.equal(Object.fromEntries(report.catalogue.bodies).gold,'金曜星');
   assert.equal(Object.fromEntries(report.catalogue.equipment).E1,'元素分析仪');
   assert.equal(Object.fromEntries(report.catalogue.equipment).D1,'轨道测重仪');

@@ -195,6 +195,16 @@ export function createSurfaceAudio(ctx,bodies,destination,track,release,noiseBuf
       echo=pit?.37:ridge?.22:.06;
       delay.delayTime.setTargetAtTime(pit?.085:.036,t,.14);
       if(ice)ring(t,541+36*flutter,821+30*wind,ridge?.024:.012,1.48,2.8+wind*4);
+    } else if(workshop.profile(id)==='diamond'){
+      // A ringing chassis on continuous crystal. Crushed grains in the
+      // valley damp it and replace the high ring with a shorter crunch.
+      const chips=kind===3,sheet=kind===4;
+      gain=(chips?.035:sheet?.015:.021)*speed;
+      tune(low,(chips?125:sheet?285:345)+26*flutter,.96,gain,drift,t);
+      tune(high,(chips?670:sheet?1550:1890)+206*speed,chips?.71:3.1,gain*(chips?.43:.77),-drift,t);
+      echo=chips?.034:sheet?.14:.22;
+      delay.delayTime.setTargetAtTime(sheet?.039:.071,t,.11);
+      if(!chips&&speed>.11)ring(t,sheet?664:820,1210+67*speed,.014,1.07,3.4+speed*3);
     } else if(workshop.profile(id)==='gold'){
       // Short resonances transmit through the wheels. Powder damps both
       // the high overtones and the returning vibration of the chassis.

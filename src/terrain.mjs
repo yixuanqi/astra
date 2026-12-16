@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {reliefHeight,reliefNormal,terrainKind} from './relief.mjs';
 import {eachFormation,eachSite} from './landforms.mjs';
-import {surfaceRegion} from './rover.mjs';
+import {crystalIndex,surfaceRegion} from './rover.mjs';
 import {satelliteMaterial} from './satellite-material.mjs';
 import {gloamMaterial} from './remote-material.mjs';
 
@@ -26,6 +26,17 @@ function shape(type) {
       const r=[1,.76,0][row]*(.82+.14*Math.sin(i*17));
       return [r*Math.cos(a),[-.13,.46+.12*Math.sin(i),1][row],r*Math.sin(a)];
     });
+  } else if(type==='prismatic') {
+    // A long hexagonal shaft with a cut crown and two secondary crystals.
+    // Squashing this same envelope gives the short chips and tilted plates.
+    for(const [x,z,w,h,lean] of [[-.055,0,.60,1,.12],[-.39,.27,.29,.62,-.36],
+      [.38,-.34,.32,.56,.36],[.24,.42,.22,.41,.28],[-.27,-.46,.19,.32,-.65]]){
+      loft(6,4,(row,i,a)=>{
+        const r=w*[1,.92,.74,0][row],u=r*Math.cos(a+x),v=r*Math.sin(a+x);
+        const y=h*[-.25,.62-.16*v,.78-.24*v,1][row];
+        return [x+u+lean*y,y,z+v];
+      });
+    }
   } else if(type==='goldCrystal') {
     // Truncated, bevelled prisms meet along a single joint. The flat ends
     // catch separate slivers of sunlight even without the fine gravel pass.
@@ -197,13 +208,14 @@ function shape(type) {
 const vertexShader=/*glsl*/`
   uniform float uRadius,uDescent,uReef,uTime;
   uniform bool uSea,uMotion;
+  uniform int uSatellite;
   uniform vec3 uFocus,uHome;
   attribute vec4 iSite,iAxis,iScale;
   attribute float iRise;
-  attribute vec3 iSlope;
+  attribute vec4 iSlope;
   varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
-  varying float vElevation;
+  varying float vElevation,vIndex;
   void main() {
     vec3 up=iSite.xyz;
     vec3 tx=iAxis.xyz,tz=cross(tx,up);
@@ -242,15 +254,23 @@ const vertexShader=/*glsl*/`
       p.xz+=extent.xz*position.y*(.26*sin(iSite.w*67.));
       p.y*=1.+.16*position.x*sin(69.*iSite.w)+.22*position.z*cos(51.*iSite.w);
     }
+    if(uSatellite==5){
+      if(iScale.z>3.5){
+        // A cleavage blade breaks along a plane instead of ending in a point.
+        p.y=extent.y*(min(position.y,.57)+position.x*.11);
+        p.x*=1.14;
+      }else p.x+=extent.x*position.y*(.21*sin(73.*iSite.w));
+    }
     if(iScale.w>5.5) p.y*=1.+.085*position.x*sin(17.*iSite.w)-.073*position.z*cos(31.*iSite.w);
     vec3 base=tx*p.x+tz*p.z;
-    float tilt=-dot(base,iSlope)/max(.1,dot(iSlope,up));
+    float tilt=-dot(base,iSlope.xyz)/max(.1,dot(iSlope.xyz,up));
     vec3 pos=(uRadius+iRise)*up+base+up*(p.y*amount+tilt-(1.-amount)*.006);
     vec4 eye=modelViewMatrix*vec4(pos,1.);
     vLocal=position;
     vec3 n=normal/extent;
     // Inverse transpose of the shear that seats the base on the slope.
-    vNormal=normalize(n.x*tx+n.y*iSlope/max(.1,dot(iSlope,up))+n.z*tz);
+    vNormal=normalize(n.x*tx+n.y*iSlope.xyz/max(.1,dot(iSlope.xyz,up))+n.z*tz);
+    vIndex=iSlope.w;
     vElevation=iRise;
     vUp=up;
     // Use the camera-relative position, even at several thousand units
@@ -263,7 +283,7 @@ const vertexShader=/*glsl*/`
 const fragmentShader=/*glsl*/`
   uniform bool uSea,uRock,uAmber,uPrism;
   uniform int uGloam,uSatellite;
-  varying float vElevation;
+  varying float vElevation,vIndex;
   varying vec3 vLocal,vNormal,vUp,vView;
   varying vec4 vInfo;
   uniform vec3 sun;
@@ -308,6 +328,43 @@ const fragmentShader=/*glsl*/`
       c=mix(vec3(.014,.115,.32),vec3(.77,.96,1.),snow);
       c*=.43+.39*day+.62*light;
       c+=vec3(.23,.73,.86)*(.17*layer+.29*edge+.11*h);
+    }else if(uSatellite==5){
+      // Refract a view ray through the actual entry facet. Evaluate an
+      // analytic band of light inside the crystal, without copying the
+      // framebuffer. The split is deliberately enlarged for small screens.
+      bool milky=abs(region-3.)<.5,slab=region>3.5;
+      float ior=max(1.,vIndex);
+      vec3 inside=refract(-view,normal,1./ior);
+      float depth=1./max(.35,-dot(inside,normal));
+      float rise=dot(inside,vUp)*depth;
+      float across=dot(inside,sun)*depth;
+      vec2 uv=vLocal.xz;
+      float trace=h+(slab?.10:seed-.43)*uv.x+.32*uv.y+.33*rise+.17*across;
+      float line=abs(fract(trace*(slab?2.7:1.25)+seed)-.5);
+      float px=max(.006,fwidth(line));
+      vec3 bands=1.-smoothstep(vec3(.006),vec3(.032+px),abs(vec3(line)-vec3(.133,.115,.09)));
+      // A lighter second surface appears displaced on the viewing side.
+      // The interior is darkest when the path exits toward the open sky.
+      float back=dot(reflect(inside,vUp),sun);
+      float halfLight=smoothstep(-.3,.36,back+.15*sin(12.*trace));
+      float facet=dot(reflect(-view,normal),vUp);
+      float horizon=1.-smoothstep(.07,.21,abs(facet+.14));
+      float rim=smoothstep(.62,.79,h);
+      float cut=abs(fract(dot(uv,vec2(.9,-.73))+.47*h+.19*rise)-.5);
+      float ridges=1.-smoothstep(.004,.018+px,cut);
+      float shade=.24*halfLight+.34*smoothstep(-.7,.32,facet)+.31*light+.085*rim+.13*h;
+      vec3 deep=slab?vec3(.043,.009,.114):vec3(.006,.022,.088);
+      vec3 shallow=slab?vec3(.71,.41,.99):vec3(.14,.85,.93);
+      c=mix(deep,shallow,smoothstep(.24,.98,shade+.18*cut));
+      c*=.26+.61*day+.34*light;
+      c+=vec3(.47,.73,1.)*(.32*edge+.18*top+.12*ridges+.25*horizon);
+      c+=bands*(.21+.66*day)*(.34+.66*h)*(1.-smoothstep(.054,.20,px));
+      // Interrupted paths in the loose valley grains diffuse the caustic.
+      if(milky){
+        float cloud=mineral(6.*vLocal+seed*22.);
+        c=mix(c,vec3(.83,.79,1.)*(.27+.23*day+.52*light+.22*cloud),.90);
+      }
+      c+=vec3(.66,.97,1.)*(.09*rim+facets*.72*day);
     }else if(uSatellite==4){
       float powdered=step(3.5,region);
       vec3 reflected=reflect(-view,normal);
@@ -465,6 +522,7 @@ function footprint() {
 const wakeVertex=/*glsl*/`
   varying float vRise;
   uniform float uRadius,uDescent,uReef;
+  uniform int uSatellite;
   uniform vec3 uFocus;
   attribute float iRise;
   attribute vec3 iSlope;
@@ -475,7 +533,8 @@ const wakeVertex=/*glsl*/`
     vec3 up=iSite.xyz;
     float d=length(uFocus-up)*uRadius;
     vFade=(1.-smoothstep(1.58,1.98,d))*uDescent;
-    vec3 p=up*uRadius+(iAxis.xyz*position.x+cross(iAxis.xyz,up)*position.y)*iAxis.w*2.22;
+    if(uSatellite==5)vFade*=.46;
+    vec3 p=up*uRadius+(iAxis.xyz*position.x+cross(iAxis.xyz,up)*position.y)*iAxis.w*(uSatellite==5?1.43:2.22);
     float tilt=-dot(p-up*uRadius,iSlope)/max(.1,dot(iSlope,up));
     gl_Position=projectionMatrix*modelViewMatrix*vec4(normalize(p)*(uRadius+.000125+iRise+tilt),1.);
     vP=position.xy;
@@ -524,7 +583,7 @@ function batch(root,g,material,capacity,patch=false) {
   g.instanceCount=0;
   return {
     geometry:g,
-    put(x,y,z,tx,ty,tz,w,h,depth,seed,zone,kind,height=0) {
+    put(x,y,z,tx,ty,tz,w,h,depth,seed,zone,kind,height=0,index=1) {
       const i=g.instanceCount++;
       rise.setX(i,height);
       if(height>0){
@@ -532,6 +591,7 @@ function batch(root,g,material,capacity,patch=false) {
         reliefNormal(root.userData.planet,siteNormal,face);
         slope.setXYZ(i,face[0],face[1],face[2]);
       }else slope.setXYZ(i,x,y,z);
+      slope.setW(i,index);
       site.setXYZW(i,x,y,z,seed);
       axis.setXYZW(i,tx,ty,tz,w);
       if(scale)scale.setXYZW(i,h,depth,zone,kind);
@@ -674,7 +734,7 @@ export function createTerrain(bodies=[]) {
     last=body.id;quality=tier;distant=far;
     center.copy(focus);parked.copy(port);
     if(satellite&&!formations.has(satellite)){
-      const type=['','breccia','pressureIce','rubble','goldCrystal'][satellite];
+      const type=['','breccia','pressureIce','rubble','goldCrystal','prismatic'][satellite];
       const group=batch(root,shape(type),stone,256);
       batches.push(group);formations.set(satellite,group);
     }
@@ -683,7 +743,7 @@ export function createTerrain(bodies=[]) {
       if(far && !(kind===4 || kind===6 || span>.13))return;
       sample[0]=x;sample[1]=y;sample[2]=z;
       surfaceRegion(body.id,sample,region);
-      const zone=satellite===4?region.zone:region.value;
+      const zone=satellite>=4?region.zone:region.value;
       const seed=(Math.imul(id,0x9e3779b9)>>>0)/4294967296;
       if(span) {
         const s=(kind===2?1:-1)*span/R,c=Math.sqrt(1-s*s);
@@ -706,9 +766,18 @@ export function createTerrain(bodies=[]) {
         const flat=satellite===2?regionKind===4:regionKind===2;
         const coarse=regionKind===3;
         if(kind<0){
-          const scale=satellite===4&&regionKind===4?.29:flat?.43:coarse?1.2:.85;
-          pebble.put(x,y,z,tx,ty,tz,r*scale,r*scale*(.28+.32*seed),r*scale,seed,zone,kind,heightBase);
+          const scale=satellite===5&&coarse?2.16:satellite===4&&regionKind===4?.29:flat?.43:coarse?1.2:.85;
+          pebble.put(x,y,z,tx,ty,tz,r*scale,r*scale*(.28+.32*seed),r*scale,seed,zone,kind,heightBase,
+            satellite===5?crystalIndex(region.haze):1);
         }else{
+          if(satellite===5){
+            // A single instanced batch on both quality tiers. Shape, heading
+            // and projected footprint correspond to eachFormation's collider.
+            const pillar=regionKind===2&&kind===6,blade=regionKind===4&&kind===6;
+            const height=r*(pillar?3.2+2.1*seed:blade?2.25+1.55*seed:coarse?1.1+.91*seed:.63+.84*seed);
+            formations.get(satellite).put(x,y,z,tx,ty,tz,r,height,blade?.36*r:r,seed,zone,kind,heightBase,crystalIndex(region.haze));
+            return;
+          }
           const relief=satellite===4?(coarse?1.56:regionKind===4?.29:.73):
             satellite===1?.82:satellite===2?1.41:.67;
           const height=r*relief*(.76+.55*seed)*(flat?.42:coarse?1.33:1);

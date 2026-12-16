@@ -63,3 +63,38 @@
  .goldGravity{grid-template-columns:90px minmax(0,1fr)}
  #research #goldDesk h2{font-size:17px;margin-left:0}
 }
+
+#research #openDiamond{
+  color:#a5f7fb;border-color:#66dfdf72;background:linear-gradient(110deg,#10384b,#24294c 85%)
+}
+#goldDesk[data-world=diamond]{--tint:#9bf7ff}
+#research #goldDesk[data-world=diamond] h3{color:#adf6f9}
+#research #goldDesk[data-world=diamond] button[aria-pressed=true]{color:#d8ffff;background:#174556;border-color:#61d0de}
+#research #goldDesk[data-world=diamond] button.goldAction:enabled{background:var(--tint)}
+#goldDesk[data-world=diamond] .goldColumns>div:first-child{background:linear-gradient(150deg,#162e43,#0b1a2bed 60%)}
+#goldDesk .crystalBench{align-items:stretch}
+#goldDesk .crystalBench .beamScope{background:radial-gradient(ellipse at 80% 45%,#1b3154aa,transparent 66%),#071323f2}
+#crystalPath{display:block;width:100%;height:auto;stroke:none;max-height:320px;margin:8px auto;fill:#e0f2ff;font-size:14px}
+#crystalPath text{paint-order:stroke;stroke:#051324;stroke-width:3px;stroke-linejoin:round}
+.beamScope .goldActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#research #goldDesk .beamScope button{padding-inline:3px;min-height:44px}
+#research #goldDesk .beamTable .goldActions button{flex:1 1 auto;min-height:44px}
+#diamondReadings .viewing{color:#9ff5ff;background:#47c7dd14}
+#diamondReadings td{padding:10px 2px}
+#diamondConclusion b{font-weight:600;color:#abffff}
+@media(max-width:850px){
+ #goldDesk .crystalBench{display:flex;flex-direction:column}
+ #crystalPath{max-height:240px}
+ #research #goldDesk .beamTable .goldActions button{padding-inline:6px}
+}
+@media(max-height:460px) and (min-width:600px) and (max-width:850px){
+ #goldDesk .crystalBench .beamScope{display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center;column-gap:10px}
+ #crystalPath{grid-column:1;grid-row:1/5;max-height:206px;margin:0 auto;font-size:16px}
+ #goldDesk .beamScope #goldMessage{margin:4px 0;font-size:12px}
+ #goldDesk .beamScope .goldActions{margin-top:4px}
+ #research #goldDesk .beamScope button{font-size:13px}
+ #panel #goldDesk .beamScope p{grid-column:1/-1;margin-bottom:0}
+}
+@media(max-height:350px) and (min-width:600px){
+ #crystalPath{max-height:180px;font-size:17px}
+}

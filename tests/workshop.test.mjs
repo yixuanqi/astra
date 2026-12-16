@@ -106,8 +106,8 @@ function fixture(){
 }
 
 test('W5: a test-only profile can be approached, landed on, surveyed and archived',async()=>{
-  assert.equal(world.flightGalaxy.length,59);
-  assert.equal(flightGalaxy.length,58);
+  assert.equal(world.flightGalaxy.length,60);
+  assert.equal(flightGalaxy.length,59);
   assert.equal(workshop.get(id),undefined);
   assert.ok(world.localTargets(port).includes(id));
   assert.equal((await load('satellite-material')).satelliteMaterial(id),1);

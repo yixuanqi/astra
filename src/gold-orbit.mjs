@@ -3,7 +3,8 @@ import {flightConfig} from './tuning.mjs';
 
 // The instrument knows the mapped centre and reference radius only. Its
 // estimates never see the pilot's target speed or the catalogue mass.
-const targets=flightGalaxy.filter(b=>b.id==='gold'||b.id==='shoal')
+export const orbitTargets=Object.freeze(['gold','shoal','diamond']);
+const targets=flightGalaxy.filter(b=>orbitTargets.includes(b.id))
   .map(({id,position,radius})=>({id,position,radius}));
 const hz=flightConfig.stepHz;
 const offsets=[0,1,hz/2,hz,1.5*hz,2*hz,2.5*hz,3*hz];

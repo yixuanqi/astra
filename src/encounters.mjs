@@ -47,7 +47,12 @@ const vertexShader = /* glsl */ `
       tint.a = (.48+.44*sparkle)*(1.-smoothstep(.35,1.,t))*smoothstep(0.,.08,t);
       facet = ice;
       size = (.00045+.0015*sparkle)*(.48+power);
-      if(uContact.w>2.5){
+      if(uContact.w>=6.){
+        tint.rgb=mix(vec3(.54,.33,.94),vec3(.68,.97,1.),sparkle);
+        facet=.92;
+        if(uContact.w==9.){tint.rgb+=vec3(.26,.35,.06);size*=1.26;}
+        else tint.a*=.57;
+      }else if(uContact.w>2.5){
         tint.rgb=mix(vec3(.89,.47,.07),vec3(1.,.89,.51),sparkle);
         if(mirror)tint.a*=.46;
         if(powder){facet=.07;tint.a*=.57;size*=1.6;}
@@ -132,7 +137,9 @@ export function createSpray(byId,random,time) {
         const wake = sliding ? Math.min(1,velocity.length()/1.4) : 0;
         const burst = Math.min(1,.32+hit.normalSpeed/recoveryConfig.hardNormal+hit.tangentSpeed*.11);
         const surface=capability(body).surface;
-        const material=workshop.profile(body.id)==='gold'?terrainKind(body.id,n,lift)+1:
+        const profile=workshop.profile(body.id);
+        const material=profile==='diamond'?terrainKind(body.id,n,lift)+6:
+          profile==='gold'?terrainKind(body.id,n,lift)+1:
           surface==='ice'?1:surface==='rock'||lift>0?2:0;
         impact.set(age,burst,wake,material);
       }

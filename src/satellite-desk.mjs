@@ -1,4 +1,5 @@
 import {satellites,flightGalaxy,systemAt,workshop} from './catalog.mjs';
+import {satelliteIds} from './satellite-science.mjs';
 import {chartArt} from './stellar-art.mjs';
 
 const $=id=>document.getElementById(id);
@@ -62,7 +63,7 @@ function profiles(sites){
 }
 export function createSatelliteDesk({research,state,page,menu,show,changed}){
   const {file,verify}=research.satellites;
-  const options=()=>satellites.filter(b=>workshop.profile(b.id)!=='gold'&&research.sky.status(b.system)!=='hidden');
+  const options=()=>satellites.filter(b=>satelliteIds.includes(b.id)&&research.sky.status(b.system)!=='hidden');
   const known=b=>research.sky.known(b.id);
   const here=()=>systemAt(state.position).id;
   const started=b=>file(b.id).sites.some(s=>s.sample||s.section);

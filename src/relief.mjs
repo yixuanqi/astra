@@ -1,6 +1,6 @@
 import {frame,unit} from './workshop.mjs';
 import {workshop} from './catalog.mjs';
-import {impact,ejecta,crack,suture,sheet,hollowDust,talus,saddle,goldPlain,goldCanyon,goldDust} from './satellite-data.mjs';
+import {impact,ejecta,crack,suture,sheet,hollowDust,talus,saddle,goldPlain,goldCanyon,goldDust,grove,mist,steps} from './satellite-data.mjs';
 import {canyonHome,canyonRight,canyonForward,canyonNormal,ridgeHeight} from './rock.mjs';
 import {echoBayNormal,bayNormal,bayRight,bayForward} from './echo-bay.mjs';
 
@@ -102,6 +102,11 @@ export function terrainKind(id,n,h=reliefHeight(id,n)){
   if(!(h>0))return 0;
   id=workshop.profile(id);
   const x=n[0],y=n[1],z=n[2];
+  if(id==='diamond'){
+    if(chord(x,y,z,grove.center,4)<1.13)return 2;
+    if(chord(x,y,z,mist.center,4)<1.08)return 3;
+    return chord(x,y,z,steps.center,4)<1.08?4:1;
+  }
   if(id==='gold'){
     if(chord(x,y,z,goldPlain.center,4)<1.02)return 2;
     if(chord(x,y,z,goldCanyon.center,4)<1.18)return 3;
@@ -587,8 +592,39 @@ function gold(x,y,z){
   return h;
 }
 
+// Three traversable sampling floors. The spurs alternate around the grove,
+// the steepest slopes flank the cloudy basin, and two parallel ledges
+// run across the cleavage site. Column footprints follow these same ridges.
+function diamond(x,y,z){
+  const grain=.5+.25*sin(29*x+19*z)+.25*cos(26*z-18*y);
+  const ridges=abs(sin(7*x+3*y-5*z)+.32*cos(15*y+4*z));
+  let h=.052+.021*grain+.127*ramp(.22,1.28,ridges)+.048*abs(cos(22*z-5*x));
+  const forest=chord(x,y,z,grove.center,4);
+  if(forest<1.51){
+    const u=4*dot(x,y,z,grove.east),v=4*dot(x,y,z,grove.north);
+    const spur=max(abs(u),abs(v))+.066*cos(7*(u-v));
+    const ridge=.081+.006*grain+(.124+.077*abs(sin(6*(u+v))))*ramp(.40,.87,spur);
+    h+=(ridge-h)*(1-ramp(.93,1.51,forest));
+  }
+  const valley=chord(x,y,z,mist.center,4);
+  if(valley<1.66){
+    const u=4*dot(x,y,z,mist.east),v=4*dot(x,y,z,mist.north);
+    const drift=.032+.017*grain+.250*ramp(.32,.94,abs(u+.054*sin(5*v)))+.044*ramp(.32,.90,abs(v));
+    h+=(drift-h)*(1-ramp(.99,1.66,valley));
+  }
+  const cliff=chord(x,y,z,steps.center,4);
+  if(cliff<1.64){
+    const u=4*dot(x,y,z,steps.east),v=4*dot(x,y,z,steps.north);
+    const across=u+.17*v;
+    const terrace=.038+.003*grain+.146*ramp(-.76,-.32,across)+.180*ramp(.32,.76,across);
+    h+=(terrace-h)*(1-ramp(.97,1.64,cliff));
+  }
+  return h;
+}
+
 function sample(id,x,y,z,legacy=false) {
   id=workshop.profile(id);
+  if(id==='diamond')return diamond(x,y,z);
   if(id==='gold')return gold(x,y,z);
   if(id==='kiln')return kiln(x,y,z);
   if(id==='rime')return rime(x,y,z);

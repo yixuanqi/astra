@@ -9,6 +9,7 @@ import {allFieldSites as fieldSites} from './field-research.mjs';
 // The local chart projects onto the tangent plane, even at a pole. The full
 // chart uses planet-fixed latitude and longitude and splits the wrap seam.
 const colours={
+  diamond:[[44,46,103],[79,116,170],[94,243,249],[218,222,255],[177,119,242]],
   gold:[[88,48,31],[183,122,42],[255,238,170],[241,162,68],[125,79,38]],
   kiln:[[83,54,56],[155,84,61],[51,41,53],[230,136,71],[246,202,126]],
   rime:[[51,75,116],[94,170,197],[22,83,128],[224,251,249],[131,212,232]],
@@ -28,6 +29,7 @@ const iceCrack=[26,114,176],shelf=[185,234,248],cone=[126,61,47],bowl=[212,154,1
 // A full globe cannot resolve wheel-scale stripes. Use the broad field
 // for sea colour and relief for ice/rock; preserve local mineral bands.
 const palette={
+  diamond:[[43,45,103],[95,126,212],[177,248,252]],
   gold:[[64,39,35],[184,115,48],[255,236,143]],
   kiln:[[43,31,49],[153,81,54],[248,184,98]],
   rime:[[18,58,110],[88,177,214],[212,252,255]],
@@ -71,7 +73,7 @@ function showSections(area,guide,discovery){
   const c=plot.getContext('2d');
   select.onchange=()=>{
     const e=entries[select.selectedIndex],max=reliefLimit(e.id);
-    const colour={gold:'#ffd36b',kiln:'#ffad73',rime:'#94eaff',shoal:'#d2b899',blue:'#66e7b7',drift:'#82dfff',ochre:'#ffad6d',amber:'#ffd481',prism:'#c8aaff',dune:'#f2bd66',caldera:'#ff805b',brine:'#88f3d2'}[workshop.profile(e.id)];
+    const colour={diamond:'#99edff',gold:'#ffd36b',kiln:'#ffad73',rime:'#94eaff',shoal:'#d2b899',blue:'#66e7b7',drift:'#82dfff',ochre:'#ffad6d',amber:'#ffd481',prism:'#c8aaff',dune:'#f2bd66',caldera:'#ff805b',brine:'#88f3d2'}[workshop.profile(e.id)];
     const rise=value=>182-value/max*145;
     const ground=c.createLinearGradient(0,25,0,185);
     ground.addColorStop(0,colour+'bf');ground.addColorStop(1,colour+'22');

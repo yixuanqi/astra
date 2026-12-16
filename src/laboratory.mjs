@@ -34,7 +34,7 @@ const guide={
 for(const b of branches)guide[b.code]=[b.benefit,'安装后在该星球任一地标放车，按 N 重新测量。'];
 for(const k of voyageCodes)guide[k]=[voyageTech[k].use,voyageTech[k].effect];
 const alternate=['N1','M1','B1','S1','V1','P1'];
-const labels={blue:'水样',drift:'冰样',ochre:'岩样',amber:'砂岩与盐晶',prism:'冰晶样本',dune:'风磨砂岩',caldera:'火山岩样',brine:'盐湖沉积',kiln:'玻璃岩样',rime:'冰层样本',shoal:'碎砾样本',gold:'金属样本'};
+const labels={blue:'水样',drift:'冰样',ochre:'岩样',amber:'砂岩与盐晶',prism:'冰晶样本',dune:'风磨砂岩',caldera:'火山岩样',brine:'盐湖沉积',kiln:'玻璃岩样',rime:'冰层样本',shoal:'碎砾样本',gold:'金属样本',diamond:'晶体样本'};
 const format=n=>n.toFixed(1);
 const name=k=>instruments[k].name;
 const rows=content=>'<div class="labRows">'+content+'</div>';
@@ -278,12 +278,13 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
       '<button id="openMicro"><b>生命微光</b><span>'+microSummary(research.micro.file)+'</span>↗</button>'+
       '<button id="openIce"><b>冰下世界</b><span>'+iceSummary(research.ice.file)+'</span>↗</button>'+
       '<button id="openAncient"><b>远古回声</b><span>'+ancientDesk.summary()+'</span>↗</button>'+
+      (research.sky.known('diamond')?'<button id="openDiamond"><b>晶光之境</b><span>'+goldDesk.diamondSummary()+'</span>↗</button>':'')+
       (goldDesk.visible().length?'<button id="openGold"><b>物质与引力</b><span>'+goldDesk.summary()+'</span>↗</button>':'')+
       '<button id="openSatellites"><b>卫星调查</b><span>'+satelliteDesk.summary()+'</span>↗</button>'+
       deepCase(research,state)+'<h3>实测成果</h3>';
     const results=research.evidence.map(e=>{
-      const result=(e.tech==='S1'&&({ochre:'岩层剖面',amber:'砂层剖面',prism:'冰层剖面',dune:'砂层剖面',caldera:'熔岩剖面',brine:'盐壳剖面',kiln:'岩壳剖面',rime:'冰层剖面',shoal:'碎砾剖面',gold:'金属剖面'})[workshop.profile(e.id)])||
-        (e.tech==='V1'&&({kiln:'近地漂尘图',rime:'冰尘漂移图',shoal:'近地漂尘图',gold:'近地漂尘图'})[workshop.profile(e.id)])||instruments[e.tech].result;
+      const result=(e.tech==='S1'&&({ochre:'岩层剖面',amber:'砂层剖面',prism:'冰层剖面',dune:'砂层剖面',caldera:'熔岩剖面',brine:'盐壳剖面',kiln:'岩壳剖面',rime:'冰层剖面',shoal:'碎砾剖面',gold:'金属剖面',diamond:'晶层剖面'})[workshop.profile(e.id)])||
+        (e.tech==='V1'&&({kiln:'近地漂尘图',rime:'冰尘漂移图',shoal:'近地漂尘图',gold:'近地漂尘图',diamond:'近地漂尘图'})[workshop.profile(e.id)])||instruments[e.tech].result;
       return row(localName(e)+' · '+result,report(e),e.tech);
     }).join('');
     html+=results?rows(results):'<p>安装设备并完成测量后，实测成果会保存在这里。</p>';
@@ -381,6 +382,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
   page.onclick=async e=>{
     const b=e.target.closest('button');
     if(!b||busy)return;
+    if(b.id==='openDiamond')return goldDesk.open('diamond');
     if(b.id==='openGold')return goldDesk.open();
     if(b.id==='metalTree')return select('E1',false);
     if(tab==='gold')return goldDesk.handle(b);
@@ -503,7 +505,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
       if(!skyReady){const c=$('labSky');starfield()(c.getContext('2d'),c.width,c.height,0,0);skyReady=true}
       selected=state.landed?'S1':state.focusId==='pulse'?'P1':samples().length?'B1':'N1';
       open=true;confirming=false;
-      if(target==='gold')return goldDesk.open();
+      if(target==='gold'||target==='diamond'||target==='metals')return goldDesk.open(target);
       if(target==='ancient')return ancientDesk.open();
       if(target==='satellites')return satelliteDesk.open();
       if(target==='B1')return select('B1');

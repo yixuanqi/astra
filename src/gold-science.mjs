@@ -1,15 +1,16 @@
 import {layoutId,workshop} from './catalog.mjs';
 import {surfaceRegion} from './rover.mjs';
-import {measureOrbit,compareOrbit} from './gold-orbit.mjs';
+import {beamAngles,beamKey,faceKey,exposure,beamPair,matchFace} from './diamond-science.mjs';
+import {orbitTargets,measureOrbit,compareOrbit} from './gold-orbit.mjs';
 
 const freeze=Object.freeze;
-export const metalWorlds=freeze(['gold','shoal']);
+export const metalWorlds=orbitTargets;
 export const metalTech=freeze({
   E1:freeze({field:'物质研究',name:'元素分析仪',result:'元素响应谱',metalTech:true,cost:20,reward:4}),
   D1:freeze({field:'物质研究',name:'轨道测重仪',result:'双轨密度比',metalTech:true,cost:40,reward:4})
 });
 export const metalPrefix='astra:research:1:metal:'+layoutId+':';
-export const metalKeys=freeze(['15','70','contrast','case',...metalWorlds.flatMap(id=>[id+':a',id+':b'])].map(k=>metalPrefix+k));
+export const metalKeys=freeze(['15','70','contrast','case',faceKey,...beamAngles.map(beamKey),...metalWorlds.flatMap(id=>[id+':a',id+':b'])].map(k=>metalPrefix+k));
 const fail=message=>({ok:false,message,points:0});
 const same=(a,b)=>a===b||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&
   Array.isArray(a)===Array.isArray(b)&&Object.keys(a).length===Object.keys(b).length&&
@@ -32,16 +33,19 @@ function reflect(specular,angle){
 // Three normalized line intensities, in simulation channels. Never report
 // a mass fraction or extrapolate the interior from surface samples.
 export const goldStandard=freeze([100,62,36]);
+export const carbonStandard=freeze([48,74,100]);
 function lines(id,kind,normal){
   const scatter=Math.round(2*Math.sin(normal[0]*37+normal[2]*12));
-  const spectrum=id==='gold'?[100,62+scatter,36+(kind-3)]:[32+scatter,96,73-kind];
-  return freeze({spectrum:freeze(spectrum),deviation:Math.max(...spectrum.map((x,i)=>Math.abs(x-goldStandard[i])))});
+  const ref=id==='diamond'?carbonStandard:goldStandard;
+  const spectrum=id==='diamond'?[48+scatter,kind===3?62:74+(kind-3),100]:id==='gold'?[100,62+scatter,36+(kind-3)]:[32+scatter,96,73-kind];
+  return freeze({spectrum:freeze(spectrum),deviation:Math.max(...spectrum.map((x,i)=>Math.abs(x-ref[i])))});
 }
 
 export function createMetalStudy({field,read,write,retire,has,record,archive,refresh,persistent,changed}){
   const entries=new Map(),session=new Map(),detached=new Set(),orphaned=new Set();
   const saved=()=>persistent()&&!session.size;
-  const points=()=>entries.has('contrast')?workshop.rewards('gold').experiment:0;
+  const points=()=>(entries.has('contrast')?workshop.rewards('gold').experiment:0)+
+    (entries.has(faceKey)?workshop.rewards('diamond').experiment:0);
   function sites(id){
     return [2,3,4].map(kind=>{
       const key=id+':'+kind,{sample,section,paired}=field(key);
@@ -90,6 +94,11 @@ export function createMetalStudy({field,read,write,retire,has,record,archive,ref
     else read(metalPrefix+key,check);
     if(model){entries.set(key,model);changed()}
   }
+  const beams=()=>beamAngles.map(angle=>entries.get(beamKey(angle)));
+  const readFace=raw=>{
+    const pair=[raw?.first?.angle,raw?.last?.angle].map(a=>entries.get(beamKey(a)));
+    return pair.every(Boolean)?matchFace(pair):null;
+  };
   function restore(reset){
     if(reset){entries.clear();detached.clear()}
     for(const id of metalWorlds)for(const k of ['a','b']){
@@ -102,6 +111,11 @@ export function createMetalStudy({field,read,write,retire,has,record,archive,ref
     }
     for(const angle of [15,70])if(!entries.has(String(angle)))replay(String(angle),()=>angleModel(angle));
     if(!entries.has('contrast'))replay('contrast',interpretation);
+    for(const angle of beamAngles){
+      const key=beamKey(angle);
+      if(!entries.has(key))replay(key,()=>exposure(angle,citation('diamond')));
+    }
+    if(!entries.has(faceKey))replay(faceKey,readFace);
   }
   function restoreCase(){
     if(!entries.has('case'))replay('case',finding);
@@ -143,6 +157,27 @@ export function createMetalStudy({field,read,write,retire,has,record,archive,ref
     if(!same(before,result))return fail('读数已更新，请重新比较。');
     if(choice!=='texture')return fail('同一块亮片只改变角度，读数就变了。亮度无法直接给出纯度。');
     return save('contrast',result,'镜面变化最大，细粉变化最小。表面纹理会影响反光。');
+  }
+  function illuminate(angle){
+    const basis=citation('diamond');
+    refresh();
+    const model=exposure(angle,citation('diamond'));
+    if(!model)return fail('将三处样本与各自剖面配对后，再选择入射角。');
+    if(!same(basis,model.basis))return fail('样本有变动，请复查三处剖面。');
+    const key=beamKey(angle),next=beamAngles.map(a=>a===angle?model:entries.get(beamKey(a)));
+    const hint=entries.has(faceKey)?'可切换样本回看光路。':beamPair(next)?'比较两档片内角和散射。':'还需相隔至少 25° 的另一档，可试 '+(angle===65?20:65)+'°。';
+    return save(key,model,angle+'° 光路已记录。'+hint);
+  }
+  function identify(choice){
+    const prior=beamPair(beams());
+    refresh();
+    const pair=beamPair(beams());
+    if(!pair)return fail('需要相隔至少 25° 的两档记录。试试将光源转到 65°。');
+    if(!same(prior,pair))return fail('读数已更新，请核对两档光路。');
+    const result=matchFace(pair);
+    if(!result)return fail('无法分辨唯一断面，请复查样本与剖面。');
+    if(result.choice!==choice)return fail('明亮的白斑也可能来自散射。再看哪一行的两次片内角都接近棱镜林。');
+    return save(faceKey,result,'两种断面的折射接近，光束也都很集中。');
   }
   function weigh(raw){
     refresh();
@@ -195,10 +230,11 @@ export function createMetalStudy({field,read,write,retire,has,record,archive,ref
     return {id,sites:rows,ready:rows.every(r=>r.paired),orbits,estimates:orbits.map(measureOrbit),
       pair:pair(id),elements:record('E1:'+id),density:record('D1:'+id),
       angles:id==='gold'?[entries.get('15'),entries.get('70')]:[],
-      compared:id==='gold'&&entries.has('contrast'),solved:id==='gold'&&entries.has('case')};
+      ...(id==='diamond'?{beams:beams(),face:entries.get(faceKey),compared:entries.has(faceKey),solved:entries.has(faceKey)}:
+        {compared:id==='gold'&&entries.has('contrast'),solved:id==='gold'&&entries.has('case')})};
   }
   return {restore,restoreCase,repair,measurement,supported,
     checkSlot(key,valid){if(valid)orphaned.delete(key);else orphaned.add(key)},get points(){return points()},
     get persistent(){return !session.size},
-    book:freeze({expose,compare,weigh,analyze,verify,file,owns:key=>entries.has(key.slice(metalPrefix.length))})};
+    book:freeze({expose,compare,illuminate,identify,weigh,analyze,verify,file,owns:key=>entries.has(key.slice(metalPrefix.length))})};
 }

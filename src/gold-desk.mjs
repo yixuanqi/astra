@@ -1,5 +1,6 @@
 import {workshop,systemAt} from './catalog.mjs';
-import {metalWorlds,metalTech,goldStandard} from './gold-science.mjs';
+import {beamView,beamTable} from './diamond-desk.mjs';
+import {metalWorlds,metalTech,goldStandard,carbonStandard} from './gold-science.mjs';
 import {glyph} from './lab-art.mjs';
 
 const world=id=>workshop.get(id).body;
@@ -12,7 +13,7 @@ const colors=['#ffdb81','#ecac5d','#c29782'];
 
 export function metalNetwork(research,selected){
   return `<div id="metalNetwork"><h3>物质与引力</h3>
-    <p>反光比较和双轨估算免费。仪器可在不同天体复用，每台只结算一次首测。</p>
+    <p>光学实验和双轨估算免费。仪器可在不同天体复用，每台只结算一次首测。</p>
     ${Object.entries(metalTech).map(([code,t])=>`<button class="labEquipment" data-tech="${code}" aria-pressed="${code===selected}">
     ${glyph(code)}<span><b>${code}　${t.name}</b><small>${research.requirements(code)[0].label}</small></span>
     <em>${research.has(code)?'已安装':t.cost+' TP'}</em></button>`).join('')}
@@ -56,17 +57,19 @@ function instrument(r,tech,target,label,ready){
   return `<div class="goldActions">${button('data-buy="'+tech+'"',t.name+' · '+t.cost+' TP ↗')}<small>${hint}</small></div>`;
 }
 function spectra(r,f){
-  const rows=f.elements?.lines;
-  return `<h3>元素参照　/　E1</h3><p>将三处样本与金标准片的三个模拟谱道对齐。每道相差不超过 3 格视为吻合。</p>
+  const rows=f.elements?.lines,crystal=f.id==='diamond',standard=crystal?carbonStandard:goldStandard;
+  const title=crystal?'碳参照片':'金标准片';
+  return `<h3>元素参照　/　E1</h3><p>将三处样本与${title}的三个模拟谱道对齐。每道相差不超过 3 格视为吻合。</p>
     ${rows?`<table><thead><tr><th>相对响应</th><th>α</th><th>β</th><th>γ</th><th>最大差</th></tr></thead>
-    <tbody>${[goldStandard,...rows.map(line=>line.spectrum)].map((s,i)=>`<tr><td>${i?f.sites[i-1].material:'金标准片'}</td>
+    <tbody>${[standard,...rows.map(line=>line.spectrum)].map((s,i)=>`<tr><td>${i?f.sites[i-1].material:title}</td>
       ${s.map(x=>`<td>${x}</td>`).join('')}<td>${i?rows[i-1].deviation:'—'}</td></tr>`).join('')}</tbody></table>
-      <p class="goldFinding">${rows.every(l=>l.deviation<=3)?'三处响应均接近高纯金参照，包含峡谷断面。':'碎砾的响应偏离金参照。细颗粒的外观相似，谱线却有差异。'}</p>`:
+      <p class="goldFinding">${crystal?'棱柱与薄片的三个通道都接近碳参照，谷中碎晶有偏差。元素相似也不能确定原子怎样排列。':rows.every(l=>l.deviation<=3)?'三处响应均接近高纯金参照，包含峡谷断面。':'碎砾的响应偏离金参照。细颗粒的外观相似，谱线却有差异。'}</p>`:
       instrument(r,'E1','Element','分析三份样本',f.ready)}`;
 }
 function gravity(r,f,preview){
   const {estimates:arcs,pair,density}=f;
-  const other=metalWorlds.find(id=>id!==f.id&&r.sky.known(id));
+  const refs=metalWorlds.filter(id=>id!==f.id&&r.sky.known(id));
+  const other=refs.find(id=>r.metals.file(id).pair)??refs[0];
   const ref=other&&r.metals.file(other);
   const radius=world(f.id).radius;
   const tracks=arcs.map(a=>a.r);
@@ -101,35 +104,46 @@ function gravity(r,f,preview){
 export function createGoldDesk({research:r,orbitLog,state,menu,select,page,show,changed}){
   const science=r.metals;
   const visible=()=>metalWorlds.filter(r.sky.known);
-  let id,angle,reflectChoice,explanation,message;
+  let id,angle,reflectChoice,explanation,message,beam,facet,face;
   function choose(next){
     id=next;
+    beam=next==='diamond'?science.file(next).beams.find(Boolean)?.angle??20:20;
+    facet=2;face=null;
     angle=15;reflectChoice=explanation=message='';
   }
-  function open(){
+  function open(target){
     const list=visible();
     if(!list.length)return show('archive');
-    choose(list.find(key=>world(key).system===systemAt(state.position).id)??list[0]);
+    choose(list.includes(target)?target:list.find(key=>world(key).system===systemAt(state.position).id)??list[0]);
     show();
   }
   function summary(){
+    if(r.sky.known('diamond')&&world('diamond').system===systemAt(state.position).id)return diamondSummary();
     if(!r.sky.known('gold'))return '物质与引力 · 参照调查';
     const f=science.file('gold');
     return f.solved?'黄金世界 · 已核验':f.compared?'黄金世界 · 已比较反光':'黄金世界 · 比较样本';
+  }
+  function diamondSummary(){
+    const f=science.file('diamond');
+    if(f.solved)return '晶光之境 · 已核验';
+    if(f.ready)return '晶光之境 · 转动光源';
+    return '样本与剖面 · 已配对 '+f.sites.filter(s=>s.paired).length+' / 3';
   }
   function render(){
     const list=visible();
     if(!list.includes(id))choose(list[0]);
     if(!id)return button('id="goldBack"','返回科学档案');
     const f=science.file(id),local=systemAt(state.position).id===world(id).system;
-    const g=id==='gold',ready=f.compared&&f.density&&f.elements;
+    const g=id==='gold',crystal=id==='diamond',ready=f.compared&&f.density&&f.elements;
     const preview=orbitLog.capture(id,state);
-    return `<section id="goldDesk" data-ready="${f.ready}" data-compared="${f.compared}" data-count="${f.orbits.length}" data-solved="${f.solved}">
-    <header><button id="goldBack">‹ 科学档案</button><h2>${g?'黄金世界':'物质与引力'}</h2>
+    return `<section id="goldDesk" data-world="${id}" data-ready="${f.ready}" data-compared="${f.compared}" data-count="${f.orbits.length}" data-solved="${f.solved}">
+    <header><button id="goldBack">‹ 科学档案</button><h2>${g?'黄金世界':crystal?'晶光之境':'物质与引力'}</h2>
     ${list.map(k=>pick('metal',k,world(k).name,k===id)).join('')}</header>
+    ${crystal?`<div class="goldColumns crystalBench">${beamView(f,beam,facet)}
+      ${beamTable(f,face,facet,beam,r.sky.known('gold')?science.file('gold'):null)}</div>`:''}
     <div class="goldColumns"><div>
-      <small>01　/　地表实验</small><h3>${g?'镜面与细尘':'碎砾参照'}</h3>
-      <p>同一地点按住 F 采样，按 N 取剖面。${g?'每处只存证，完成反光实验再计分。':'也可在卫星调查中复查粒径。'}</p>
+      <small>01　/　地表实验</small><h3>${g?'镜面与细尘':crystal?'晶体薄片':'碎砾参照'}</h3>
+      <p>同一地点按住 F 采样，按 N 取剖面。${crystal?'三处配对后可免费转动光源。折射判断只计一次，仪器可选。':g?'每处只存证，完成反光实验再计分。':'也可在卫星调查中复查粒径。'}</p>
       ${f.sites.map(s=>`<div class="goldRow"><span><b>${s.name}</b><small>${s.sample?s.material:'缺样本'} · ${s.section?'高差 '+digits(s.section.high-s.section.low)+' u':'缺剖面'}</small></span>
       ${button('data-landing="'+s.key+'"',s.paired?'已配对 ↗':'预览 ↗',!local||state.landed&&state.landed!==id)}</div>`).join('')}
       ${!local?button('id="goldRoute"','查看星系 ↗'):''}
@@ -153,7 +167,11 @@ export function createGoldDesk({research:r,orbitLog,state,menu,select,page,show,
     const top=page.scrollTop;
     let result;
     message='';
-    if(b.dataset.angle){angle=+b.dataset.angle;result=science.expose(angle)}
+    if(id==='diamond'&&b.dataset.beam){beam=+b.dataset.beam;result=science.illuminate(beam)}
+    else if(id==='diamond'&&b.dataset.facet)facet=+b.dataset.facet;
+    else if(id==='diamond'&&b.dataset.face)face=+b.dataset.face;
+    else if(id==='diamond'&&b.id==='diamondCompare')result=science.identify(face);
+    else if(b.dataset.angle){angle=+b.dataset.angle;result=science.expose(angle)}
     else if(b.dataset.reflect)reflectChoice=b.dataset.reflect;
     else if(b.dataset.explain)explanation=b.dataset.explain;
     else if(b.id==='goldCompare')result=science.compare(reflectChoice);
@@ -169,13 +187,18 @@ export function createGoldDesk({research:r,orbitLog,state,menu,select,page,show,
     const next=page.querySelector(b.id?'#'+b.id:'[data-'+key+'="'+value+'"]');
     next?.focus({preventScroll:true});
     if(message){
-      const target=next??page.querySelector(b.id==='goldCompare'?'.goldFinding':b.id==='goldElement'?'.goldColumns>div:first-child table:last-of-type':
+      const target=next??page.querySelector(b.id==='diamondCompare'?'#diamondConclusion':b.id==='goldCompare'?'.goldFinding':b.id==='goldElement'?'.goldColumns:not(.crystalBench)>div:first-child table:last-of-type':
         b.id==='goldWeigh'?'.goldGravity':'.goldColumns>div:last-child .goldFinding:last-of-type');
       const feedback=document.createElement('div');
       feedback.id='goldMessage';feedback.setAttribute('role','status');feedback.textContent=message;
-      (target??page.querySelector('#goldDesk header')).after(feedback);
+      const anchor=b.dataset.beam?next?.parentElement:target;
+      (anchor??page.querySelector('#goldDesk header')).after(feedback);
       (b.id==='goldVerify'&&result.ok?page.querySelector('#goldConclusion'):feedback)?.scrollIntoView({block:'nearest'});
     }
+    // Keep the optical diagram and its switches together in a short cockpit.
+    if((b.dataset.beam||b.dataset.facet)&&matchMedia('(max-width:850px)').matches){
+      page.querySelector('#crystalPath')?.scrollIntoView({block:'center'});
+    }
   }
-  return {open,handle,render,summary,visible};
+  return {open,handle,render,summary,diamondSummary,visible};
 }

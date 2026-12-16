@@ -73,6 +73,18 @@ export function eachFormation(body,normal,home,range,visit) {
         // hollow, level ice and fine dust pocket have smaller, sparser rocks.
         const n=[x,y,z],height=reliefHeight(body.id,n);
         const region=terrainKind(body.id,n,height);
+        if(workshop.profile(body.id)==='diamond'){
+          // The grove's spires encircle the pad, fragments pool below the
+          // valley walls and the lip of each raised shelf carries a blade.
+          // Leave the central transects clear even on a return by rover.
+          const tower=region===2 && height>.104;
+          const blade=region===4 && (height>.19||height<.17);
+          const chip=region===3;
+          if(chance>(tower?.97:blade?.88:chip?.76:region===1?.52:.14))return;
+          const r=tower?.063+.026*size:blade?.052+.032*size:chip?.014+.03*size:.013+.016*size;
+          visit(x,y,z,r,id,tower||blade?6:chance<.4?1:0,blade?.17-Math.PI/2:angle);
+          return;
+        }
         if(workshop.profile(body.id)==='gold'){
           // Sparse chips on the mirror, sunken fines, then the tall
           // aligned crystal banks. Leave a way through the canyon floor.

@@ -7,7 +7,7 @@ import {reliefHeight,reliefNormal,satelliteTerrainSites,terrainKind} from '../sr
 import {createTerrain} from '../src/terrain.mjs';
 import {createWorld} from '../src/world.mjs';
 
-const surfaceTypes={kiln:'breccia',rime:'pressureIce',shoal:'rubble',gold:'goldCrystal'};
+const surfaceTypes={kiln:'breccia',rime:'pressureIce',shoal:'rubble',gold:'goldCrystal',diamond:'prismatic'};
 const bodyById=id=>flightGalaxy.find(b=>b.id===id);
 const sitesOf=id=>satelliteTerrainSites.filter(s=>s.id===id);
 
@@ -57,7 +57,7 @@ test('satellite discs and lazy relief share landmarks, host sunlight and giant i
   assert.equal(disposed,satellites.length);
 });
 
-test('all twelve sites render the exact rover obstacles, slopes and heights at both quality levels',()=>{
+test('all fifteen sites render the exact rover obstacles, slopes and heights at both quality levels',()=>{
   const terrain=createTerrain(flightGalaxy);
   const mesh=name=>terrain.root.children.find(o=>o.geometry.name===name);
   let disposed=0;
@@ -112,6 +112,11 @@ test('melt, level ice, polished plates and pooled fines have smaller, sparser ro
       });
       return result;
     };
+    if(body.id==='diamond'){
+      assert.ok(sizes(3).length>0&&Math.max(...sizes(3))<.044);
+      assert.ok(Math.max(...sizes(2))>.08&&Math.max(...sizes(4))>.07);
+      continue;
+    }
     const flat=sizes(body.id==='rime'?4:2),coarse=sizes(3);
     assert.ok(flat.length>0&&flat.length<coarse.length);
     assert.ok(Math.max(...flat)<=.02);

@@ -95,7 +95,16 @@ function terrainPlate(c,id,r){
     const f=noise(6*a+w,6*b+h),grain=noise(23*a,23*b);
     const height=.55*w+.28*h+.13*f+.04*grain;
     let red,green,blue;
-    if(id==='gold'){
+    if(id==='diamond'){
+      // Three large facets split the stripe across the survey disc.
+      const facet=clamp((Math.abs(u-.47*v+.03)-.25)*18);
+      const t=v+.46*u+.04*(f-.5)-.104*facet;
+      const haze=clamp((.34-Math.hypot(x-.46,y+.19))*5);
+      const frost=peak(Math.abs(u+.22*v+.48)-.047,33);
+      red=31+79*height+64*facet+64*haze+154*peak(t+.09,18)+105*frost;
+      green=49+158*height-43*facet+115*haze+190*peak(t,18)+82*frost;
+      blue=122+101*height+24*facet+71*haze+157*peak(t-.063,18)+72*frost;
+    }else if(id==='gold'){
       // Faceted folds around a hexagonal mirror and its narrow solar image.
       const ax=Math.abs(x+.19),ay=Math.abs(y+.13);
       const hex=Math.max(ax,.5*ax+.866*ay),sheet=clamp(22*(.266-hex));

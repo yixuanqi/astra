@@ -32,6 +32,7 @@ export function frame(n,radius) {
 const presets = new Map([
   ['kiln', {kind:'rock', radius:5, limit:.39, material:1}],
   ['rime', {kind:'rogue', radius:4.5, limit:.38, material:2}],
+  ['diamond',{kind:'rock', radius:4, limit:.38, material:5}],
   ['gold', {kind:'rock', radius:4, limit:.38, material:4}],
   ['shoal',{kind:'rock', radius:3.2, limit:.40, material:3}],
 ]);

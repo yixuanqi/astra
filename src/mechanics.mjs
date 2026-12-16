@@ -8,6 +8,10 @@ const voiceLimit=8;
 // while the contact layer follows the material under the vehicle.
 // [material, buffer, relative level, relative playback rate]
 const surfaces={
+  diamond:[
+    ['plate','gravel',.62,1.23],['vein','gravel',.79,.94],['prism','ice',.78,1.34],
+    ['chips','gravel',.96,1.22],['cleavage','ice',.47,.83],
+  ],
   gold:[
     ['plate','gravel',.71,.94],['plate','gravel',.6,.82],['mirror','ice',.41,1.18],
     ['crystal','gravel',.99,1.41],['powder','sediment',.81,.74],

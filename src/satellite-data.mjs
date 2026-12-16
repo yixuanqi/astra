@@ -14,6 +14,11 @@ export const goldPlain=facing(goldPort,4);
 export const goldCanyon=frame(goldPlain.offset(2.15,.15),4);
 export const goldDust=frame(goldPlain.offset(-2.15,-.16),4);
 
+const diamondPort=[-5,60,54];
+export const grove=facing(diamondPort,4);
+export const mist=frame(grove.offset(2.15,.15),4);
+export const steps=frame(grove.offset(-2.15,-.16),4);
+
 export const definitions=[
   {
     serial:'019',profile:'kiln',rewards:legacyRewards,
@@ -98,6 +103,22 @@ export const definitions=[
         detail:'断面与外表都有金色光点，晶面方向各不相同。',guide:'沿断面采样，比较晶面与平原的亮纹。'},
       {kind:4,name:'金尘海',normal:goldDust.center,resource:'暗金细粉',sample:'暗色粉粒',
         detail:'粉粒摊开后发暗，压紧后隐约泛出金色。',guide:'对照车辙与周围细粉，试着沿垂直尘脊的方向取一条剖面。'}
+    ]
+  },
+  {
+    serial:'023',profile:'diamond',rewards:{scan:4,land:8,sample:0,pair:0,experiment:8},
+    body:{id:'diamond',name:'钻石星',signal:'错开的蓝紫光带',type:'晶质天体',system:'gx05',parent:'gx05a',kind:'rock',
+      offset:diamondPort,axis:[.96,1,.33],radius:4,mu:3.1,scanRange:39,color:'#99edff',
+      phenomenon:'随视角错开的光带',note:'绕过高耸的棱柱，蓝紫亮纹错开了。山谷里只有朦胧白光，另一侧的崖壁却映出整齐的双线。'},
+    regions:[
+      {kind:0,name:'深色基底',sample:'深灰岩屑',detail:'断口深灰，边缘散着细小亮点。',guide:'沿着亮纹寻找露出地表的晶体。'},
+      {kind:1,name:'晶脉高原',sample:'脉状晶粒',detail:'青紫的薄层沿着晶粒的一面延伸。',guide:'转动车头，对照暗色基岩与浅色脉纹。'},
+      {kind:2,name:'棱镜林',normal:grove.center,resource:'透明长晶',sample:'透光棱柱',
+        detail:'隔着棱柱看样本盒的刻线，线条在边缘错开了。',guide:'绕到柱林侧面，看彩色细线怎样穿过晶面。带回透光部分，转个角度再看。'},
+      {kind:3,name:'雾晶谷',normal:mist.center,resource:'雾状晶砂',sample:'乳白碎晶',
+        detail:'光点在细碎颗粒间散成一团，中心依稀可见。',guide:'从谷底横切两侧高坡。试试最亮的碎晶能否透出清晰的线条。'},
+      {kind:4,name:'解理崖',normal:steps.center,resource:'层状晶板',sample:'平行薄片',
+        detail:'薄片的两面几乎平行。刻线透过薄片后向一侧平移。',guide:'沿崖壁的平行条带找新鲜断面。换一个角度，比较薄片和棱柱内的光路。'}
     ]
   },
 ];
