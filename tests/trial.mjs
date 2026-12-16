@@ -11,7 +11,7 @@ import {yauzl} from 'playwright-core/lib/zipBundle';
 import {sector} from '../src/catalog.mjs';
 import {version,release} from '../src/version.mjs';
 import {folder,archive,digest,trialFiles,packMedia} from '../tools/trial.mjs';
-import {launchBrowser} from './launch.mjs';
+import {launchBrowser,stepRenderedFrames} from './launch.mjs';
 
 const manifest=JSON.parse(readFileSync(join(folder,'manifest.json'),'utf8'));
 assert.equal(manifest.version,version);
@@ -185,8 +185,8 @@ async function flight(offline){
   await shot(label+'-arrived');
   await key('j');
   await key('b');
-  await step(40);
-  await page.keyboard.down('f');await step(17);await page.keyboard.up('f');await step(3);
+  await stepRenderedFrames(page,40);
+  await page.keyboard.down('f');await stepRenderedFrames(page,17);await page.keyboard.up('f');await step(3);
   assert.equal(+(await hud(page)).tp,4);
   if(!offline){
     await shot('03-scan',media);

@@ -2,7 +2,7 @@
 // Only the save fixtures and browser capabilities are injected.
 import assert from 'node:assert/strict';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {launchBrowser} from './launch.mjs';
+import {launchBrowser,stepRenderedFrames} from './launch.mjs';
 import {startServer} from '../tools/serve.mjs';
 import {version,release,releaseName} from '../src/version.mjs';
 import {outpostKey} from '../src/outposts.mjs';
@@ -265,7 +265,7 @@ async function transfer(){
   await launch('continueFlight');
   const offset=JSON.parse(frozen[outpostKey]).now-JSON.parse(old[outpostKey]).now;
   const until=21*120-offset;
-  await step(Math.floor((until-1-Number((await data()).tick))/12));
+  await stepRenderedFrames(page,Math.floor((until-1-Number((await data()).tick))/12));
   const near=await data();
   assert.equal(near.freighters,'1');
   assert.ok(+near.tick<until);

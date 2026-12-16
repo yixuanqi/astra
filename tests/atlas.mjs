@@ -94,7 +94,9 @@ async function open(touch) {
   page = await browser.newPage({viewport,hasTouch:touch,isMobile:touch});
   page.on('pageerror',e=>report.errors.push(e.stack || e.message));
   page.on('console',e=>{ if (e.type()==='error' || /GL_INVALID_|shader error/i.test(e.text())) report.errors.push(e.text()); });
-  page.on('requestfailed',r=>report.errors.push(r.url()));
+  page.on('requestfailed',r=>report.errors.push(r.failure().errorText+' '+r.url()));
+  const tracks=[];
+  page.on('request',r=>{if(r.url().endsWith('.mp3'))tracks.push(r)});
   await page.clock.install({time:new Date('2026-01-01T10:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T10:01:00Z'));
   if (touch) await page.context().setOffline(true);
@@ -105,6 +107,17 @@ async function open(touch) {
     return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
   });
   assert.equal((await read()).mode,'guided');
+  // Virtual frames can outrun fetch. Verify all requested audio before
+  // deliberately unloading this flight, without advancing the game clock.
+  return async function reloadAfterAudio(){
+    for(const r of tracks){
+      const response=await r.response();
+      assert.ok(response?.ok(),'missing track '+r.url());
+      assert.equal(await response.finished(),null,'interrupted track '+r.url());
+    }
+    assert.deepEqual(report.errors,[]);
+    await page.reload();
+  };
 }
 
 async function desktop() {
@@ -203,7 +216,7 @@ async function desktop() {
 }
 
 async function scanAndFilter() {
-  await open(false);
+  const reloadAfterAudio=await open(false);
   const frozenName=chartCode('belt');
   assert.equal((await read()).tp,'0');
   assert.equal(await page.locator('#target').innerText(),frozenName);
@@ -257,14 +270,14 @@ async function scanAndFilter() {
   await page.locator('#starShowAll').click();
   assert.equal(await filter.inputValue(),'all');
   await page.locator('#close').click();
-  await page.reload();await frames(2);
+  await reloadAfterAudio();await frames(2);
   assert.equal((await read()).tp,found.tp,'reload and legacy records cannot award scan points twice');
   assert.equal(await page.locator('#target').innerText(),'倾斜碎星带');
   await page.close();
 }
 
 async function stored() {
-  await open(false);
+  const reloadAfterAudio=await open(false);
   const legacy=[[2,0,7],[41,-9,-7],null,[9,1,0],[3,0,5]];
   await page.evaluate(trail=>{
     localStorage.setItem('astra:trail:1',JSON.stringify(trail));
@@ -278,7 +291,7 @@ async function stored() {
   const saved=anchors.find(a=>a.kind==='recent');
   assert.equal(saved.layoutId,layoutId);
   assert.ok(saved.position[2]<-4);
-  await page.reload();
+  await reloadAfterAudio();
   await frames(2);
   const start=await read();
   assert.equal(start.throttle,'0');
