@@ -392,7 +392,7 @@ dialog button{touch-action:manipulation}
   #panel[data-section=guide] {width:min(94vw,812px);padding:10px 18px}
   #panel[data-section=guide] #close {top:9px}
   #guide {display:grid;grid-template-columns:1fr 1fr;column-gap:18px;
-    grid-template-areas:"label label" "title title" "tools modes" "tools help" "manual options" "return options" "links links" "status status";
+    grid-template-areas:"label label" "title title" "tools modes" "tools help" "manual options" "return options" "links links" "status status" "energy energy";
     align-items:start}
   #guide > small {grid-area:label}
   #guide h1 {grid-area:title}
@@ -414,7 +414,7 @@ dialog button{touch-action:manipulation}
   #mixer {padding-top:4px}
   #mixer input {height:32px}
   #guide dl {grid-template-columns:auto 1fr}
-  #panel.roving #guide {grid-template-areas:"label label" "title title" "tools options" "manual options" "return options" "links links" "status status"}
+  #panel.roving #guide {grid-template-areas:"label label" "title title" "tools options" "manual options" "return options" "links links" "status status" "energy energy"}
 }
 @media(min-width:720px) and (max-height:410px) {
   #guide > small {position:absolute;top:14px;left:148px;letter-spacing:.07em}

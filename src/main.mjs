@@ -18,7 +18,8 @@ import {createSky} from './sky.mjs';
 
 import {flightGalaxy as bodies,layoutId,systemAt} from './catalog.mjs';
 import {flightConfig,recoveryConfig} from './tuning.mjs';
-import {createQuality} from './quality.mjs';
+import {createQuality,createPacer} from './quality.mjs';
+import {createEnergy,deviceMode} from './energy.mjs';
 import {createCabin,createRig} from './camera.mjs';
 import {createAudio} from './audio.mjs';
 import {createSoundControls} from './sound-controls.mjs';
@@ -80,15 +81,24 @@ function fallback(message) {
 }
 
 function start() {
-  const antialias = params.get('quality') !== 'low' && !matchMedia('(pointer:coarse)').matches;
-  const context = canvas.getContext('webgl2',{alpha:false,antialias,powerPreference:'high-performance'});
+  const coarse=matchMedia('(pointer:coarse)').matches;
+  const antialias = params.get('quality') !== 'low' && !coarse;
+  const context = canvas.getContext('webgl2',{alpha:false,antialias,powerPreference:coarse?'default':'high-performance'});
   if (!context) return fallback('请在支持 WebGL 2 的浏览器中启用硬件加速。');
   const metrics = params.has('metrics');
   const renderer = new THREE.WebGLRenderer({canvas,context});
   renderer.autoClear = false;
-  renderer.info.autoReset = !metrics;
+  renderer.info.autoReset = false;
   const world = createWorld(bodies), sky = createSky(), rig = createRig(bodies), cabin = createCabin();
-  const quality = createQuality(context,renderer,rig,params.get('quality'));
+  const quality = createQuality(context,renderer,rig,params.get('quality'),params.get('pace'),deviceMode());
+  const pacer=createPacer();
+  const energy=createEnergy(quality,()=>{resizePending=true; sync();});
+  let lastDraw=null, lastScene='', saveCost=0, draws=0;
+  function suspendDraws(){
+    energy.log.pause();
+    pacer.reset();
+    lastDraw=null; lastScene=''; saveCost=0;
+  }
   const sound = createAudio(bodies), ui = instruments(bodies,rig,discovery);
   const ship = new THREE.Scene();
   const rocket = createRocket();
@@ -128,7 +138,7 @@ function start() {
   }
   const echoDrive=createEchoDrive();
   const echoPose=vehicle=>echoDrive.sample(vehicle,research.has('S1'),prefs.motion);
-  const ground = createGroundStage(bodies,rocket,ship);
+  const ground = createGroundStage(bodies,rocket,ship,renderer);
   // Restore legacy specimens before replaying purchases that need a sample.
   const rover = createRover(bodies,backup.storage,{
     has:k=>research.has(k),complete:(k,record)=>research.complete(k,record),
@@ -203,6 +213,7 @@ function start() {
   function launch(fromSave) {
     release();
     last=0;
+    suspendDraws();
     sim.setPaused(false);
     if(!fromSave&&!journal.anchors.length&&!discovery.evidence.length&&!rover.samples.length&&
       !research.installed.length&&!guide.entries.length) coach.begin(true);
@@ -270,6 +281,7 @@ function start() {
     pressed('view',rig.cockpit);
     pressed('shipToggle',withShip);
     pressed('auto',quality.adaptive);
+    energy.sync();
     hud.dataset.quality = quality.tier;
     $('detail').textContent = '画质 · '+(quality.tier==='high'?'精细':'流畅');
     hud.dataset.paused = paused || photo;
@@ -280,6 +292,7 @@ function start() {
   let savedRevision=-1, lastFlush=-Infinity, warnedStorage=false, interrupted=-1;
   function saveProgress() {
     if (opening?.active) return;
+    const began=performance.now();
     if (savedRevision!==state.safeRevision) {
       journal.saveAnchors(sim.safeAnchors());
       savedRevision=state.safeRevision;
@@ -287,14 +300,19 @@ function start() {
     lastFlush=state.tick;
     journal.flush();
     network.flush();
+    if(!paused && !photo && !lost) saveCost+=performance.now()-began;
   }
   function freeze() {
+    suspendDraws();
     release();
     command = input.read(navigation.mode,state.inputEpoch);
     last = 0;
     sound.pause(paused || photo || lost);
     sim.setPaused(paused || photo || lost || !!opening?.active);
-    if (paused || photo || lost) saveProgress();
+    if (paused || photo || lost) {
+      ui.syncMotion(state,command);
+      saveProgress();
+    }
     sync();
   }
   function closePanel() {
@@ -302,6 +320,7 @@ function start() {
     if(panel.dataset.section==='planner')navigation.show(null);
     panel.close();
     $('instructions').open = false;
+    $('energy').open = false;
     audioUI.closeMixer();
     document.activeElement?.blur();
   }
@@ -364,7 +383,7 @@ function start() {
     if(section==='outposts')desk.open(target??(network.here||undefined));
     if (section==='guide') {
       $('replayGuide').hidden=!!opening?.active||!!rover.state||navigation.active;
-      ui.safe(sim.recentSafe());updateDoor('guide');
+      ui.safe(sim.recentSafe());updateDoor('guide');energy.render();
     }
     if (section === 'book') showBook();
     if (section === 'research') lab.open(target);
@@ -541,6 +560,7 @@ function start() {
   window.addEventListener('resize',()=>{resizePending = dirty = true;});
   document.addEventListener('visibilitychange',()=>{
     last = 0;
+    suspendDraws();
     release();
     if (opening?.active) sound.pause(document.hidden || paused || lost);
     else if (document.hidden && !paused && !lost) menu('guide');
@@ -555,7 +575,8 @@ function start() {
   });
   canvas.addEventListener('webglcontextrestored',()=>{
     lost = false;
-    renderer.info.autoReset = !metrics;
+    ground.contextRestored();
+    renderer.info.autoReset = false;
     boot.hidden = true;
     quality.resize();
     if (opening?.active) {
@@ -704,7 +725,7 @@ function start() {
     world.update(state.time,pose,quality.tier,prefs.motion && !photo,rig.camera);
     navigation.draw(!photo && !clean,prefs.predict);
     chart.forecast(state,prefs.predict && !photo && !clean && !state.landed);
-    if (metrics) renderer.info.reset();
+    renderer.info.reset();
     renderer.clear();
     if(!ground.submerged){
       sky.render(renderer,rig.camera,state.time,hole,quality.tier,pose,prefs.motion);
@@ -764,6 +785,33 @@ function start() {
       hud.dataset.calls = renderer.info.render.calls;
     }
   }
+  function observeDraw(now,start) {
+    // The near-disk performance route can be outside active scan range.
+    // Identify that workload without changing discovery or pinning a target.
+    const p=state.position, h=hole.position;
+    const nearDisk=(p[0]-h[0])**2+(p[1]-h[1])**2+(p[2]-h[2])**2<70**2;
+    const scene=ground.submerged?'submerged':rover.state?'rover':state.landed?'surface':
+      state.transit?'transit':reentry.phase?'retreat':ground.active?'landing':
+      nearDisk?'disk':state.focusId?'approach':'space';
+    const transition=lastScene && scene!==lastScene ? performance.now()-start : 0;
+    lastScene=scene;
+    energy.log.frame(now,scene,saveCost,transition);
+    saveCost=0;
+    if (energy.log.due) {
+      const info=renderer.info;
+      energy.log.sample({
+        body:scene==='disk'?hole.id:state.landed||state.focusId||'',tick:state.tick,stepHz:flightConfig.stepHz,
+        width:canvas.width,height:canvas.height,dpr:devicePixelRatio,
+        mode:quality.mode,quality:quality.tier,cap:quality.cap,target:quality.target,
+        adaptive:quality.adaptive,scale:quality.scale,
+        calls:info.render.calls,triangles:info.render.triangles,
+        geometries:info.memory.geometries,textures:info.memory.textures,programs:info.programs.length,
+        audioNodes:sound.nodes??0,heapBytes:performance.memory?.usedJSHeapSize??null
+      });
+    }
+    if(metrics) hud.dataset.draws=draws;
+  }
+
   function frame(now) {
     if (disposed) return;
     requestAnimationFrame(frame);
@@ -790,10 +838,19 @@ function start() {
     if (photo || paused) { if (dirty) draw(0); return; }
     const ms = last ? Math.max(0,now-last) : 0;
     last = now;
-    quality.sample(ms);
-    const dt = Math.min(flightConfig.frameLimit,ms/1000);
-    simulate(dt);
-    if (!lost) draw(dt);
+    // Continue sampling controls and advancing 120 Hz physics even when
+    // skipping a WebGL frame. A held control must not gain or lose ticks.
+    simulate(Math.min(flightConfig.frameLimit,ms/1000));
+    if (lost || paused || photo || !pacer.due(now,quality.cap)) return;
+    const elapsed=lastDraw===null?0:now-lastDraw;
+    lastDraw=now;
+    const start=performance.now();
+    const cap=quality.cap;
+    quality.sample(elapsed);
+    if (cap!==quality.cap) {pacer.reset();pacer.due(now,quality.cap);}
+    draw(Math.min(flightConfig.frameLimit,elapsed/1000));
+    draws++;
+    observeDraw(now,start);
   }
   window.addEventListener('pagehide',e=>{
     saveProgress();
@@ -809,17 +866,24 @@ function start() {
     sound.dispose(); renderer.dispose();
   });
   quality.resize();
+  const warmup=performance.now();
   if (opening) {
     sim.setPaused(true);
     // Submit the first frame under the loader. Cold shader compilation
     // must not consume the opening's sunrise.
     opening.draw(0,state);
+  } else {
+    // Direct launch has no title scene. Compile its first view under the
+    // loader too, before starting the display clock and sampling controls.
+    draw(0);
   }
+  const readyAt=performance.now();
+  energy.startup(readyAt-warmup);
   sync();
-  if (!opening) boot.hidden=true;
   requestAnimationFrame(now=>{
     if (!lost) boot.hidden=true;
-    frame(now);
+    // rAF may already have been queued before the initial shader links.
+    frame(Math.max(now,readyAt));
   });
 }
 try { start(); } catch (err) {

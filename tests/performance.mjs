@@ -24,7 +24,7 @@ const report = {
   passed:false, node:process.version, os:process.platform, release:release(), cpu:cpus()[0]?.model,
   viewport, deviceScaleFactor:1, mobileEmulation:mobile, hardwareRequested:hardware,
   durationMs:duration, postGcGrowthBudgetBytes:heapBudget,
-  scope:'Three real-time Chromium rAF traces. Backend comes from WebGL, not launch flags. ' +
+  scope:'Three real-time Chromium game draw traces. Backend comes from WebGL, not launch flags. ' +
     'Touch emulation is not a physical device. Resource counts do not measure VRAM. ' +
     'The simulation can advance less than wall time on slow frames.',
   scenes:[], errors:[],
@@ -70,7 +70,7 @@ async function leaveSystem(page, cdp) {
   return rect ? 'touch cruise then release' : 'Shift then release';
 }
 
-// This callback runs in the page. Record the duration of every display frame.
+// This callback runs in the page. Measure actual gameplay draws, excluding intentionally skipped display callbacks.
 // Capture heap and position less frequently to keep observer overhead small.
 function collect(milliseconds) {
   return new Promise((resolve, reject) => {
@@ -90,8 +90,11 @@ function collect(milliseconds) {
       });
     }
     const watchdog = setTimeout(() => reject(new Error('rAF sample stalled')), milliseconds * 2);
-    let start, last, wall;
+    let start, last, wall, draws, callbacks=0;
     function frame(now) {
+      callbacks++;
+      if (draws===data.draws) return requestAnimationFrame(frame);
+      draws=data.draws;
       if (start == null) {
         start = now;
         wall = performance.now();
@@ -108,7 +111,7 @@ function collect(milliseconds) {
       if (!samples.length || done || elapsedMs - samples.at(-1).ms >= 5000) sample(elapsedMs);
       if (!done) return requestAnimationFrame(frame);
       clearTimeout(watchdog);
-      resolve({elapsedMs, wallMs, frameMs, samples, resources, error:gl.getError(), lost:gl.isContextLost()});
+      resolve({elapsedMs, wallMs, frameMs, callbacks, samples, resources, error:gl.getError(), lost:gl.isContextLost()});
     }
     requestAnimationFrame(frame);
   });

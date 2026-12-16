@@ -101,6 +101,7 @@ function createTracks() {
   }
   function draw(r,body) {
     mesh.count=0;
+    mesh.visible=false;
     if(!r)return;
     mesh.position.fromArray(body.position);
     const sea=r.water;
@@ -121,6 +122,8 @@ function createTracks() {
         mesh.setMatrixAt(mesh.count++,pose.matrix);
       }
     }
+    if(!mesh.count)return;
+    mesh.visible=true;
     deposits.needsUpdate=true;
     mesh.instanceMatrix.needsUpdate=true;
   }
@@ -231,7 +234,8 @@ function createSurveyGear(scene){
   return {update,dispose};
 }
 
-export function createGroundStage(bodies,rocket,ship){
+export function createGroundStage(bodies,rocket,ship,renderer){
+  let prepared=false;
   const planets=bodies.filter(b=>b.kind==='rogue'||b.kind==='ocean'||b.kind==='rock');
   const scene=new T.Scene(),car=createBuggy(),terrain=createTerrain(bodies),tracks=createTracks();
   const gear=createSurveyGear(scene);
@@ -293,6 +297,12 @@ export function createGroundStage(bodies,rocket,ship){
     for(const b of planets) {
       tmp.fromArray(s.position).sub(center.fromArray(b.position));
       const radial=tmp.length()-b.radius;
+      // Queue just the shared terrain shaders before the first visible patch.
+      // Do not wait for linking, populate sites or move the flight camera.
+      if(!prepared && renderer && radial<14){
+        renderer.compile(terrain.root,camera,scene);
+        prepared=true;
+      }
       if(radial>4)continue;
       tmp.normalize();
       const gap=radial-reliefHeight(b.id,tmp.toArray(n));
@@ -518,6 +528,6 @@ export function createGroundStage(bodies,rocket,ship){
     for(const r of [imprint.geometry,imprint.material,sun,rim,fill])r.dispose();
     scene.clear();
   }
-  return {update,reset,dispose,setOutposts,scene,step(r){tracks.step(r,planets.find(b=>b.id===r?.id));},
+  return {update,reset,dispose,setOutposts,scene,contextRestored(){prepared=false;},step(r){tracks.step(r,planets.find(b=>b.id===r?.id));},
     get active(){return active;},get shared(){return shared;},get submerged(){return water?.active??false;}};
 }

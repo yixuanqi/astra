@@ -2,7 +2,7 @@
 
 [当前接力点](40-roadmap.md) · [第一章设计（含剧透）](41-first-drop.md) · [自测矩阵](42-agent-checks.md) · [v0.24.2 实测](51-satellites.md)
 
-**2026-12-15 规划稿。** 基线为 v0.24.2「巨行星的旅伴」[ed57512](https://github.com/yixuanqi/astra/commit/ed575129fd48d1ff0faa0383ee7c84c7d57564d9)。下文标为计划、提案或候选的内容均待实现与验证。v0.24.3 已在本地实施，参见[工坊报告](53-workshop.md)。v0.25.0 的本地实现与验证见[远古回声报告](54-ancient-echo.md)。v0.26.0 已完成[金曜星单星试点](56-golden-world.md)。v0.27.0 的单星复盘、折射与复查见[晶光之境](58-crystal-light.md)。v0.28.0 的静态裂隙实现在[星辰碎片](60-star-fragments.md)。v0.29.0 的 S1 探测车试装见[星际工坊](62-stellar-workshop.md)。v0.30.0 的两孔调查见[生命之源](64-origin-of-life.md)。后续实际进度以接力点和对应版本报告为准。每轮按用户指定范围交付，默认只推进一个版本。
+**2026-12-15 规划稿。** 基线为 v0.24.2「巨行星的旅伴」[ed57512](https://github.com/yixuanqi/astra/commit/ed575129fd48d1ff0faa0383ee7c84c7d57564d9)。下文标为计划、提案或候选的内容均待实现与验证。v0.24.3 已在本地实施，参见[工坊报告](53-workshop.md)。v0.25.0 的本地实现与验证见[远古回声报告](54-ancient-echo.md)。v0.26.0 已完成[金曜星单星试点](56-golden-world.md)。v0.27.0 的单星复盘、折射与复查见[晶光之境](58-crystal-light.md)。v0.28.0 的静态裂隙实现在[星辰碎片](60-star-fragments.md)。v0.29.0 的 S1 探测车试装见[星际工坊](62-stellar-workshop.md)。v0.30.0 的两孔调查见[生命之源](64-origin-of-life.md)。v0.30.1 先验证[持续帧率与本机模式](66-sustained.md)，[手机热与耗电](65-mobile-power.md)单独记录。后续实际进度以接力点和对应版本报告为准。每轮按用户指定范围交付，默认只推进一个版本。
 
 ## 迭代顺序
 

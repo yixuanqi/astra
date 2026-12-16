@@ -109,10 +109,10 @@ test('S1 / a local comparison can transfer before any water, sand or cross-world
   assert.deepEqual(JSON.parse(target.backup().exportFile()).records,JSON.parse(text).records);
 });
 
-test('S2 / older releases cannot carry even an internally valid prediction or outcome',()=>{
+test('S2 / pre-origin and unknown releases cannot carry even an internally valid prediction or outcome',()=>{
   const target=memory(),b=target.backup();
   for(const text of [advance()[0],advance().at(-1)]){
-    for(const version of ['0.28.0','0.29.0','0.29.1','0.30.1']){
+    for(const version of ['0.28.0','0.29.0','0.29.1','0.30.2','0.31.0']){
       assert.throws(()=>b.preview(JSON.stringify({...JSON.parse(text),version})));
       assert.throws(()=>b.confirm(),/预览/);
     }

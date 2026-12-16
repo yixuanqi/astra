@@ -30,6 +30,7 @@ test('coastal blades, glacial slabs and volcanic joints stay confined to the rig
         else if(kind===3)assert.ok(columns.instanceCount>0);
         for(const m of terrain.root.children) {
           const g=m.geometry;
+          if(g.attributes.iSlope)assert.equal(m.visible,g.instanceCount>0,'empty terrain should skip uploads');
           assert.ok(g.instanceCount<=g.attributes.iSite.count);
           assert.ok(g.attributes.position.count && g.attributes.position.count%3===0);
           for(const a of Object.values(g.attributes))assert.ok(a.array.every(Number.isFinite));

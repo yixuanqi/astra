@@ -4,7 +4,7 @@
 
 ## 按本轮改动选择检查
 
-在工程根目录执行，命令已更新至 v0.30.0。检查 `git status -sb` 和实际版本，先复现相关现象，再用同一组输入复测。记录原始输出、退出码、失败截图与修复后的结果。如果沿用已有依赖，核对锁文件和实际版本。全新工程使用 Node ≥20、`npm ci` 和 `npx playwright install chromium`。不要运行参考页脚本。
+在工程根目录执行，命令已更新至 v0.30.1。检查 `git status -sb` 和实际版本，先复现相关现象，再用同一组输入复测。记录原始输出、退出码、失败截图与修复后的结果。如果沿用已有依赖，核对锁文件和实际版本。全新工程使用 Node ≥20、`npm ci` 和 `npx playwright install chromium`。不要运行参考页脚本。
 
 | 改动 | 执行方式 | 注意点 |
 | --- | --- | --- |
@@ -21,6 +21,7 @@
 | v0.24.2 | 构建后执行 `npm run test:satellites`、`npm run test:galactic`、`npm run test:atlas`，另查星系、野外、前哨、移动端与备份 | 三处远航从新档获取星光，实飞、着陆、转场、九处配对、缺证、错误解释、归档与重载。验收气态母星仍只能环绕，旧档到访不会赠送证据或 TP。见[巨行星的旅伴](51-satellites.md)。 |
 | v0.24.3 | `npm run workshop:budget`，通用构建后运行 `npm run test:workshop-ledger` 与 `npm run test:workshop-backup`，再按下方 W 组跑各项 | 对照[工坊报告](53-workshop.md)核实历史入口、三条航线、双页科研舱、离线旧版原档和仅测试使用的配置。新增两项浏览器回放已注册到 verify 与 Actions。 |
 | v0.25.0 | 构建后执行 `npm run test:ancient` 和下方 N、A、S 对应专项 | 四份旧档重载、双站交点边界、手动启航、错误参照、撤证与离线触控。见[远古回声](54-ancient-echo.md)。已注册到 verify 和 Actions。 |
+| v0.30.1 | 构建后执行 `npm run test:power`、`test:mobile`、`test:recovery`、`test:visual` 与 25 份跨版备份回放，保留 verify、物理成本、原长测和下方 M 组 | [持久在线](66-sustained.md) 的短回放已注册在 verify 与 Actions。长测需闲置硬件。实际功耗只在手机单独记录。 |
 | v0.30.0 | 构建后运行 `npm run test:origin`。对照三份 v0.29.0 实飞备份，另跑 `test:workshop-backup` 的 24 份跨版档。保留章节、探测车与飞行回归 | 见[两孔证据模型](63-origin-evidence.md)与[实飞验收](64-origin-of-life.md)。已登记 verify 和 Actions。 |
 | v0.29.0 | 构建后运行 `npm run test:echo-rig` 和 `npm run test:echo-rig-light`。加入 v0.28.0 三份真实存档，重跑 `npm run test:workshop-backup` 与旧回归 | 见[星际工坊](62-stellar-workshop.md)和[收纳间隙](61-echo-rig.md)。两项专项已登记 verify 和 Actions。 |
 | v0.28.0 | 构建后运行 `npm run test:rift` 和 `npm run test:rift-light`。保留钻石星、金曜星、旧航线与存档回归 | 见[往返与实测](60-star-fragments.md)及[物理约束](59-rift-flight.md)，两条命令注册在 verify 和 Actions。 |
@@ -29,6 +30,15 @@
 | 发布候选 | `npm run verify`，另在闲置设备执行 `npm run test:physics-cost`、`npm run test:soak` | verify 已含上述主要回归与 `npm run test:performance`。分项执行时标出对应覆盖。物理成本另看 JSON 的两项达标标志，稳定性测试使用真实硬件和时钟。 |
 
 **新增测试如何生效**　当前 `npm test` 逐文件列举单测。把新增测试加入 [package.json](../package.json)，新增浏览器回放检查 verify 与 [Actions 工作流](../.github/workflows/astra.yml) 的实际覆盖。现有云端矩阵未独立执行全部本地专项。新建运行模块或资源时检查 [网页构建](../tools/build.mjs)、[单页构建](../tools/portable.mjs)和子路径。不要删减断言、放宽数值预算或用旧报告充当本轮结果。
+
+## M　移动端续航与长时间运行
+
+| 编号 | 操作 | 验收与证据 |
+| --- | --- | --- |
+| M0 | `npm run test:power` 与调度、性能统计单测 | 验证横竖屏、断网单页、禁存储、切档、暂停、清零、下载、长帧与分辨率退让。以实际绘制间隔计帧，输入相同则 120 Hz 轨迹一致。受控时间不可当作帧率实测。 |
+| M1 | `npm run test:sustained -- 60` | 桌面硬件触控模拟，真实时钟，保留自然 GC。首尾同场景衰减 ≤10%，均衡档全程和稳定段 P95 ≤40 ms，稳定段每分钟超过 100 ms 的卡顿 ≤1 次。看分段画质、缓冲尺寸、资源、堆低位、着陆与探测车复访。 |
+| M2 | `npm run test:sustained -- 30` | 近盘反复实飞、制动与驻留。保留每轮距离、有效时长及原始报告，复核 M1 门槛。可用 `smoke` 排查输入与导出，但不能将其计为长测。 |
+| M3 | [真机验收](65-mobile-power.md) M1～M3，另查 A3 | Android Chrome、iPhone Safari 同机同路线至少三轮，记录耗电、表面温升、热状态、系统调光和后台恢复。桌面结果单列，真机缺失写未测。 |
 
 ## A　驾驶与首次体验
 
@@ -82,6 +92,7 @@
 | v0.24.3 星球工坊 | W1～W5、A1～A2、S1～S3，保留忽略全部支线的飞行档 | `workshop-ledger`、`workshop-backup`、`satellites`、`galactic`、`atlas`、`research`、`field`、`rover`、`outposts`、`voyage`、`gloam`、`welcome`、`persistence`、`mobile` |
 | v0.25.0 远古回声 | N1～N6、A1～A2、S1～S3。四种旧记录起步，含先预测后重载、无预测先采样、错误参照和重测 | `deep`、`echo`、`strata`、`micro`、`ice`、`research`、`field`、`rover`、`welcome`、`persistence`、`mobile`、`ancient`。区分原档实飞和隔离安全点定位 |
 | v0.26.0 黄金世界及后续新天体 | W1～W9、A1～A3、S1～S3、R1～R2。旧世界调查不受影响 | 复跑星球工坊全部专项，另加 `systems`、`survey`、`landmarks`、`recovery`、`piloting`、`visual`、`mechanical`、`music`、`trial`、`performance`，并新增目标天体的完整回放 |
+| v0.30.1 持久在线 | M0～M3、A1～A3、S1～S3、R5 | 保留 N1～N7、W1～W14，复核屏幕刷新率与实际绘制、旧档重导、真机与模拟边界 |
 | v0.30.0 生命之源 | N1～N7、W1～W14、A1～A3、S1～S3、R1～R2 | 新增 `origin`，保留前面版本实飞、存档、浏览器、移动及闲置性能检查 |
 | v0.29.0 星际工坊 | W13～W14、W1～W12、A1～A3、S1～S3、R1～R2 | 同上一版的实飞、测量、存档和闲置性能。追加 `echo-rig` 与 `echo-rig-light`。 |
 | v0.28.0 星辰碎片 | W10～W12、W1～W9、A1～A3、S1～S3、R1～R2 | 复用上方旧场景，追加 `rift`、`rift-light`、`diamond`、`diamond-light`、`gold`、`gold-light` 和各版旧档，单独核查 120 Hz 与闲置性能 |

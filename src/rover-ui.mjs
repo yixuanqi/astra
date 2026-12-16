@@ -246,6 +246,9 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
 
   function mode(driving) {
     active=driving;
+    // A tap can focus a rover button after pointerup. Hiding it during a
+    // skipped draw must not consume the first Space press back on the ship.
+    if(!driving && $('roverPanel').contains(document.activeElement)) document.activeElement.blur();
     release();
     hud.classList.toggle('roving',driving);
     $('panel').classList.toggle('roving',driving);

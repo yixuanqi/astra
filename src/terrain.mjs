@@ -597,6 +597,8 @@ function batch(root,g,material,capacity,patch=false) {
       if(scale)scale.setXYZW(i,h,depth,zone,kind);
     },
     finish() {
+      mesh.visible=g.instanceCount>0;
+      if (!mesh.visible) return;
       slope.needsUpdate=rise.needsUpdate=site.needsUpdate=axis.needsUpdate=true;
       if(scale)scale.needsUpdate=true;
     },

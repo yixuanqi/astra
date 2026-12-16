@@ -11,7 +11,7 @@ export const dist = join(root, 'dist');
 const assets = new Map([
   ...soundtrackFiles.map(path => [path, path]),
   ...['index.html', 'src/version.mjs', 'src/welcome.css', 'src/welcome.mjs', 'src/backup.mjs', 'src/style.css', 'src/main.mjs', 'src/opening.mjs', 'src/flight.mjs', 'src/recovery.mjs', 'src/reentry.mjs', 'src/environment.mjs', 'src/encounters.mjs', 'src/tuning.mjs', 'src/catalog.mjs','src/workshop.mjs','src/satellite-data.mjs',
-    'src/world.mjs', 'src/starlanes.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs',
+    'src/world.mjs', 'src/starlanes.mjs', 'src/orbit.mjs', 'src/navigation.mjs', 'src/surface.mjs', 'src/phenomena.mjs', 'src/camera.mjs', 'src/input.mjs', 'src/quality.mjs', 'src/perf-log.mjs', 'src/energy.mjs', 'src/energy.css',
     'src/instruments.mjs', 'src/audio.mjs', 'src/audio-focus.mjs', 'src/lane-audio.mjs', 'src/surface-audio.mjs', 'src/sound-controls.mjs', 'src/foley.mjs', 'src/mechanical-motion.mjs', 'src/vehicle-motion.mjs', 'src/mechanics.mjs',
     'src/music-score.mjs', 'src/envelope.mjs', 'src/music-director.mjs', 'src/music.mjs', 'src/music-bank.mjs', 'src/journal.mjs', 'src/chart.mjs',
     'src/rover.mjs', 'src/rover-ui.mjs', 'src/survey-map.mjs', 'src/field-guide.mjs', 'src/ground.mjs', 'src/bay.mjs', 'src/buggy.mjs', 'src/echo-rig.mjs', 'src/echo-drive.mjs', 'src/rig-desk.mjs', 'src/rig.css', 'src/terrain.mjs', 'src/relief.mjs','src/cube-sphere.mjs', 'src/landforms.mjs',

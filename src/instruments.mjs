@@ -270,6 +270,12 @@ export function instruments(bodies,rig,discovery) {
     const top = (1-local.y)*50+'%';
     node.style.top = outside && edge ? 'max(var(--edge-clearance,0px),'+top+')' : top;
   }
+  // A hidden page cannot repaint. Publish the authoritative frozen state
+  // even if the last simulation tick was between two paced WebGL draws.
+  function syncMotion(s,command) {
+    data.tick = s.tick; data.throttle = command.throttle;
+    data.x = s.position[0]; data.y = s.position[1]; data.z = s.position[2];
+  }
   function update(s,command,nose,reentry) {
     reportContact(s);
     environment(s.environment,s.peaks);
@@ -327,8 +333,7 @@ export function instruments(bodies,rig,discovery) {
     if (!flown && s.throttle) flown = true;
     if (flown && s.tick>600) data.taught = 'true';
     data.yaw = degrees; data.lift = command.lift; data.strafe = command.strafe;
-    data.tick = s.tick; data.throttle = command.throttle;
-    data.x = s.position[0]; data.y = s.position[1]; data.z = s.position[2];
+    syncMotion(s,command);
     data.recoveries = s.recoveries; data.focus = s.focusId ?? '';
     data.discoveries = s.discoveries.join(','); data.zoom = rig.zoom;
     data.view = rig.looking ? 'look' : rig.cockpit ? 'cockpit' : 'chase';
@@ -348,7 +353,7 @@ export function instruments(bodies,rig,discovery) {
     project(node,v.fromArray(position).applyMatrix4(camera.matrixWorldInverse),
       !firstContact(eye,position,bodies,null,null,false),true);
   }
-  const api = {update,tell,riftMarker,landed,recovered,safe,point,scanned:receiver.show,get pin(){return pin;},get all(){return all;},
+  const api = {update,syncMotion,tell,riftMarker,landed,recovered,safe,point,scanned:receiver.show,get pin(){return pin;},get all(){return all;},
     select(id){pin=id; all=false; locate();},
     markers(){all=!all; pin=null; locate();}};
   return api;

@@ -7,6 +7,7 @@
   <title>ASTRA · 星海漫游</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath fill='%23ffcc80' d='M15 0Q16 14 30 15Q16 16 15 30Q14 16 0 15Q14 14 15 0'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/energy.css">
   <link rel="stylesheet" href="./src/atlas.css">
   <link rel="stylesheet" href="./src/discovery-hud.css">
   <link rel="stylesheet" href="./src/research.css">
@@ -392,48 +393,84 @@
         <button id="fullscreen" aria-pressed="false">全屏</button>
       </nav>
       <p id="screenNotice" role="status"></p>
-      <details id="instructions">
-        <summary>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.2-1.5 2.4M12 16.7v.1"/></svg>
-          操作指南 <span>键鼠 · 触控</span>
-        </summary>
-        <div id="flightHelp">
-          <p>点击星空转向，按住鼠标右键拖动环视。白色准星指向船头，青色圆环标记飞行方向。松开推进后，火箭会靠惯性滑行。</p>
-          <dl>
-            <dt>W / S</dt><dd>推进 / 减速</dd><dt>A / D</dt><dd>左右平移</dd>
-            <dt>方向键</dt><dd>转向与俯仰</dd><dt>Q / E</dt><dd>左右滚转</dd>
-            <dt>空格 / Ctrl</dt><dd>上升 / 下降</dd><dt>X / Z</dt><dd>急停 / 手动逆推</dd>
-            <dt>右键 / C</dt><dd>环视 / 回正</dd><dt>Shift</dt><dd>按住巡航</dd>
-            <dt>B</dt><dd>对准标记</dd><dt>滚轮</dt><dd>调整远近</dd>
-            <dt>3</dt><dd>断弦裂隙</dd><dt>飞行中 Y</dt><dd>星际航线与返航</dd><dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
-            <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>T</dt><dd>预测航迹</dd>
-            <dt>按住 F</dt><dd>扫描船首或着陆点</dd><dt>L</dt><dd>观测日志与科技点</dd>
-            <dt>K</dt><dd>科研舱、星际精炼及科学档案 → 冰海回声</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
-            <dt>M</dt><dd>星图 → 深空，切换波段与双站测向</dd>
-            <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
-            <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
-            <dt>1</dt><dd>星际前哨与补给</dd><dt>2</dt><dd>银河星图与测光</dd>
-          </dl>
-          <p class="touchHelp">触屏可用左摇杆转向，右手按住推进或巡航。轻点星空转向，拖动环视，双指缩放。入轨或降落时，先打开设置中的「机动」，再选择目标。</p>
-        </div>
-        <div id="roverHelp" hidden>
-          <p>沿水面或冰原自由探索。按住采集两秒，在完成时的位置取样。移动到离旧采样点 0.20 u 以外，可以采到新样本。</p>
-          <dl>
-            <dt>W / S</dt><dd>前进 / 倒车</dd><dt>A / D</dt><dd>转向</dd>
-            <dt>Shift</dt><dd>加速</dd><dt>X</dt><dd>制动</dd>
-            <dt>按住 F</dt><dd>采集样本</dd><dt>L</dt><dd>观测日志</dd>
-            <dt>N</dt><dd>测地形剖面</dd><dt>1</dt><dd>星际前哨与补给</dd><dt>2</dt><dd>银河星图与测光</dd>
-            <dt>G</dt><dd>回声测绘</dd><dt>I</dt><dd>投放或收回信标</dd>
-            <dt>V / J</dt><dd>潜浮 / 紧急上浮</dd><dt>[ / ]</dt><dd>调浅 / 调深</dd>
-            <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>
-            <dt>P</dt><dd>摄影</dd><dt>C</dt><dd>回正视角</dd>
-          </dl>
-          <p class="touchHelp">方向键和摇杆也能驾驶。拖动环视，滚轮或双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
-          <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。回声测绘和信标需先回舱按 K 研究安装。</p>
-        </div>
-        <p>按 Esc 或点齿轮打开设置。按 H 隐藏或显示仪表，双击画面也能恢复。摄影时可拖动环视，按 P 返回。</p>
-        <p>第一次驾驶或点击星空时会自动开声。飞行时按 U 开关声音，静音选择会保留。菜单和摄影模式会暂停播放，返回飞行后继续。</p>
-      </details>
+      <div id="guideDetails">
+        <details id="instructions">
+          <summary>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.2-1.5 2.4M12 16.7v.1"/></svg>
+            操作指南 <span>键鼠 · 触控</span>
+          </summary>
+          <div id="flightHelp">
+            <p>点击星空转向，按住鼠标右键拖动环视。白色准星指向船头，青色圆环标记飞行方向。松开推进后，火箭会靠惯性滑行。</p>
+            <dl>
+              <dt>W / S</dt><dd>推进 / 减速</dd><dt>A / D</dt><dd>左右平移</dd>
+              <dt>方向键</dt><dd>转向与俯仰</dd><dt>Q / E</dt><dd>左右滚转</dd>
+              <dt>空格 / Ctrl</dt><dd>上升 / 下降</dd><dt>X / Z</dt><dd>急停 / 手动逆推</dd>
+              <dt>右键 / C</dt><dd>环视 / 回正</dd><dt>Shift</dt><dd>按住巡航</dd>
+              <dt>B</dt><dd>对准标记</dd><dt>滚轮</dt><dd>调整远近</dd>
+              <dt>3</dt><dd>断弦裂隙</dd><dt>飞行中 Y</dt><dd>星际航线与返航</dd><dt>O / G</dt><dd>机动 / 引导点火</dd><dt>J</dt><dd>结束机动</dd>
+              <dt>V / P</dt><dd>切换视角 / 摄影</dd><dt>T</dt><dd>预测航迹</dd>
+              <dt>按住 F</dt><dd>扫描船首或着陆点</dd><dt>L</dt><dd>观测日志与科技点</dd>
+              <dt>K</dt><dd>科研舱、星际精炼及科学档案 → 冰海回声</dd><dt>I</dt><dd>已安装的飞行仪器</dd>
+              <dt>M</dt><dd>星图 → 深空，切换波段与双站测向</dd>
+              <dt>N / H</dt><dd>星标 / 隐藏仪表</dd><dt>R</dt><dd>回到初始位置</dd>
+              <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
+              <dt>1</dt><dd>星际前哨与补给</dd><dt>2</dt><dd>银河星图与测光</dd>
+            </dl>
+            <p class="touchHelp">触屏可用左摇杆转向，右手按住推进或巡航。轻点星空转向，拖动环视，双指缩放。入轨或降落时，先打开设置中的「机动」，再选择目标。</p>
+          </div>
+          <div id="roverHelp" hidden>
+            <p>沿水面或冰原自由探索。按住采集两秒，在完成时的位置取样。移动到离旧采样点 0.20 u 以外，可以采到新样本。</p>
+            <dl>
+              <dt>W / S</dt><dd>前进 / 倒车</dd><dt>A / D</dt><dd>转向</dd>
+              <dt>Shift</dt><dd>加速</dd><dt>X</dt><dd>制动</dd>
+              <dt>按住 F</dt><dd>采集样本</dd><dt>L</dt><dd>观测日志</dd>
+              <dt>N</dt><dd>测地形剖面</dd><dt>1</dt><dd>星际前哨与补给</dd><dt>2</dt><dd>银河星图与测光</dd>
+              <dt>G</dt><dd>回声测绘</dd><dt>I</dt><dd>投放或收回信标</dd>
+              <dt>V / J</dt><dd>潜浮 / 紧急上浮</dd><dt>[ / ]</dt><dd>调浅 / 调深</dd>
+              <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>
+              <dt>P</dt><dd>摄影</dd><dt>C</dt><dd>回正视角</dd>
+            </dl>
+            <p class="touchHelp">方向键和摇杆也能驾驶。拖动环视，滚轮或双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
+            <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。回声测绘和信标需先回舱按 K 研究安装。</p>
+          </div>
+          <p>按 Esc 或点齿轮打开设置。按 H 隐藏或显示仪表，双击画面也能恢复。摄影时可拖动环视，按 P 返回。</p>
+          <p>第一次驾驶或点击星空时会自动开声。飞行时按 U 开关声音，静音选择会保留。菜单和摄影模式会暂停播放，返回飞行后继续。</p>
+        </details>
+        <details id="energy">
+          <summary>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 17a10 10 0 1 1 18 0M12 14l5-6M5 10l2 1M12 5v2"/><circle cx="12" cy="14" r="2"/></svg>
+            续航与性能 <span id="paceNow"></span>
+          </summary>
+          <div id="energyBody">
+            <div id="paceOptions" role="group" aria-label="渲染帧率">
+              <button data-pace="eco">省电<small>24</small></button>
+              <button data-pace="balanced">均衡<small>30</small></button>
+              <button data-pace="smooth">流畅<small>60</small></button>
+              <button data-pace="auto">自动<small>24–30</small></button>
+              <button data-pace="native">跟屏<small>原生</small></button>
+            </div>
+            <p id="paceHelp" role="status"></p>
+            <div id="perfReadout">
+              <div><span>飞行时长</span><b id="perfTime"></b></div>
+              <div><span>平均 FPS</span><b id="perfFps"></b></div>
+              <div><span>P95 毫秒</span><b id="perfP95"></b></div>
+              <div><span>卡顿次数</span><b id="perfStalls"></b></div>
+            </div>
+            <div id="perfPlot">
+              <svg viewBox="0 0 360 38" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0 12H360 M0 25H360" stroke="#97dcff20" stroke-dasharray="3 4"/>
+                <polyline id="perfCurve" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="none"/>
+              </svg>
+              <span id="perfRange"></span>
+            </div>
+            <p>每 5 秒记录一段帧间隔。95% 的间隔不超过 P95，超过 100 毫秒记一次卡顿。暂停与后台不计时。</p>
+            <div id="perfActions">
+              <button id="resetPerf">重新计时</button><button id="exportPerf">导出报告</button>
+            </div>
+            <p id="perfNotice" role="status">仅本页保留，关闭即清除。报告不含存档、温度或电量。</p>
+          </div>
+        </details>
+      </div>
       <div id="guideModes">
         <div class="segments" id="modes" role="group" aria-label="驾驶方式">
           <button id="modeExplore" data-mode="explore">智能</button>

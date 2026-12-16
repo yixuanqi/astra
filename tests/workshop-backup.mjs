@@ -81,6 +81,7 @@ async function transfer(name,source,count,balance){
   const summary=await preview(page,path,source,balance,installed.length);
   const crystal='astra:research:1:metal:'+original.layoutId+':diamond:';
   const rift='astra:rift:1:'+original.layoutId+':';
+  if(source==='0.30.0')assert.match(summary,/生命之源 · 已预测 · 旁孔已封存 · 双场 3\/3 · 已核验/);
   if(source==='0.29.0'){
     const linked=name!=='v0290-ice',chapter=name==='v0290-solved';
     assert.ok(installed.includes('B1'));
@@ -148,6 +149,8 @@ async function transfer(name,source,count,balance){
     if(name==='v0290-ice')damaged.records['astra:research:1:origin:'+original.layoutId+':plan']={choice:'depth'};
     else if(name==='v0290-linked')delete damaged.records['astra:research:1:ice:'+original.layoutId+':core:10'];
     else delete damaged.records['astra:research:1:ancient:'+original.layoutId+':sample'];
+  }else if(source==='0.30.0'){
+    delete damaged.records['astra:research:1:origin:'+original.layoutId+':view10'];
   }else delete damaged.records['astra:research:1:ice:'+original.layoutId+':core:6'];
   await page.setInputFiles('#importFile',{
     name:'damaged.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(damaged))
@@ -205,6 +208,7 @@ try{
   await transfer('v0290-ice','0.29.0',23,12);
   await transfer('v0290-linked','0.29.0',81,135);
   await transfer('v0290-solved','0.29.0',90,119);
+  await transfer('v0300-solved','0.30.0',96,119);
   assert.deepEqual(report.errors,[]);
   report.passed=true;
 }finally{
