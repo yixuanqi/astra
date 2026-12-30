@@ -49,11 +49,11 @@ export function voyageDetail(r,k,confirming,busy){
   const raw=t.sites.some(key=>r.voyage.stock(key)==='missing');
   const action=report?'返回驾驶':owned?'生成对照报告':confirming?'确认安装':
     missing.length?'待备齐材料与依据':can?'研究并安装　·　'+t.cost+' TP':'还差 '+(t.cost-r.balance)+' TP';
-  const desc=report?'报告已存入科学档案。在太空中按 Y 规划下一段航行。':
+  const desc=report?'报告已存入科学档案。在太空中在航线中规划下一段航行。':
     owned?'比较两个地标的实测剖面，首次归档可获得 '+t.reward+' TP。':
     confirming?`装配两件部件并扣除 ${t.cost} TP，剩余 ${r.balance-t.cost} TP。样本和剖面保留。`:
     t.sites.some(key=>!r.sky.resolved(materials.get(key).id))?'在深空研究中查找信号。定位后飞抵星系，或用 S4 分辨行星。':
-    raw?'按 Y 选星系，按 O 选地标。放车后在同一地标按住 F 两秒采样，按 N 测剖面。':
+    raw?'在航线中选星系，在机动中选地标。放车后在同一地标按住「采集」两秒采样，点「测地形」记录剖面。':
     missing.some(v=>v.site)?'每件部件可免费精炼一次。确认安装时才会消耗部件。':
     parents.length?'先在对应设备页生成对照报告。':t.use;
   return `<div class="labCaption"><span>${k}　/　星际科研</span><span>${owned?'已安装':confirming?'确认研究':origin(r,k)}</span></div>
@@ -86,7 +86,7 @@ export function bindCrossLab(page,r){
     const lines=r.voyage.lines([...menus].map(m=>m.value));
     if(!lines){
       cursor.hidden=true;
-      reading.textContent='需要两个外星地标，每颗行星各一处。按住 F 采样，按 N 测地形。无需安装设备。';
+      reading.textContent='需要两个外星地标，每颗行星各一处。按住「采集」取样，测地形。无需安装设备。';
       return;
     }
     chart.innerHTML=comparisonPlot(lines);

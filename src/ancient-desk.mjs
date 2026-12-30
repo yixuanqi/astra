@@ -87,7 +87,7 @@ export function createAncientDesk({research,state,sound,page,show,menu,markEcho,
     const audible=sound.enabled&&sound.volumes.environment>0;
     const disabled=!near||!f.timing||dirty;
     const cal=f.timing?'P2 校正 '+signed(f.timing.correction):
-      research.has('P2')?'按 I 选择授时，在脉冲源附近相隔至少 12 u 实测两站。':'先用 P1 提取稳定周期，再用 P2 测定船钟偏差。';
+      research.has('P2')?'在仪器中选择授时，在脉冲源附近相隔至少 12 u 实测两站。':'先用 P1 提取稳定周期，再用 P2 测定船钟偏差。';
     const clock=deep.fix?cal+'　·　'+(near?'近场内':'近场外')+' '+sourceRange(state).toFixed(3)+' u':cal;
     return `<section id="ancientDesk" data-ready="${f.ready}" data-planned="${!!f.plan}" data-observed="${!!f.sample}" data-solved="${f.solved}">
       <header><button id="ancientBack">‹ 科学档案</button><div><small>第一章　/　一滴海水</small><h2>远古回声</h2></div></header>
@@ -106,7 +106,7 @@ export function createAncientDesk({research,state,sound,page,show,menu,markEcho,
           <button id="ancientSky">深空星图 ↗</button>
           <button id="ancientCapture" ${disabled?'disabled':''}>${f.sample?'重新采集':f.plan?'采集七拍':'预测前采集'}</button>
         </div>
-        ${f.plan&&!near?'<small>抵达后回到 K → 科学档案 → 远古回声。标记只指示方向。</small>':''}
+        ${f.plan&&!near?'<small>抵达后回到科研舱 → 科学档案 → 远古回声。标记只指示方向。</small>':''}
         ${f.sample?plot(f.sample)+'<p>哪一路支持你的预测？选择通道再核验。</p>'+`<div class="aeActions">
           <button data-channel="source" aria-pressed="${channel==='source'}">源方向</button>
           <button data-channel="control" aria-pressed="${channel==='control'}">旁向参照</button>

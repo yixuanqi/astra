@@ -1,6 +1,8 @@
-# ASTRA · 星海漫游　v0.31.0「第一次发现」
+# ASTRA · 星海漫游　v0.31.1「顺畅探索」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
+
+触屏操作时，在设置中打开「机动」，选好目标后点顶部的「自动降落」。途中可按推进或制动接管。放出探测车后，按住「加速」即可前进，松开后滑行。
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十九个天体共享同一片连续空间，扫描全部可跳过。
 
@@ -16,7 +18,7 @@
 
 暂停后可切换「驾驶」「画面与声音」「辅助与存档」。推进到 13 u/s 后可按巡航加速到 32 u/s。稳速时尾焰收短，松手后仍会滑行，星尘和舱内环境声随速度变化。
 
-运行 `npm run taptap` 生成 `reports/trial/ASTRA-v0.31.0-taptap.zip`，运行 `node tests/taptap.mjs` 验证压缩包。渠道包默认关闭自动全屏与横屏锁定，首次点击尝试开声，保留主动静音选择。点「开始探索」后直接进入驾驶。
+运行 `npm run taptap` 生成 `reports/trial/ASTRA-v0.31.1-taptap.zip`，运行 `node tests/taptap.mjs` 验证压缩包。渠道包默认关闭自动全屏与横屏锁定，首次点击尝试开声，保留主动静音选择。点「开始探索」后直接进入驾驶。
 
 ## 横屏启航
 

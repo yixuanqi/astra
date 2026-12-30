@@ -218,7 +218,7 @@
     </section>
   </main>
   <section id="studio" hidden aria-label="摄影模式">
-    <small>摄影　·　拖动环视　滚轮或双指变焦</small>
+    <small>摄影　·　拖动环视　双指或滚轮变焦</small>
     <div><button id="shipToggle" aria-pressed="true">火箭</button>
       <button id="zoomOut" aria-label="缩小">−</button><button id="zoomIn" aria-label="放大">＋</button>
       <button id="shutter">保存 PNG</button><button id="leave">返回</button></div>
@@ -310,7 +310,7 @@
     </section>
     <section id="atlas" hidden>
       <div id="starField">
-        <canvas id="chart" tabindex="0" aria-label="星图，拖动或方向键平移，加减键缩放，0 回到全域"></canvas>
+        <canvas id="chart" tabindex="0" aria-label="星图，拖动平移，使用加减按钮缩放"></canvas>
         <div id="starNodes" role="group" aria-label="可见天体"></div>
       </div>
       <header id="starBar">
@@ -364,7 +364,7 @@
         <div id="starScale"><span></span><i></i></div>
         <div id="legend"></div>
       </div>
-      <div id="chartHint">拖动平移　·　滚轮缩放　·　双击聚焦</div>
+      <div id="chartHint">拖动平移　·　双击聚焦</div>
       <div id="starTools">
         <button id="starFog" aria-pressed="true" title="切换探索迷雾，保留扫描进度">迷雾</button>
         <button id="starGuide" aria-expanded="false" aria-controls="starDestinations">去哪里</button>
@@ -375,6 +375,7 @@
     <section id="riftDesk" hidden></section>
     <section id="planner">
       <small>ASTRA　/　MANEUVER</small><h1>轨道与着陆<button id="routeDoor">星际航线 ↗</button></h1>
+      <button id="autoLand" hidden></button>
       <button id="riftDoor" aria-keyshortcuts="3"><b>星辰碎片</b>断弦裂隙 · 规划往返<kbd>3</kbd></button>
       <div id="destinations" class="segments" role="group" aria-label="机动目标"></div>
       <button id="flybyToggle" hidden aria-expanded="false" aria-controls="flybyPanel">比较掠行路线</button>
@@ -470,7 +471,7 @@
               <dt>着陆后 E</dt><dd>下放探测车</dd><dt>空格</dt><dd>垂直升空</dd>
               <dt>1</dt><dd>星际前哨与补给</dd><dt>2</dt><dd>银河星图与测光</dd>
             </dl>
-            <p class="touchHelp">触屏可用左摇杆转向，右手按住推进或巡航。轻点星空转向，拖动环视，双指缩放。入轨或降落时，先打开设置中的「机动」，再选择目标。</p>
+            <p class="touchHelp">触屏可用左摇杆转向，右手按住推进或巡航。轻点星空转向，拖动环视，双指缩放。入轨或降落时，先打开设置中的「机动」，选择目标后点顶部的「自动降落」。推进或制动可接管。</p>
           </div>
           <div id="roverHelp" hidden>
             <p>沿水面或冰原自由探索。按住采集两秒，在完成时的位置取样。移动到离旧采样点 0.20 u 以外，可以采到新样本。</p>
@@ -484,11 +485,11 @@
               <dt>Y</dt><dd>自动返航</dd><dt>E</dt><dd>快速回舱</dd>
               <dt>P</dt><dd>摄影</dd><dt>C</dt><dd>回正视角</dd>
             </dl>
-            <p class="touchHelp">方向键和摇杆也能驾驶。拖动环视，滚轮或双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
-            <p>下放时按 E 可收回探测车。回舱时按 E 可跳过动画。回声测绘和信标需先回舱按 K 研究安装。</p>
+            <p class="touchHelp">按住加速直接前进，按倒车可反向加速。用摇杆转向，拖动环视，双指变焦。箭头指向火箭，自动返航途中可用驾驶、制动或采集随时接管。</p>
+            <p class="keyboardHelp">下放时按 E 可收回探测车。回舱时按 E 可跳过动画。回声测绘和信标需先回舱按 K 研究安装。</p>
           </div>
-          <p>按 Esc 或点齿轮打开设置。按 H 隐藏或显示仪表，双击画面也能恢复。摄影时可拖动环视，按 P 返回。</p>
-          <p>第一次驾驶或点击星空时会自动开声。飞行时按 U 开关声音，静音选择会保留。菜单和摄影模式会暂停播放，返回飞行后继续。</p>
+          <p class="keyboardHelp">按 Esc 或点齿轮打开设置。按 H 隐藏或显示仪表，双击画面也能恢复。摄影时可拖动环视，按 P 返回。</p>
+          <p class="keyboardHelp">第一次驾驶或点击星空时会自动开声。飞行时按 U 开关声音，静音选择会保留。菜单和摄影模式会暂停播放，返回飞行后继续。</p>
         </details>
         <details id="energy">
           <summary>
@@ -538,7 +539,7 @@
         <button id="detail">画质</button>
         <button id="motionToggle" aria-pressed="true">镜头动态</button>
         <div id="audioOptions" role="group" aria-label="声音设置">
-          <button id="sound" aria-pressed="false" aria-label="游戏声音" title="返回飞行后播放，飞行时按 U 切换">开启声音</button>
+          <button id="sound" aria-pressed="false" aria-label="游戏声音" title="返回飞行后播放，可在设置中切换">开启声音</button>
           <button id="mixToggle" aria-expanded="false" aria-controls="mixer" aria-label="调节音量">音量</button>
         </div>
         <button id="predict" aria-pressed="false">滑行预测 · 8 秒</button>
@@ -604,7 +605,7 @@
           <button id="rigBare" aria-pressed="false">对比原车</button>
         </div>
         <small>仅演示机构，不记录数据</small>
-        <p class="rigUse">安装后放车，按 G 或点「回声测绘」。在沧蓝星需先驶入海面。</p>
+        <p class="rigUse">安装后放车，点「回声测绘」。在沧蓝星需先驶入海面。</p>
       </section>
     </div>
   </dialog>

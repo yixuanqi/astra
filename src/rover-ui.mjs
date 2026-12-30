@@ -74,11 +74,11 @@ function fieldConsole(rover,research,tell){
   depth.id='depthGauge';depth.hidden=true;
   depth.innerHTML='<div><i></i><b></b></div><span></span>';
   $('roverReading').after(depth);
-  const diveHelp=element('p','浅水潜航　海面按 V 下潜，再按一次上浮。用 [ 和 ] 以 6 m 为一档调整压载目标。近底自动控深，限深 '+diveConfig.limit+' m。J 紧急上浮，Y 和 E 会先脱离岩拱再返航。沿指针穿过水下拱洞，测量两侧的海床深度。');
+  const diveHelp=element('p','浅水潜航　海面点「下潜」，再按一次上浮。用「调浅」和「调深」以 6 m 为一档调整压载目标。近底自动控深，限深 '+diveConfig.limit+' m。可紧急上浮，返航和回舱前会先脱离岩拱。沿指针穿过水下拱洞，测量两侧的海床深度。');
   $('roverHelp').append(diveHelp);
-  const help=element('p','已装设备可用 G 切换回声测绘，I 投放或收回信标。横穿流带、冰脊或岩层，至少行驶 0.15 u。信标箭头表示流向、风向或尘粒漂移方向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
+  const help=element('p','已装设备可切换回声测绘，投放或收回信标。横穿流带、冰脊或岩层，至少行驶 0.15 u。信标箭头表示流向、风向或尘粒漂移方向，上方显示车旁读数，下方保留投放时的读数。返航时自动收起设备。');
   $('roverHelp').append(help);
-  $('roverHelp').append(element('p','海拔以星球基准面为零，纵坡沿车头方向测量。陡坡会自动降速，横坡可侧滑，按 X 刹停。上岸前请先上浮，海水采样、浮标与下潜仅在海面可用。'));
+  $('roverHelp').append(element('p','海拔以星球基准面为零，纵坡沿车头方向测量。陡坡会自动降速，横坡可侧滑，按制动刹停。上岸前请先上浮，海水采样、浮标与下潜仅在海面可用。'));
   const bearing=(s,to)=>{
     const dot=a=>a[0]*to[0]+a[1]*to[1]+a[2]*to[2];
     return 'rotate('+Math.atan2(dot(s.right),dot(s.forward))+'rad)';
@@ -190,8 +190,8 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
   const ground=element('div','');
   ground.id='groundType';
   relief.before(ground);
-  $('roverHelp').append(element('p','在同一地标采集并测量后，按 1 部署科研站。按 N 沿车头方向测地形。按 L 对比剖面、查看地标或设置车头指引。回舱后按 O 可转场到另一处地貌。'));
-  $('roverHelp').append(element('p','在地标附近按住 F 两秒采集当地资源，按 N 测地形，先做哪项都可以。两份记录来自同一地标时，回舱按 K 查看地貌研究。安装设备后，在这颗星球的任一地标再按 N 实测。'));
+  $('roverHelp').append(element('p','在同一地标采集并测量后，在前哨部署科研站。点「测地形」记录车头方向的剖面。在日志中对比剖面、查看地标或设置车头指引。回舱后在机动中可转场到另一处地貌。'));
+  $('roverHelp').append(element('p','在地标附近按住「采集」两秒采集当地资源，测地形，先做哪项都可以。两份记录来自同一地标时，回舱后在科研舱查看地貌研究。安装设备后，在这颗星球的任一地标再点「测地形」实测。'));
   measure.onclick=()=>key('KeyN');
   let grounded=false, active=false, lastKey, material, lastReading, lastSurvey;
   const resourceCount=()=>fieldSites.reduce((n,site)=>n+Number(!!research?.field?.(site.key).sample),0);
@@ -224,14 +224,14 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
         if(lastSurvey) {
           const {site,paired,points,reading}=lastSurvey;
           const next=!paired?'按住采集 '+site.resource:
-            site.id==='diamond'?'已配对 · 回舱按 K → 科学档案 → 晶光之境':site.id==='gold'?'已配对 · 回舱按 K → 科学档案 → 物质与引力':
-            !research.outposts?.stations.some(p=>p.key===site.key)?'按 1 建站':
-            research.voyage?.stock(site.key)==='raw'?'回舱按 K → 星际科研':'回舱按 K 查看科学档案';
-          const message=paired&&site.id==='ochre'?(reading||site.name+' 已配对')+' · 按 L 复查岩层':
-            paired&&site.key==='drift:4'?'层冰台已配对 · 停稳按 L 分层取芯':
+            site.id==='diamond'?'已配对 · 回舱后打开科研舱 → 科学档案 → 晶光之境':site.id==='gold'?'已配对 · 回舱后打开科研舱 → 科学档案 → 物质与引力':
+            !research.outposts?.stations.some(p=>p.key===site.key)?'在前哨建站':
+            research.voyage?.stock(site.key)==='raw'?'回舱后打开科研舱 → 星际科研':'回舱后在科研舱查看科学档案';
+          const message=paired&&site.id==='ochre'?(reading||site.name+' 已配对')+' · 在日志中复查岩层':
+            paired&&site.key==='drift:4'?'层冰台已配对 · 停稳在日志中分层取芯':
             reading||site.name+' 已测 · '+next;
           actions.tell(message+(points?'　+'+points+' TP':''));
-        } else actions.tell(entry.title+' · 高差 '+(entry.high-entry.low).toFixed(3)+' u　按 L 查看剖面');
+        } else actions.tell(entry.title+' · 高差 '+(entry.high-entry.low).toFixed(3)+' u　在日志中查看剖面');
       }
       else if(rover.state.dive)actions.tell('请上浮后测量地表');
     } else if (code==='KeyY' && rover.state) {
@@ -465,8 +465,8 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
       material=lastKey && rover.samples.find(item=>item.key===lastKey)?.material;
     }
     sample.setAttribute('aria-disabled',String(ashore&&!pending));
-    const hint=pending?field.resource:!status?.paired?'按 N 测地形':device?'按 N 实测 '+device:
-      field?.id==='diamond'?'回舱按 K · 晶光之境':field?.id==='gold'?'回舱按 K · 物质与引力':field?.code?'回舱按 K 研究':research.voyage?.stock(field?.key)==='raw'?'回舱按 K 精炼':'已配对 · 按 L 回看';
+    const hint=pending?field.resource:!status?.paired?'测地形':device?'点「测地形」实测 '+device:
+      field?.id==='diamond'?'回舱后打开科研舱 · 晶光之境':field?.id==='gold'?'回舱后打开科研舱 · 物质与引力':field?.code?'回舱后在科研舱研究':research.voyage?.stock(field?.key)==='raw'?'回舱后在科研舱精炼':'已配对 · 在日志中回看';
     const action=ashore&&!field?'驶回海面':previous?(field?.resource||material||'此处')+'已采集':
       s.progress>0?'采集中 '+pct+'%':'按住采集 '+cfg.scanSeconds+' 秒';
     const touchHint=pending?hint:!status?.paired?'测地形配对':device?'测地形 · '+device:'日志查看配对';

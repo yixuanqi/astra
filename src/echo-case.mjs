@@ -74,7 +74,7 @@ function provenance(file){
   return `<details id="caseSources"><summary>查看原始测点与强度</summary>
     <label class="sampleRuler">时间尺<input type="range" id="caseTime" min="0" step="1" aria-label="各段波形内的相对时间">
       <output id="caseTimeValue" for="caseTime"></output></label>
-    <small>拖动或用方向键逐点查看幅值（满量程百分比）。各段从自己的起点计时。</small>
+    <small>拖动逐点查看幅值（满量程百分比）。各段从自己的起点计时。</small>
     ${lines.join('')}<small>S3 射电 · T+ 为各次航行的模拟时间，重新出发后会重新计时。</small></details>`;
 }
 

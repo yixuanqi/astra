@@ -54,7 +54,7 @@ function fieldPanel(file,known,car,state,at){
   const hint=!known?'先在本地星系扫描 ASTR-009 或尝试着陆。':
     !plan?'先核验中心孔的异常层，再回到起源假说记下预测。':
     !local?car?'先收车，返回层冰台。':state.landed==='drift'?'在层冰台附近放车。离中心太远时，可先用机动面板转场。':
-      route?'选择层冰台着陆，按 E 放车。':'返回本地星系，前往层冰台。':
+      route?'选择层冰台着陆，放车。':'返回本地星系，前往层冰台。':
     car.phase!=='drive'?'等探测车出舱并停稳。':
     at?'位置合适，探测车已停稳。三个层位将来自同一个旁孔。':
     range<originMin?'离中心太近。沿远离中心的方向轻推，进入绿环就按住制动。':

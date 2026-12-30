@@ -881,3 +881,13 @@ dialog button{touch-action:manipulation}
   #specimen nav,#sampleReturn {margin-top:6px}
   #specimen nav button,#sampleReturn {min-height:38px}
 }
+
+.touchUI #instructions :is(dl,.keyboardHelp,summary span),
+.touchUI #flightHelp>p:first-child,.touchUI kbd,
+html:not(.touchUI) #autoLand,#planner.comparing #autoLand {display:none}
+#autoLand {
+  display:block;width:100%;min-height:46px;margin:0 0 10px;
+  border:1px solid var(--ice);color:var(--ice);background:#153946;border-radius:14px
+}
+#autoLand:active {background:#205362}
+#hud:has(#scanResult:not([hidden])) #coach {display:none}

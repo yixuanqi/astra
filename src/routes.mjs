@@ -249,13 +249,13 @@ export function createRoutes(bodies,state,discovery,navigation,menu,research){
     for(const b of modes)b.setAttribute('aria-pressed',String(b.dataset.travel===mode));
     $('travelModes').hidden=!available||grounded||here;
     $('routeRule').textContent=!available?'定位后即可规划航线。自行飞抵也会留下永久记录。':
-      grounded?'先收车并起飞。在太空中按 Y 重新规划航线。':
-      here?'已在接近点，按 O 可选择行星与落点。':
+      grounded?'先收车并起飞。在太空中在航线中重新规划航线。':
+      here?'已在接近点，在机动中可选择行星与落点。':
       viaPort&&!viaPort.blocked&&!viaPort.arrived?obstacleName+' 遮挡航路。可先选「'+origin.name+'」飞回接近点，再前往'+target.name+'。':
       obstruction?obstacleName+' 遮挡航路，请先向侧方绕行。':
-      multiple?'三颗行星共用接近点。抵达后标记'+planet.name+'，按 O 选择落点。'+(mode==='guided'?'按住 G 点火。':'可按 J 接管。'):
-      mode==='guided'?'按住 G 或「点火」前进，松开退出高速档。J 接管，X 制动。':
-      '自动点火并减速，停在星系接近点。J 接管，X 制动。';
+      multiple?'三颗行星共用接近点。抵达后标记'+planet.name+'，在机动中选择落点。'+(mode==='guided'?'按住点火。':'可结束机动后接管。'):
+      mode==='guided'?'按住「点火」前进，松开退出高速档。可结束机动或制动接管。':
+      '自动点火并减速，停在星系接近点。可结束机动或制动接管。';
     const go=$('travelStart');
     go.hidden=!available||grounded||here;
     go.disabled=go.hidden||!flight||!!obstruction;

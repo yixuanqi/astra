@@ -117,6 +117,9 @@ const routes={
     assert.equal(await page.locator('#scanResultTitle').innerText(),'静夜流浪星');
     assert.match(await page.locator('#scanResultAccess').innerText(),/可着陆/);
     await step(6,'Space');assert.equal((await state()).landed,'');
+    await step(2,'f');
+    assert.ok(await page.isVisible('#scanResult'));
+    assert.doesNotMatch(await page.innerText('#message'),/靠近后扫描/);
     await shot('departure');
     await page.reload();await step(3);
     assert.equal(+(await state()).roverSamples,2);
@@ -140,7 +143,17 @@ const routes={
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await step(2);
     };
-    const home=await land(v,'blue');
+    await tap('pause');
+    await tap('plan');
+    await page.locator('#destinations [data-id="blue"]').click();
+    await tap('autoLand');
+    assert.ok(await page.isHidden('#burn'));
+    await until(s=>s.landed==='blue',150,4);
+    await step(4);
+    const home=await shot('land');
+    assert.equal(+home.recoveries,0);
+    assert.equal(home.mode,'guided');
+    assert.equal(home.plan,'');
     await tap('deployRover');await step(19);
     const rolling=await shot('launch');
     assert.equal(rolling.roverPhase,'deploy');
@@ -151,6 +164,7 @@ const routes={
     assert.ok(await page.locator('#roverHelp').isVisible());
     assert.ok(await page.locator('#flightHelp').isHidden());
     assert.match(await page.locator('#roverHelp').innerText(),/返航/);
+    assert.doesNotMatch(await page.innerText('#instructions'),/按住? [A-Z]\b|Shift|Esc/);
     assert.equal((await state()).roverTick,rolling.roverTick);
     await tap('close');
     await step(7);await shot('splash');
@@ -158,7 +172,7 @@ const routes={
     await shot('pontoons');
     await step(16);
     await shot('helm');
-    await tap('boost',18);
+    await tap('cruise',18);
     const sea=await shot('wake');parked(sea,home);
     assert.ok(+sea.roverDistance>.12);
     await tap('brake',7);await tap('roverScan',23);

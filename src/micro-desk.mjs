@@ -88,7 +88,7 @@ export function createMicroDesk({research,discovery,state,samples,page,show,chan
     const marine=water.length?water.map(s=>{
       const rings=file.observations.filter(r=>r.key===s.key&&r.shape==='ring').length;
       return `<div><span>${s.site} · ${s.material}<small>${rings?'见环形颗粒 '+rings+' 处':'寻找薄边围成的圆环'}</small></span>${link(s.key,'观察水样')}</div>`;
-    }).join(''):'<div>在 '+discovery.name('blue')+' 溅落，按 E 放车，停稳后按住 F 两秒采集海水，再收车回舱。</div>';
+    }).join(''):'<div>在 '+discovery.name('blue')+' 溅落，放车，停稳后按住「采集」两秒采集海水，再收车回舱。</div>';
     const wall=bed?`<div><span>断层西壁 · 中层细砂<small>中层复查于模拟步 ${bed.tick}</small></span>${link('sand','观察细砂')}</div>`:
       `<div>${wallKnown()?
         '到断层西壁，给样本配上剖面，停稳后复查中层。':'到 ASTR-010，从层状沉积中寻找细砂。'}</div>`;
@@ -150,7 +150,7 @@ export function createMicroDesk({research,discovery,state,samples,page,show,chan
       `<div class="microGrid"><div>${comparison(file,water,bed)}${interpretation(file)}</div>
         <div>${shelf(file,water,bed)}${catalog(file)}</div></div>`:
       `<div class="microIntro"><h3>圆形轮廓从何而来？</h3><p>把旧水样放回显微仪，看看两种照明下，能不能找到反复出现的结构。气泡也有一圈亮边。</p>
-      <p>${water.length?'样本架上的水样可以直接复查。':'可在 '+discovery.name('blue')+' 放出探测车，停稳后按住 F 两秒取水。'}${bed?'已留存中层细砂。':''}</p>
+      <p>${water.length?'样本架上的水样可以直接复查。':'可在 '+discovery.name('blue')+' 放出探测车，停稳后按住「采集」两秒取水。'}${bed?'已留存中层细砂。':''}</p>
       <button id="microInstall">查看 B1 · 样本显微 ↗</button><button id="microStrata">查看地层 ↗</button></div>`;
     return `<div id="microDesk" data-count="${file.observations.length}" data-ready="${file.ready}" data-solved="${file.solved}">
       <header><h2>生命微光</h2><span>B1　/　显微比对</span><button id="microBack">科学档案</button></header>${inside}</div>`;

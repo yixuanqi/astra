@@ -135,7 +135,7 @@ const chips=Object.entries(riftProfiles).map(([key,{length,gap}])=>
   `<button data-rift-route="${key}"><b>${key==='wide'?'左壁宽道':'悬岩窄道'}</b>
   <span>${length.toFixed(1)} u · 余隙 ${gap.toFixed(2)}</span></button>`).join('');
 const stops={riftApproach:'entry',riftMid:'mid',riftCross:'exit',riftReturn:'entry',riftHome:'home'};
-const modeHints={guided:'按住点火或 G 至停稳，松开滑行。',explore:'选定目的地后自动点火，推进或制动接管。',manual:'菱形只指路。自行调整推力和姿态，X 制动。'};
+const modeHints={guided:'按住点火至停稳，松开滑行。',explore:'选定目的地后自动点火，推进或制动接管。',manual:'菱形只指路。自行调整推力和姿态，制动。'};
 
 function explain(data){
   const {rays,sector,both}=data;
@@ -206,12 +206,12 @@ export function createRiftDesk({state,study,navigation,menu}){
     }
     $('riftRecords').hidden=!study.count;
     $('riftNote').textContent=(study.persistent?'':'仅本次保留。')+
-      (data?explain(data):'进入裂隙，在这里实测。飞行时没有锁定天体，也可点按扫描或按 F 记录视线。')+
+      (data?explain(data):'进入裂隙，在这里实测。飞行时没有锁定天体，也可点按扫描 记录视线。')+
       (view!=='live'?' 回看不会移动飞船。':'');
     chartAt(data);
   }
   function help(){
-    $('riftHelp').textContent=modeHints[navigation.mode]+' 结束机动按 J。';
+    $('riftHelp').textContent=modeHints[navigation.mode]+' 点结束机动。';
   }
   function refresh(){
     $('logRift').querySelector('span').textContent=study.count?'回看 '+study.count+' 处视线':'断弦裂隙';

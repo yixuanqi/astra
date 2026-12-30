@@ -123,6 +123,17 @@ try {
       await page.waitForFunction(()=>document.querySelector('#motion').textContent==='高速滑行');
       assert.ok(Number(await page.innerText('#speed'))>28);
       await page.screenshot({path:folder+'/coast.png'});
+      await page.tap('#pause');
+      await page.setViewportSize({width:640,height:320});
+      await page.tap('#pocketTabs button[data-page="flight"]');
+      await page.tap('#plan');
+      await page.waitForSelector('#autoLand');
+      assert.ok(await page.locator('#autoLand').evaluate(b=>{
+        const r=b.getBoundingClientRect();
+        return r.top>=0 && r.bottom<=innerHeight && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b;
+      }),'automatic landing available without scrolling');
+      assert.doesNotMatch(await page.innerText('#planner'),/按住? [A-Z]\b|或 G /);
+      await page.screenshot({path:folder+'/landing.png'});
     }
     assert.deepEqual(errors,[]);
     console.log(mode,await page.evaluate(()=>[window.audio?.state,document.getElementById('hud').dataset.draws,calls]));

@@ -81,7 +81,7 @@ function gravity(r,f,preview){
           stroke-dasharray="${tracks[i]?'none':'3 5'}"/>`).join('')}
         ${tracks.map((t,i)=>`<path d="M0 0h${t*4*(i?-1:1)}" stroke="#9bb1c9"/><circle cx="${t*4*(i?-1:1)}" r="4" fill="white" stroke="none"/>`).join('')}
       </svg>
-      <div><p>在 O 选择环绕，建议高度 4 u 和 12 u。稳定后按 J 结束机动，松开推力和制动，滑行至少 3 秒，按 K 回到这里记录。</p>
+      <div><p>在机动中选择环绕，建议高度 4 u 和 12 u。稳定后结束机动，松开推力和制动，滑行至少 3 秒，回到科研舱记录。</p>
       <small>两档相差至少 2 u。可先取高轨。半径变化与近圆偏差须在 1% 以内。</small></div>
     </div>
     <p>${pair?'两次估算吻合。':preview.message}</p>
@@ -143,7 +143,7 @@ export function createGoldDesk({research:r,orbitLog,state,menu,select,page,show,
       ${beamTable(f,face,facet,beam,r.sky.known('gold')?science.file('gold'):null)}</div>`:''}
     <div class="goldColumns"><div>
       <small>01　/　地表实验</small><h3>${g?'镜面与细尘':crystal?'晶体薄片':'碎砾参照'}</h3>
-      <p>同一地点按住 F 采样，按 N 取剖面。${crystal?'三处配对后可免费转动光源。折射判断只计一次，仪器可选。':g?'每处只存证，完成反光实验再计分。':'也可在卫星调查中复查粒径。'}</p>
+      <p>同一地点按住「采集」取样，点「测地形」取剖面。${crystal?'三处配对后可免费转动光源。折射判断只计一次，仪器可选。':g?'每处只存证，完成反光实验再计分。':'也可在卫星调查中复查粒径。'}</p>
       ${f.sites.map(s=>`<div class="goldRow"><span><b>${s.name}</b><small>${s.sample?s.material:'缺样本'} · ${s.section?'高差 '+digits(s.section.high-s.section.low)+' u':'缺剖面'}</small></span>
       ${button('data-landing="'+s.key+'"',s.paired?'已配对 ↗':'预览 ↗',!local||state.landed&&state.landed!==id)}</div>`).join('')}
       ${!local?button('id="goldRoute"','查看星系 ↗'):''}

@@ -83,11 +83,15 @@ function fallback(message) {
 }
 
 function start() {
-  const coarse=matchMedia('(pointer:coarse)').matches;
+  const pointer=matchMedia('(pointer:coarse)');
+  const coarse=pointer.matches;
   const tapTap=document.documentElement.dataset.channel==='taptap' ||
     ((coarse || navigator.maxTouchPoints>0) &&
       (params.get('channel')==='taptap' || /taptap/i.test(navigator.userAgent)));
   const mobile=tapTap||coarse;
+  const syncTouch=()=>document.documentElement.classList.toggle('touchUI',tapTap||pointer.matches);
+  syncTouch();
+  pointer.addEventListener('change',syncTouch);
   if(tapTap)document.documentElement.dataset.channel='taptap';
   function guidePage(page){
     $('guide').dataset.page=page;
@@ -314,8 +318,8 @@ function start() {
     }
     const remote=state.landed==='amber'||state.landed==='prism';
     ui.tell(remote&&[2,3,4].some(kind=>research.voyage.stock(state.landed+':'+kind)==='raw')?
-      '已回舱　·　按 K 进入星际科研，精炼部件':
-      research.balance>=12?'已回舱　·　设置中打开科研舱 (K)':'探测车已回舱　·　可再次升空');
+      '已回舱　·　打开科研舱 → 星际科研，精炼部件':
+      research.balance>=12?'已回舱　·　设置中打开科研舱':'探测车已回舱　·　可再次升空');
   }
 
   function sync() {
@@ -381,7 +385,7 @@ function start() {
     const reason=opening?.active?'':researchBlock();
     door.hidden=!!opening?.active;
     door.disabled=!!reason;
-    door.title=reason||'打开科研舱 (K)';
+    door.title=reason||'打开科研舱';
     hint.hidden=!reason;
     hint.textContent=reason;
     $('guideTP').textContent=research.balance+' TP';
@@ -711,7 +715,7 @@ function start() {
     }
     scanHeld=command.scan;
     const deliveries=network.step(state.tick-firstTick);
-    if(deliveries)ui.tell('跨星系补给已送达'+(deliveries>1?' × '+deliveries:'')+'　·　按 1 查看前哨');
+    if(deliveries)ui.tell('跨星系补给已送达'+(deliveries>1?' × '+deliveries:'')+'　·　查看前哨');
     if (state.recoveryFailed) {
       lost=true;
       freeze();
@@ -725,6 +729,7 @@ function start() {
     if (state.focusId && (previousFocus!==state.focusId || !discovery.info(state.focusId).seen)) discovery.see(state.focusId);
     // Loaded and rescued ground anchors are not new touchdowns.
     if (state.landed && state.landed!==previousLanding && recoveries===state.recoveries) {
+      navigation.finishLanding();
       ui.landed(state.landed,discovery.land(state.landed,state));
     }
     if (state.records.length>count) {
@@ -744,7 +749,7 @@ function start() {
       !command.scan&&state.records.length===count)signalAlerts(state);
     journal.sample(state);
     if(!rover.state && !state.landed && !state.warning && recoveries===state.recoveries &&
-       priorBalance<12 && research.balance>=12 && !research.installed.length)ui.tell('可研究首件设备　·　设置里的科研舱 (K)');
+       priorBalance<12 && research.balance>=12 && !research.installed.length)ui.tell('可研究首件设备　·　设置里的科研舱');
     if (state.tick-lastFlush>=flightConfig.stepHz*10 ||
         (state.landed && savedRevision!==state.safeRevision)) saveProgress();
     if (!warnedStorage && (backup.message || !journal.persistent || !research.persistent)) {

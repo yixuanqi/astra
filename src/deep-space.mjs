@@ -110,17 +110,17 @@ export function createReceiverAlerts(deep,tell,mobile=false){
     next=s.tick+flightConfig.stepHz/2;
     if(deep.fix){
       if(!nearby&&!deep.visited&&deep.nearby(s)){
-        nearby=true;tell(mobile?'进入近场 · 齿轮 → 星图复测射电':'进入回声源近场 · 按 M 在深空星图复测射电');
+        nearby=true;tell(mobile?'进入近场 · 齿轮 → 星图复测射电':'进入回声源近场 · 在深空星图复测射电');
       }
       return;
     }
     const first=deep.bearings[0];
     if(first){
       if(!second&&triangulate(first,s)){
-        second=true;tell(mobile?'基线已拉开 · 齿轮 → 星图记录第二站':'已拉开测向基线 · 按 M 在深空星图记录第二站');
+        second=true;tell(mobile?'基线已拉开 · 齿轮 → 星图记录第二站':'已拉开测向基线 · 在深空星图记录第二站');
       }
     }else if(!heard&&!deep.has('signal','radio')&&length(s.position)>60&&length(s.velocity)>4){
-      heard=true;tell(mobile?'收到重复脉冲 · 齿轮 → 星图':'收到重复脉冲 · 按 M 打开深空星图');
+      heard=true;tell(mobile?'收到重复脉冲 · 齿轮 → 星图':'收到重复脉冲 · 打开深空星图');
     }
   };
 }
@@ -218,7 +218,7 @@ export function createDeepSpace({installed,record,read,write,archive,changed,pre
       // Repair can re-enable an existing, funded P3 in the same save.
       if(r){points=archive(r);completed=true;refresh()}
     }
-    const note=sample?'近场复测已归档 · 按 K 查看科学档案':completed?'波段差异图已归档 · 按 K 查看深空研究':
+    const note=sample?'近场复测已归档 · 在科研舱查看科学档案':completed?'波段差异图已归档 · 在科研舱查看深空研究':
       (repeat?'已有记录':'已记录')+(signal.period?' · 周期 '+signal.period.toFixed(1)+' 秒':' · 相对强度 '+signal.strength);
     return response(true,note,points);
   }
@@ -241,7 +241,7 @@ export function createDeepSpace({installed,record,read,write,archive,changed,pre
       '基线不足 48 u · 飞远后再测':'两条测向线过于接近 · 请侧向飞行');
     retireOrphans();
     const points=archive(r);
-    return response(true,'双站已定位 · 可前往回声源或在 K 对照冰海信号',points);
+    return response(true,'双站已定位 · 可前往回声源或在科研舱对照冰海信号',points);
   }
   function verify(id){
     refresh();

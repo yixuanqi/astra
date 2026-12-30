@@ -237,11 +237,11 @@ function markup(){
 }
 
 function guidance(r,deep,id,radio,discovery){
-  if(!r.has('S3'))return '红外和射电需 S3。按 K 安装 S1，再凭一次扫描或地标配对研究 S3。';
+  if(!r.has('S3'))return '红外和射电需 S3。在科研舱安装 S1，再凭一次扫描或地标配对研究 S3。';
   if(!deep.has('signal','ir')||!deep.has('signal','radio'))
-    return '选择未知信号，分别记录红外、射电读数，再按 K 研究 P3。';
+    return '选择未知信号，分别记录红外、射电读数，再在科研舱研究 P3。';
   if(!deep.caseFile.multispectral)return '波段差异图缺失，选择未知信号，复测一次红外或射电。';
-  if(!r.has('P3'))return '多谱成像已完成。按 K 研究 P3，在太空中对未知信号做两站测向。';
+  if(!r.has('P3'))return '多谱成像已完成。在科研舱研究 P3，在太空中对未知信号做两站测向。';
   if(!deep.fix){
     if(id!=='signal'||!radio)return '选择未知信号的射电波段，用 P3 进行测向。';
     return deep.bearings.length?'横向飞离首站至少 48 u 后再次测向。可选另一测站。':'在太空记录第一站测向，再横向飞离至少 48 u。';
@@ -313,7 +313,7 @@ export function createDeepAtlas(panel,bodies,discovery){
     const dst=deep.destinations.find(t=>t.id===deep.target);
     const range=dst&&distance(s.position,dst.position);
     $('deepDistance').textContent=dst?'相距 '+(dst.id==='signal'?radioRange(range,deep.nearby(s)):range.toFixed(1)+' u'):'';
-    $('deepPilot').textContent=dst?(view.research.has('N3')?'返回驾驶按 O 规划巡航，或按 B 对准后自行推进。':'返回驾驶按 B 或点「对准」，Shift 推进，X 制动。'):
+    $('deepPilot').textContent=dst?(view.research.has('N3')?'返回驾驶，在机动中规划巡航，或对准后自行推进。':'返回驾驶，点「对准」后按住巡航，接近目标时制动。'):
       '选择测站可辅助测向，也可自行选择观测地点。';
   }
   function paint(){
@@ -379,7 +379,7 @@ export function createDeepAtlas(panel,bodies,discovery){
     $('deepPeriod').textContent=sample.period?'周期 '+sample.period+' s':'未检出周期';
     $('deepHint').textContent=dust&&thermal?'最亮的光斑是恒星。周围的三个热源已分离。':
       source&&radio&&!fix?'重复窄脉冲。先用双站测向确定来向与距离。':
-      source&&radio&&near&&r.ancient.file.plan?'已在近场。七拍双路采样在 K → 科学档案 → 远古回声。':
+      source&&radio&&near&&r.ancient.file.plan?'已在近场。七拍双路采样在科研舱 → 科学档案 → 远古回声。':
       source&&radio&&deep.visited?'近场读数已归档。可在冰海回声中比较初测与复测。':
       source&&radio&&!near?'已定位。进入距源不超过 20 u 的近场后再测射电。':
       source&&radio&&near&&!deep.visited?'已在近场，选择「近场记录」保存这一段射电读数。':sample.hint;
@@ -411,7 +411,7 @@ export function createDeepAtlas(panel,bodies,discovery){
     feedback.textContent=result?.message?result.message+(result.points?'　+'+result.points+' TP':''):'';
     feedback.classList.toggle('warning',result?.ok===false);
     $('deepNext').textContent=known&&!dust&&survey.resolved(planet)?
-      (survey.status(planet)==='surveyed'?'调查资料已归档，可在科研舱查看。':'靠近行星后按住 F 扫描，记录环境与地貌。'):
+      (survey.status(planet)==='surveyed'?'调查资料已归档，可在科研舱查看。':'靠近行星后按住扫描，记录环境与地貌。'):
       planet?survey.hint(id):near&&!deep.visited?
       '已到回声源附近，选择射电再记录一次近场读数。':guidance(r,deep,id,radio,discovery);
     routes(deep,s);paint();

@@ -254,6 +254,11 @@ export function createInput(canvas, pad, actions, mode) {
     command.turn = Number(on('KeyD')) - Number(on('KeyA')) + command.yaw;
     command.boost = on('ShiftLeft') || on('ShiftRight');
     if (actions.rover?.()) {
+      // The touch accelerator doubles as a pedal. Physical Shift remains a modifier.
+      if (held.ShiftLeft) {
+        if (command.brake) { command.drive=0; command.boost=false; }
+        else if (!on('KeyS') && !on('KeyW') && !command.pitch) command.drive=1;
+      }
       command.burn = command.slow = command.cruise = false;
       command.throttle = command.strafe = command.lift = command.roll = command.pitch = command.yaw = 0;
       command.aim = null;

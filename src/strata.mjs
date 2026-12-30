@@ -100,8 +100,8 @@ export function createStrata({field,read,write,retire,refresh,persistent,changed
     if(at(car)!==site.key)return result(false,'请驾驶探测车，在'+site.name+'停稳后复查。');
     refresh();
     const {sample,section}=field(site.key);
-    if(!sample)return result(false,'请在'+site.name+'按住 F 两秒采集'+site.resource+'。');
-    if(!section)return result(false,'请在'+site.name+'按 N 记录剖面。');
+    if(!sample)return result(false,'请在'+site.name+'按住「采集」两秒采集'+site.resource+'。');
+    if(!section)return result(false,'请在'+site.name+'点「测地形」记录剖面。');
     if(readings.has(layer))return result(true,'已复核，保留首次测点和读数。');
     const record=observation(layer,car);
     repair();

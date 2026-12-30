@@ -407,9 +407,9 @@ export function createGalacticDesk({state,research,discovery,navigation,menu}){
     $('galaxyWorld').textContent=planet?planet.name+'　·　'+access+
       (discovery.info(planet.id).scanned?'　·　已扫描':''):star?star.name:'';
     $('galaxyHint').textContent=target===home?'在本地星图查看已记录的天体。选取旋臂上的信号，可采集遥远恒星的星光。':
-      planet?.satellite?planet.note+'　按 M 选地标，回舱后到科研舱的科学档案复查。':
+      planet?.satellite?planet.note+'　在星图中选地标，回舱后到科研舱的科学档案复查。':
       (planet&&generated?planet.note+' ':'')+(moon&&!stop?'附近有一束'+moon.signal+'，抵达后可查找落点。':'')+survey.hint(id);
-    $('galaxyScope').textContent=!research.has('S3')?'按 K 研究 S3 多谱成像，接收更远的星光。':
+    $('galaxyScope').textContent=!research.has('S3')?'在科研舱研究 S3 多谱成像，接收更远的星光。':
       !research.has('S4')?'S4 红外望远镜可看见外缘星光，并在启航前分辨行星。':
       'S4 红外望远镜已就绪　·　可分辨远处的行星';
     const observe=$('galaxyObserve'),go=$('galaxyTravel'),planner=$('galaxyPlanner');
@@ -423,7 +423,7 @@ export function createGalacticDesk({state,research,discovery,navigation,menu}){
     planner.textContent=planet?(planet.satellite?'预览降落　·　':generated?'环绕':'轨道与着陆　·　')+planet.name+'　↗':'';
     $('galaxyRoutes').hidden=!!generated||!!state.landed;
     $('galaxyNotice').textContent=located?(grounded?'请先起飞，再选择星际航线。':
-      flight?.blocked?'沿途有天体遮挡，请先调整出发位置。':near?(stop?'选择「'+moon.name+'」可预览降落，按 M 查看地标。':'按 O 选择行星，按 B 对准并按住 F 扫描。'):'自动点火，停在星系接近点。按 J 可接管。'):'';
+      flight?.blocked?'沿途有天体遮挡，请先调整出发位置。':near?(stop?'选择「'+moon.name+'」可预览降落，在星图中查看地标。':'在机动中选择行星，对准并按住扫描。'):'自动点火，停在星系接近点。结束机动后可接管。'):'';
   }
   control.onchange=()=>{select(flightSystems.find(s=>s.id===control.value));map.reset()};
   $('galaxyHome').onclick=()=>{select(home);map.reset()};

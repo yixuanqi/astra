@@ -15,7 +15,7 @@ export function createCoach({state,bodies,ui,discovery,menu,release,engage,clear
     step=coach.dataset.step=next;
     coach.hidden=!step;
     if (!step) return;
-    const phone=touch.matches, code=discovery.code(target);
+    const phone=touch.matches||document.documentElement.classList.contains('touchUI'), code=discovery.code(target);
     const tips={
       turn:['看向附近',phone?'左摇杆转向，也可轻点星空。':'方向键转向，也可点击星空。','对准 '+code],
       thrust:['试试滑行',phone?'轻按推进，松手后按制动停稳。':'轻按 W 推进，松开后按 X 制动。','试试扫描'],
@@ -54,8 +54,8 @@ export function createCoach({state,bodies,ui,discovery,menu,release,engage,clear
   touch.addEventListener('change',()=>show(step));
   return {begin,update(command,scanned){
     if (!step) return;
-    if (scanned) show('');
-    else if (step!=='scan'&&(command.brake||command.slow||command.scan||state.landed)) show('scan');
+    if (scanned || state.landed || command.maneuver) show('');
+    else if (step!=='scan'&&(command.brake||command.slow||command.scan||state.sliding||(step==='brake' && Math.hypot(...state.velocity)<.5))) show('scan');
     else if ((step==='turn'||step==='thrust')&&command.throttle) show('brake');
     else if (step==='turn'&&(command.yaw||command.pitch||command.aim)) show('thrust');
   }};

@@ -145,8 +145,8 @@ export function createIce({field,installed,micro,read,write,retire,refresh,persi
     refresh();
     if(cores.has(depth))return done('已保存该层首样及取样位置。');
     const {sample,section}=field(site.key);
-    if(!sample)return fail('请先在层冰台按住 F 两秒采集层状冰芯，记录地标资源。');
-    if(!section)return fail('请先在层冰台按 N 记录剖面。');
+    if(!sample)return fail('请先在层冰台按住「采集」两秒采集层状冰芯，记录地标资源。');
+    if(!section)return fail('请先在层冰台点「测地形」记录剖面。');
     const item=cut(depth,car);
     repair();
     cores.set(depth,item);

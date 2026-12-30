@@ -131,9 +131,9 @@ function deployment(candidate,hint){
     <h2>${candidate?candidate.name:'部署科研站'}</h2></div>
     <p class="postLead">科研站自动开采${candidate?candidate.resource:'地标资源'}，离开星球后仍会工作。一级站每 ${period} 秒生产 1 份，最多存放 ${capacity} 份。</p>
     <ol class="postSteps">
-      ${step(candidate,'抵达地标',candidate?title(candidate):'按 O 选地标降落，按 E 放下探测车。')}
-      ${step(sampled,'采集当地资源',sampled?candidate.resource:'在地标附近停稳，按住 F 两秒。')}
-      ${step(measured,'记录地形剖面',measured?'测线已归档':'驾驶探测车时按 N 测地形。')}
+      ${step(candidate,'抵达地标',candidate?title(candidate):'在机动中选地标降落，放下探测车。')}
+      ${step(sampled,'采集当地资源',sampled?candidate.resource:'在地标附近停稳，按住「采集」两秒。')}
+      ${step(measured,'记录地形剖面',measured?'测线已归档':'驾驶探测车时测地形。')}
     </ol>
     <button id="postBuild" class="postMain"${disabled(!candidate||hint)}>部署科研站</button>
     <p>${hint||'免费部署，保留原有样本和剖面。'}</p>`;

@@ -102,7 +102,7 @@ export function createSatelliteDesk({research,state,page,menu,show,changed}){
       const located=research.sky.known(body.system);
       return start+`<div class="moonUnknown"><span>卫星调查　/　${code(body)}</span>
         <h2>${located?'近看这束星光':'寻找行星旁的微光'}</h2>
-        <p>${located?'已定位恒星。前往该星系，用 M 打开当地星图，查看行星附近是否有可降落的伴随天体。':
+        <p>${located?'已定位恒星。前往该星系，打开当地星图，查看行星附近是否有可降落的伴随天体。':
           '从银河星图选中这束信号，采集星光、拟合光谱，确定它所在的星系。也可以在自由飞行途中亲自靠近。'}</p>
         <button class="labPrimary" id="moonRoute">银河星图 · ${code(body)} ↗</button></div></div>`;
     }
@@ -123,7 +123,7 @@ export function createSatelliteDesk({research,state,page,menu,show,changed}){
       <input id="moonTrace" type="range" min="0" max="120" value="${index}" step="1">
       <div class="moonReadings">${sites.map(({site,section},i)=>`<span style="color:${palette[i]}">${number[i]}
         <output id="read-${site.key}">${section?altitude(section.h):'—'}</output></span>`).join('')}</div>`:
-      '<p>在地标按 N，记录车身前后各 1.2 u 的剖面。第一条测线会出现在这里。</p>';
+      '<p>在地标点「测地形」，记录车身前后各 1.2 u 的剖面。第一条测线会出现在这里。</p>';
     const missing=sites.filter(s=>!s.paired).map(s=>s.site.name+s.missing).join('，');
     return start+`<div class="moonIntro">
       <canvas id="moonPortrait" width="166" height="148" aria-hidden="true"></canvas>
@@ -133,7 +133,7 @@ export function createSatelliteDesk({research,state,page,menu,show,changed}){
       <div class="moonColumns">
         <section><h3>${study.label}与地形</h3>
           <div class="moonSites">${panels}</div>
-          <p>${route?'选择落点只会打开预览。':state.landed?'前往其他天体前请先起飞。':'先从银河星图前往该星系。'}放车停稳后，按住 F 采样，按 N 测剖面，顺序不限。</p>
+          <p>${route?'选择落点只会打开预览。':state.landed?'前往其他天体前请先起飞。':'先从银河星图前往该星系。'}放车停稳后，按住「采集」取样，点「测地形」记录剖面，顺序不限。</p>
           <div class="moonGraph">${cursor}</div>
         </section>
         <section><h3>标记样本</h3><p>${study.instruction}</p>

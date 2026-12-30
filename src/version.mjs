@@ -1,3 +1,3 @@
-export const version = '0.31.0';
-export const releaseName = '第一次发现';
+export const version = '0.31.1';
+export const releaseName = '顺畅探索';
 export const release = 'v'+version+'「'+releaseName+'」';

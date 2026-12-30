@@ -176,13 +176,13 @@ export function createOutposts({field,storage=()=>localStorage,locks=globalThis.
   }
   function hint(here){
     if(!ship?.landed)return '请先着陆，驾驶探测车到一处地标。';
-    if(!here)return '请在地标附近停车。按 L 查看地标，潜航时请先上浮。';
+    if(!here)return '请在地标附近停车。在日志中查看地标，潜航时请先上浮。';
     const {key,resource}=here.site;
     if(s.byKey.has(key))return '本站已部署';
     const {sample,section}=field(key);
-    if(!sample&&!section)return '放车后按住 F 采集'+resource+'，再按 N 测地形。';
-    if(!sample)return '驾驶探测车在此按住 F 两秒采集'+resource+'。';
-    if(!section)return '驾驶探测车在此按 N 记录地形剖面。';
+    if(!sample&&!section)return '放车后按住「采集」获取'+resource+'，再测地形。';
+    if(!sample)return '驾驶探测车在此按住「采集」两秒采集'+resource+'。';
+    if(!section)return '驾驶探测车在此点「测地形」记录地形剖面。';
     return '';
   }
   function restore(){

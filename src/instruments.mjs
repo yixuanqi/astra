@@ -21,6 +21,7 @@ const fields = {
 const fieldOrder = Object.keys(fields);
 // The receiver follows the nose, including when the pilot looks away. Its
 // sweep and the result lifetime both use simulation time, not CSS timers.
+const scanHint='将船头朝向天体，靠近后扫描';
 function createReceiver(hud,discovery) {
   const sweep=document.createElement('div');
   sweep.id='scanSweep';
@@ -55,10 +56,12 @@ function createReceiver(hud,discovery) {
     write('scanResultAccess',access);
     write('scanResultFact',fact);
     result.hidden=false;
+    if ($('message').textContent===scanHint) write('message','');
     shown=body.id;
     until=null;
   }
   function update(s,command,focus,rift) {
+    const missed=command.scan && !held && !focus && !rift && result.hidden;
     const scanned=focus && discovery.info(focus.id).scanned;
     const reading=!!(command.scan && focus && !scanned);
     if (command.scan && !held && scanned && (result.hidden || shown!==focus.id))
@@ -68,6 +71,8 @@ function createReceiver(hud,discovery) {
       until??=s.tick+5*flightConfig.stepHz;
       if (s.tick>=until || reading || hud.classList.contains('roving')) result.hidden=true;
     }
+    if (reading && $('message').textContent===scanHint) write('message','');
+    if (!result.hidden && !focus && !rift) write('distance','');
     const progress=reading ? s.scanProgress : 0;
     sweep.hidden=!reading;
     if (reading) sweep.style.setProperty('--sweep',progress*360+'deg');
@@ -77,6 +82,7 @@ function createReceiver(hud,discovery) {
     write('action',action);
     const label=rift?'实测视线':scanned?'查阅扫描记录':'按住扫描';
     if ($('scan').getAttribute('aria-label')!==label) $('scan').setAttribute('aria-label',label);
+    return missed;
   }
   return {show,update,close(){result.hidden=true;}};
 }
@@ -231,7 +237,7 @@ export function instruments(bodies,rig,discovery) {
     const body = byId.get(e.id);
     if (!body) return;
     const water = capability(body).surface==='water';
-    if (e.kind==='skim') tell(water?'擦水滑行　·　空格或升空可离水':(capability(body).surface==='rock'?'岩地滑行':'冰面滑行')+'　·　可制动或升空');
+    if (e.kind==='skim') tell(water?'擦水滑行　·　按升空可离水':(capability(body).surface==='rock'?'岩地滑行':'冰面滑行')+'　·　可制动或升空');
   }
   function landed(id,gain) {
     const status=capability(byId.get(id)).surface==='water'?'平稳溅落':capability(byId.get(id)).surface==='rock'?'岩地着陆':'冰面着陆';
@@ -309,10 +315,10 @@ export function instruments(bodies,rig,discovery) {
     const sector=!focus&&!s.landed&&!s.sliding&&!reentry&&riftSector(s.position);
     if(sector){
       write('target','断弦裂隙');
-      write('distance','3 · 查看切层');
+      write('distance','裂隙图 · 查看切层');
     }
-    receiver.update(s,command,focus,sector);
-    if (command.scan && !focus&&!sector) tell('将船头朝向天体，靠近后扫描');
+    const missed=receiver.update(s,command,focus,sector);
+    if (missed && !s.warning && !s.landed && !reentry) tell(scanHint);
     if (performance.now()>expires) write('message','');
     const risk = s.warning, threat = byId.get(risk?.id);
     const shard=risk?.id==='rift';
@@ -320,7 +326,7 @@ export function instruments(bodies,rig,discovery) {
     data.brakeDistance = risk?.stop ?? '';
     data.brakeMargin = risk?.margin ?? '';
     data.urgent = !!risk?.urgent;
-    const action = risk?.urgent ? '转向外侧' : touch.matches ? '按住制动' : 'X 制动';
+    const action = risk?.urgent ? '转向外侧' : touch.matches || document.documentElement.classList.contains('touchUI') ? '按住制动' : 'X 制动';
     const hazard = threat && discovery.info(threat.id).scanned && hazards[capability(threat).hazard];
     const warning = (threat||shard) ? (shard?'裂隙碎岩':discovery.name(threat.id))+(hazard?' · '+hazard:'')+'　'+risk.gap.toFixed(1)+' u · 接近 '+
       risk.closing.toFixed(1)+' u/s　'+action : '';

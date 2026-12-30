@@ -84,25 +84,25 @@ export function createSurvey({discovery,field,deep,has,record,read,write,archive
       if(stage==='anomaly')return '采集蓝、绿、红和近红外四个波段的星光。';
       if(stage==='candidate'&&id===s.id)return '拟合光谱以确定恒星温度和距离。';
       if(!resolved(id))return '飞抵星系或安装 S4 后可分辨行星。';
-      if(localTargets(s).length>s.planets.length)return '按 O 选择巨行星环绕或卫星着陆。抵达后按 M 可预览地标。';
-      return '抵达后按 O 选择环绕，按 B 对准并按住 F 扫描。';
+      if(localTargets(s).length>s.planets.length)return '在机动中选择巨行星环绕或卫星着陆。抵达后在星图中可预览地标。';
+      return '抵达后在机动中选择环绕，对准并按住扫描。';
     }
     if(s.id==='gloam'){
       if(known(s.id)){
         const count=s.planets.filter(studied).length;
-        return '行星调查 '+count+' / '+s.planets.length+' · '+(count===s.planets.length?'调查资料已归档':'抵达后按 O 选择行星与地标。');
+        return '行星调查 '+count+' / '+s.planets.length+' · '+(count===s.planets.length?'调查资料已归档':'抵达后在机动中选择行星与地标。');
       }
       if(!has('S4'))return '在深空研究中安装 S4 红外望远镜。';
       return deep.has(id,'ir')?'用 S4 穿透尘埃，分离重叠的热源。':'切换到红外，记录尘埃深处的热辐射。';
     }
     if(known(s.id)){
-      if(resolved(s.planet))return label(s.planet)+' · '+(studied(s.planet)?'调查资料已归档':'靠近后按住 F 扫描');
+      if(resolved(s.planet))return label(s.planet)+' · '+(studied(s.planet)?'调查资料已归档':'靠近后按住扫描');
       return '航线已定位。抵达后可识别行星，也可用 S4 提前分辨。';
     }
     if(id==='cinder'&&!deep.has(id,'visible'))return '记录可见光，分离背景中的微弱光斑。';
-    if(!has('S3'))return '按 K，先安装 S1，再到深空研究安装 S3 多谱成像。';
+    if(!has('S3'))return '在科研舱，先安装 S1，再到深空研究安装 S3 多谱成像。';
     if(!deep.has(s.id,'ir'))return '在深空星图切换到红外，记录这处信号。';
-    if(!has('P3'))return '给「未知信号」记录红外与射电，再按 K 安装 P3 双站测向。';
+    if(!has('P3'))return '给「未知信号」记录红外与射电，再在科研舱安装 P3 双站测向。';
     return first?'横向飞离首站至少 48 u，再对该候选星做第二站测向。':'在安全的太空航段对这颗候选星做首站测向。';
   }
   function restore(){
