@@ -22,7 +22,7 @@ zip.close();
 const types={js:'text/javascript',css:'text/css',html:'text/html',mp3:'audio/mpeg'};
 const browser=await launchBrowser();
 try {
-  for(const mode of ['start','background','blocked','muted','manual']){
+  for(const mode of ['archive','start','background','blocked','muted','manual']){
     const errors=[];
     const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:844,height:390},
       reducedMotion:mode==='background'?'no-preference':'reduce'});
@@ -44,6 +44,25 @@ try {
         return ctx;
       }});
     },mode);
+    if(mode==='archive'){
+      const {records}=JSON.parse(readFileSync(new URL('fixtures/v0301-solved.json',import.meta.url)));
+      await page.addInitScript(data=>{
+        for(const [key,value] of Object.entries(data))localStorage.setItem(key,JSON.stringify(value));
+      },records);
+      await page.goto('https://game.test/index.html?metrics');
+      await page.tap('#titleLog');
+      const row=page.locator('#roverSamples details').filter({hasText:'盐度'}).first();
+      if(!await row.evaluate(el=>el.open))await row.locator('summary').tap();
+      await row.locator('button').tap();
+      assert.match(await page.innerText('#sampleReading'),/水温.*盐度/);
+      assert.equal(await page.innerText('#sampleScope'),'显微观察');
+      await page.tap('#sampleScope');
+      assert.equal(await page.inputValue('#labSpecimen'),'sample:blue:4');
+      assert.deepEqual(errors,[]);
+      console.log('archive: exact B1 slide restored');
+      await page.close();
+      continue;
+    }
     await page.goto('https://game.test/index.html?metrics');
     const wide=page.locator('#wideStart');
     await wide.waitFor();

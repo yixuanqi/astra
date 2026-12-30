@@ -46,6 +46,8 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
   const page=$('labPage'),status=$('labStatus'),tabs=$('labTabs');
   const samples=()=>discovery.evidence.filter(e=>e.type==='sample').reverse();
   let tab='tree',selected='N1',confirming=false,open=false,skyReady=false,busy=false;
+  let requestedSlide=null;
+  const currentSlide=()=>samples().find(s=>s.key===requestedSlide)?.key??samples()[0]?.key;
   const micro=createMicroDesk({research,discovery,state,samples,page,changed,
     show(next,message){tab=next;confirming=false;render(message)},
     install:()=>select('B1'),strata:()=>menu('book','strata'),ice:()=>menu('book','ice')});
@@ -430,7 +432,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
       return select(branches.find(r=>r.code===selected)?.parent??'N1',false);
     }
     if(tech)return select(tech);
-    if(inspect)return inspect==='B1'&&research.has(inspect)?micro.slide(samples()[0]?.key):select(inspect);
+    if(inspect)return inspect==='B1'&&research.has(inspect)?micro.slide(currentSlide()):select(inspect);
     if(b.id==='openIce')return menu('book','ice');
     if(b.id==='openStrata')return menu('book','strata');
     if(b.id==='openCase'){
@@ -496,7 +498,7 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
       $('fieldComparison')?.scrollIntoView({block:'nearest'});
       changed();return;
     }
-    if(research.has(k))return k==='B1'?micro.slide(samples()[0]?.key):menu();
+    if(research.has(k))return k==='B1'?micro.slide(currentSlide()):menu();
     if(!confirming){confirming=true;detail();$('labCancel').focus();return}
     busy=true;b.disabled=true;
     let ok;
@@ -510,12 +512,14 @@ export function createLaboratory(research,discovery,state,menu,changed,markEcho,
   return {
     open(target){
       if(!skyReady){const c=$('labSky');starfield()(c.getContext('2d'),c.width,c.height,0,0);skyReady=true}
+      requestedSlide=target?.slide??null;
       selected=state.landed?'S1':state.focusId==='pulse'?'P1':samples().length?'B1':'N1';
       open=true;confirming=false;
       if(target==='gold'||target==='diamond'||target==='metals')return goldDesk.open(target);
       if(target==='ancient')return ancientDesk.open();
       if(target==='satellites')return satelliteDesk.open();
       if(target==='B1')return select('B1');
+      if(requestedSlide && samples().some(s=>s.key===requestedSlide))return micro.slide(requestedSlide);
       if(target==='micro')return micro.open();
       tab=target==='echo'?'archive':'tree';render();
       if(target==='echo')$('deepCase').open=true;

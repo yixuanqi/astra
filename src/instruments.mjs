@@ -194,7 +194,7 @@ export function instruments(bodies,rig,discovery) {
       div.style.left = left+'px'; div.style.top = item.y+'px';
     }
   }
-  function tell(text) { write('message',text); expires = performance.now()+2850; }
+  function tell(text,duration=2850) { write('message',text); expires = performance.now()+duration; }
   function safe(point) {
     $('safeReturn').disabled = !point;
     const kind = {landed:'着陆点',orbit:'稳定轨道',recent:'安全飞行'};

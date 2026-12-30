@@ -187,7 +187,22 @@ function start() {
   const survey = createSurveyMap(rover,discovery,research,guide);
   const flightLab=createFlightLab({storage:backup.storage,bodies,discovery,research,state,journal,ui,sound});
   const parked = Object.freeze({throttle:0,strafe:0,lift:0,scan:false});
-  const roverUI = createRoverUI(rover,{deploy,recall,dock,book:()=>menu('book'),tell:ui.tell},discovery,research,guide);
+  let pendingSlide=null;
+  function openSlide(key){
+    const reason=researchBlock();
+    if(reason)return ui.tell(reason);
+    if(!discovery.evidence.some(e=>e.type==='sample'&&e.key===key))return ui.tell('留样已更新，请重新打开日志');
+    menu('research',{slide:key});
+  }
+  const roverUI = createRoverUI(rover,{deploy,recall,dock,tell:ui.tell,
+    book:target=>menu('book',target),
+    inspect:item=>menu('specimen',item),
+    scope(key){
+      menu();
+      if(!rover.state)return openSlide(key);
+      if(dock())pendingSlide=key;
+    }
+  },discovery,research,guide);
   const chart = createChart(bodies,journal,sim,id=>{
     research.deep.select('');
     ui.select(id);
@@ -283,6 +298,7 @@ function start() {
     ui.tell('');
     rig.recenter();
     roverUI.update(state);
+    return true;
   }
   function finishDock() {
     release();
@@ -291,6 +307,11 @@ function start() {
     rig.center();
     clean = false;
     sync();
+    if(pendingSlide){
+      const key=pendingSlide;
+      pendingSlide=null;
+      return openSlide(key);
+    }
     const remote=state.landed==='amber'||state.landed==='prism';
     ui.tell(remote&&[2,3,4].some(kind=>research.voyage.stock(state.landed+':'+kind)==='raw')?
       '已回舱　·　按 K 进入星际科研，精炼部件':
@@ -391,6 +412,7 @@ function start() {
     if (section!=='book'||target==='ice') strata.close();
     if (section!=='book'||target==='strata') ice.close();
     if (section && section!=='research' && panel.dataset.section==='research') lab.close();
+    if(section)pendingSlide=null;
     if(section && section!=='guide') landscape.reading();
     paused = !!section;
     photo = false;
@@ -404,7 +426,8 @@ function start() {
     $('guide').querySelector('h1').textContent=opening?.active?'飞行设置':'飞行已暂停';
     $('close').setAttribute('aria-label',opening?.active?'返回主菜单':'继续飞行');
     panel.dataset.section = section;
-    for (const name of ['book','guide','atlas','planner','research','routes','outposts','galactic','riftDesk']) $(name).hidden = name !== section;
+    $('sampleReturn').hidden=section!=='specimen';
+    for (const name of ['specimen','book','guide','atlas','planner','research','routes','outposts','galactic','riftDesk']) $(name).hidden = name !== section;
     navigation.show(section,target);
     if(section==='riftDesk')rift.open();
     if(section==='galactic')galaxyDesk.open(target);
@@ -416,6 +439,11 @@ function start() {
       ui.safe(sim.recentSafe());updateDoor('guide');energy.render();
     }
     if (section === 'book') showBook();
+    if (section === 'specimen'){
+      ui.tell('');
+      roverUI.inspect(target);
+      $('close').setAttribute('aria-label','返回驾驶');
+    }
     if (section === 'research') lab.open(target);
     panel.setAttribute('aria-label',$(section).querySelector('h1').textContent);
     if (!panel.open) panel.showModal();
@@ -433,6 +461,7 @@ function start() {
       }
     }
     panel.scrollTop = 0;
+    if(section==='book'&&target==='samples')$('roverSamples').scrollIntoView({block:'start'});
     if(section==='book'&&target==='strata')strata.open();
     if(section==='book'&&target==='ice')ice.open();
   }
@@ -554,7 +583,7 @@ function start() {
   $('skyCase').onclick=$('logCase').onclick=()=>enterLab('echo');
   $('map').onclick = ()=>menu('atlas');
   $('pause').onclick = ()=>menu('guide');
-  $('resume').onclick = $('close').onclick = ()=>menu();
+  $('sampleReturn').onclick = $('resume').onclick = $('close').onclick = ()=>menu();
   panel.oncancel = e=>{e.preventDefault();menu();};
   $('view').onclick = view;
   $('hide').onclick = event=>{hide();audioUI.engage(event);};
@@ -647,18 +676,28 @@ function start() {
         echoPose(vehicle);
         survey.record(vehicle);
       }
-      if(!rover.state) finishDock();
+      if(pendingSlide&&rover.state?.phase==='drive'&&!rover.state.dive?.returning)pendingSlide=null;
+      if(!rover.state) {
+        finishDock();
+        if(paused)return;
+      }
       else if(phase!==rover.state.phase && (phase==='deploy' || rover.state.phase==='dock')) release();
       else if(rover.state.sampleSeq!==seq||rover.state.fieldSample!==previousField) {
         const sample=rover.state.sampleSeq!==seq?rover.samples.at(-1):null;
         const core=rover.state.fieldSample!==previousField?rover.state.fieldSample:null;
         const gain=(sample?discovery.sample(sample):0)+(core?.points??0);
-        const next=!core?'':!core.paired?' · 按 N 配对剖面':
-          core.site.id==='diamond'?' · 已配对 · 回舱按 K → 科学档案 → 晶光之境':core.site.id==='gold'?' · 已配对 · 回舱按 K → 科学档案 → 物质与引力':core.site.id==='ochre'?
-          ' · 停稳按 L 复查岩层':core.site.key==='drift:4'?' · 停稳按 L 分层取芯':!core.site.code||research.has(core.site.code)?
-          ' · 地标已配对 · 按 1 建站':' · 按 1 建站 · 回舱按 K 研究 '+core.site.code;
-        ui.tell('已采集 '+[core?.site.resource,sample?.material].filter(Boolean).join('、')+
-          (gain?'　+'+gain+' TP':'')+next+(rover.persistent && research.persistent?'':' · 仅本次保留'));
+        const item=roverUI.collected(sample,core?.site);
+        const title=[sample?.material,core?.site.resource].filter(Boolean).join('、');
+        const note=sample?.detail??(core.paired?'已配对地标剖面':'可在此测量剖面');
+        const saved=rover.persistent&&research.persistent;
+        ui.tell('已采集 '+title+(gain?'  +'+gain+' TP':'')+(saved?'':' · 仅本次保留'),6000);
+        const message=$('message'),view=document.createElement('button');
+        view.id='viewFreshSample';
+        const action=document.createElement('span');
+        action.textContent='查看样本 ›';
+        view.append(note,action);
+        view.onclick=()=>menu('specimen',item);
+        message.append(view);
       }
     } else {
       navigation.prepare(command);

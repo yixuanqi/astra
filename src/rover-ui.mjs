@@ -2,7 +2,7 @@ import {workshop} from './catalog.mjs';
 import {siteAt,terrainLabel,groundDistance} from './field-guide.mjs';
 import {fieldSite,allFieldSites as fieldSites} from './field-research.mjs';
 import {canyonHome,outcrop} from './rock.mjs';
-import {roverConfig as cfg} from './rover.mjs';
+import {roverConfig as cfg,surfaceRegion} from './rover.mjs';
 import {flightConfig} from './tuning.mjs';
 import {originRange,originMin,originMax} from './origin.mjs';
 import {createSurfaceLab} from './surface-lab.mjs';
@@ -242,7 +242,68 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
   $('deployRover').onclick=()=>{ if (!rover.state && grounded) actions.deploy(); };
   dock.onclick=()=>{ if (rover.state) actions.dock(); };
   $('roverRecall').onclick=()=>key('KeyY');
-  $('roverLog').onclick=()=>actions.book();
+  const touchPilot=matchMedia('(pointer:coarse)');
+  let latest=null;
+  function collected(record,site){
+    latest={record,site,fieldRecord:site&&research.field(site.key).sample};
+    return latest;
+  }
+  $('roverLog').onclick=()=>{
+    // Keep the dedicated geological tools reachable during their field work.
+    if($('roverLog').dataset.field==='true')return actions.book();
+    const item=latest??{record:rover.samples.at(-1)};
+    if(item.record||item.site)actions.inspect(item);
+    else actions.book();
+  };
+  function inspect({record,site,fieldRecord}){
+    const field=site&&research.field(site.key);
+    const saved=fieldRecord??field?.sample;
+    const r=record??{id:site.id,...surfaceRegion(site.id,saved.normal)};
+    const water=r.id==='blue'&&!!record;
+    const ice=r.id==='drift';
+    const label=record?r.material:site.resource;
+    text($('sampleKind'),record?'区域样本  /  '+(water?'水体':ice?'冰原':'地表'):'地标资源');
+    text($('sampleTitle'),label);
+    text($('sampleLocation'),discovery.name(r.id)+'  ·  '+(record?r.site:site.name));
+    text($('sampleCoords'),coords(r));
+    text($('sampleObservation'),record?r.detail:field.paired?'这份资源已和同一地标的剖面配对。':'在这里测量地形，就能将这份资源与剖面配对。');
+    text($('sampleReading'),record?r.reading:'地标资源 · '+site.resource);
+    $('sampleExtra').hidden=!(record&&site);
+    if(record&&site)text($('sampleExtra'),'同时取得 '+site.resource+' · '+(field.paired?'已配对':'可在此测量剖面'));
+    // B1 stores one reference per zone. Never pass a rover coordinate key to it.
+    const slide=record&&discovery.evidence.find(e=>e.type==='sample'&&e.id===r.id&&e.site===r.site);
+    const same=slide&&slide.normal.every((x,i)=>x===r.normal[i]);
+    const scope=$('sampleScope');
+    scope.hidden=!slide;
+    if(slide){
+      const installed=research.has('B1');
+      text(scope,(rover.state?'回舱':'')+(installed?'显微观察':'了解显微镜 B1'));
+      scope.onclick=()=>actions.scope(slide.key);
+    }
+    const question=({
+      深层水样:'深处的水和表层水含有相同的微粒吗？',
+      上涌冷水:'被水流带上来的微粒，形状有什么共同点？',
+      表层海水:'换到冷流带，水温和盐度会怎样变化？',
+      荧光微粒:'发光的微粒，有没有重复出现的轮廓？',
+      海盐晶粒:'盐晶之间，还藏着哪些形状的微粒？',
+      融冰水:'冰下的水和远处的海水，哪一份更咸？'
+    })[label]??(ice?'换个取样点，冰的纹理会一样吗？':'附近的颗粒也有相同的形状吗？');
+    text($('sampleQuestion'),!record?'查看日志中的地标记录，了解配对进度。':
+      (slide&&!same?'显微镜使用同区域的首次留样。':'')+question);
+    text($('sampleArchive'),record?'全部样本':'查看日志');
+    $('sampleArchive').onclick=()=>actions.book('samples');
+    const grains=$('sampleGrains');
+    grains.replaceChildren();
+    $('specimen').style.setProperty('--fluid',water?'#53deec':ice?'#adcaff':'#f2b578');
+    for(let i=0;i<22;i++){
+      const grain=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      grain.setAttribute('cx',55+((i*17+Math.abs(r.lon))%39));
+      grain.setAttribute('cy',(water?80:114)+((i*13+Math.abs(r.lat))%(water?52:19)));
+      grain.setAttribute('r',water?.8+i%3*.4:1.5+i%4);
+      grain.setAttribute('fill',i%3?'currentColor':'#fff');
+      grains.append(grain);
+    }
+  }
 
   function mode(driving) {
     active=driving;
@@ -374,6 +435,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     text($('roverCoords'),coords(s));
     text($('roverSpeed'),(s.speed<-.001?'倒车 ':'')+Math.abs(s.speed).toFixed(2)+' u/s');
     text($('roverDistance'),'行程 '+s.distance.toFixed(2)+' u');
+    $('roverLog').dataset.field=String(!!(pendingBore||status?.paired&&(field.id==='ochre'||field.key==='drift:4')));
     text($('roverLog').querySelector('span'),pendingBore?'日志 · 旁孔':field?.id==='ochre'&&status.paired?'样本 · 地层':
       field?.key==='drift:4'&&status.paired?'样本 · 取芯':'样本　'+(rover.samples.length+resourceCount()));
     arrow.style.transform='rotate('+s.bearing+'deg)';
@@ -407,7 +469,8 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
       field?.id==='diamond'?'回舱按 K · 晶光之境':field?.id==='gold'?'回舱按 K · 物质与引力':field?.code?'回舱按 K 研究':research.voyage?.stock(field?.key)==='raw'?'回舱按 K 精炼':'已配对 · 按 L 回看';
     const action=ashore&&!field?'驶回海面':previous?(field?.resource||material||'此处')+'已采集':
       s.progress>0?'采集中 '+pct+'%':'按住采集 '+cfg.scanSeconds+' 秒';
-    const note=field&&(pending||previous)?hint:ashore?'采集水样':previous?'移至 '+cfg.sampleSpacing.toFixed(2)+' u 外':s.site;
+    const touchHint=pending?hint:!status?.paired?'测地形配对':device?'测地形 · '+device:'日志查看配对';
+    const note=field&&(pending||previous)?(touchPilot.matches?touchHint:hint):ashore?'采集水样':previous?'移至 '+cfg.sampleSpacing.toFixed(2)+' u 外':s.site;
     text($('roverAction'),action);
     text($('roverSample'),note);
     sample.setAttribute('aria-label',action+'，'+note);
@@ -423,16 +486,19 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     if (panel.hidden) return;
     panel.append(element('h2','区域样本 '+records.length+'　·　地标资源 '+resources));
     panel.append(element('p',!rover.persistent||!research.persistent?'存储不可用，新样本可能仅在本次飞行保留。':
-      data.fieldSite||resources?'在同一地标按住 F 两秒采集资源，按 N 记录剖面。回舱打开科研舱查看科学档案。':
-      rover.state?.id==='blue'&&!rover.state.water?'按 N 测地形。靠近地标可采集当地资源，驶回海面后可采水。':
+      data.fieldSite||resources?'在同一地标按住采集两秒，再测地形记录剖面。回舱可查看科学档案。':
+      rover.state?.id==='blue'&&!rover.state.water?'测地形可记录剖面。靠近地标可采集资源，驶回海面后可采水。':
       !records.length?'按住采集 '+cfg.scanSeconds+' 秒，留下此处的第一份样本。':'保留最近 '+cfg.sampleLimit+' 份。展开查看采样地点与读数。'));
     for (let i=records.length-1;i>=0;i--) {
       const r=records[i], row=document.createElement('details');
       row.open=i===records.length-1;
       row.append(element('summary',r.material+'　·　'+discovery.name(r.id)+' / '+r.site),
         element('small',coords(r)),element('p',r.reading),element('p',r.detail));
+      const view=element('button','查看样本');
+      view.onclick=()=>actions.inspect({record:r});
+      row.append(view);
       panel.append(row);
     }
   }
-  return {update,book,read,release,key,step:instruments.step};
+  return {update,book,inspect,collected,read,release,key,step:instruments.step};
 }

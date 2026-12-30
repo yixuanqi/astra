@@ -1,4 +1,4 @@
-# ASTRA · 星海漫游　v0.30.4「横屏启航」
+# ASTRA · 星海漫游　v0.31.0「第一次发现」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
@@ -6,11 +6,17 @@
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
 
+## 第一次发现
+
+放下探测车，按住「采集」两秒。新样本入瓶时会显示观察结果，不用停车。点「查看样本」或稍后点「样本」，就能查看采集位置、读数和一个可以继续验证的问题。选择「返回驾驶」继续探索，或从「全部样本」回看此前的记录。地层、取芯与旁孔调查仍可用各自的日志入口。
+
+想看得更细，可以选择回舱。已安装 B1 时，显微镜会选中对应区域的留样；未安装时可以先查看设备和花费。显微镜保存各区域的首份样本，同一区域再次取样时详情页会注明这一点。瓶中图案是示意，显微观察结果要自己去找。
+
 ## TapTap 移动端
 
 暂停后可切换「驾驶」「画面与声音」「辅助与存档」。推进到 13 u/s 后可按巡航加速到 32 u/s。稳速时尾焰收短，松手后仍会滑行，星尘和舱内环境声随速度变化。
 
-运行 `npm run taptap` 生成 `reports/trial/ASTRA-v0.30.4-taptap.zip`，运行 `node tests/taptap.mjs` 验证压缩包。渠道包默认关闭自动全屏与横屏锁定，首次点击尝试开声，保留主动静音选择。点「开始探索」后直接进入驾驶。
+运行 `npm run taptap` 生成 `reports/trial/ASTRA-v0.31.0-taptap.zip`，运行 `node tests/taptap.mjs` 验证压缩包。渠道包默认关闭自动全屏与横屏锁定，首次点击尝试开声，保留主动静音选择。点「开始探索」后直接进入驾驶。
 
 ## 横屏启航
 

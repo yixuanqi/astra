@@ -825,3 +825,59 @@ dialog button{touch-action:manipulation}
   #roverReadings {padding-block:5px}
 }
 @media(max-width:350px){#roverLog svg{display:none}}
+
+/* First discovery: a short, actionable reading without stopping the vehicle. */
+#hud.roving #message:has(#viewFreshSample){
+  white-space:normal;width:min(312px,40vw);max-width:none;padding:9px 12px 4px;
+  border:1px solid #80ede580;border-radius:15px;background:#081a2ef5;color:#a1f8eb;
+  font-weight:600;line-height:1.4;backdrop-filter:none;z-index:3;overflow-wrap:anywhere
+}
+#viewFreshSample {color:#f1f6fa;font-size:12px;line-height:1.55;background:none;border:none;
+  padding:4px 0;width:100%;min-height:40px;font-weight:400;backdrop-filter:none}
+#viewFreshSample {display:block}
+#viewFreshSample span {display:inline-block;color:var(--gold);padding-left:8px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+  #hud[data-motion=true] #viewFreshSample {animation:sampleRead .32s ease-out}
+  @keyframes sampleRead {from{opacity:0;transform:translateY(4px)}}
+}
+#roverSamples details button {font-size:13px;color:var(--ice);margin:8px 0}
+#panel[data-section=specimen] {
+  width:min(600px,var(--safe-width) - 24px);max-height:calc(var(--safe-height) - 12px);
+  background:radial-gradient(ellipse at 8% 38%,#133348,transparent 65%),#091629;
+  padding:20px 24px;border-color:#91d7ec52;overflow:auto
+}
+#panel[data-section=specimen] #resume {display:none}
+#panel[data-section=specimen] #close {top:8px;right:9px}
+#sampleReturn {margin-top:9px;width:100%;color:#072336;background:var(--ice);font-weight:600}
+#specimen header {padding-right:38px}
+#sampleKind {letter-spacing:.15em;font-size:11px}
+#specimen h1 {font-size:24px;line-height:1.25;margin:3px 0 10px}
+#sampleBody {display:grid;grid-template-columns:30% 1fr;align-items:center;gap:16px;border-block:1px solid #9ac4da35;padding:12px 0}
+#specimen figure {margin:0;text-align:center;color:var(--fluid);background:radial-gradient(ellipse,#8be2ed17,transparent 74%)}
+#specimen figure svg {width:100%;height:154px}
+#specimen figcaption {font-size:11px;letter-spacing:.14em;color:#acc5db}
+#specimen p {font-size:14px;line-height:1.55;margin:6px 0}
+#specimen #sampleLocation {font-size:13px;color:#a4ede8;margin:0}
+#sampleCoords {font:12px monospace;color:#a9bfd2}
+#specimen #sampleReading {color:#a4ede8;font-variant-numeric:tabular-nums}
+#specimen #sampleQuestion,#specimen #sampleExtra {color:#ffe1aa;font-size:13px;margin-bottom:0}
+#specimen nav {display:flex;gap:9px;margin-top:12px}
+#specimen nav button {flex:1;padding:0 4px;font-size:14px;background:#10283d}
+#specimen #sampleScope {color:var(--ice);border-color:#8cddd787}
+@media(orientation:portrait){
+  #hud.roving #message:has(#viewFreshSample) {width:min(84vw,320px);top:max(34%,250px)}
+  #panel[data-section=specimen] {padding:17px}
+  #sampleBody {grid-template-columns:1fr;gap:8px}
+  #specimen figure svg {height:112px}
+}
+@media(orientation:landscape) and (max-height:500px){
+  #hud.roving #message:has(#viewFreshSample) {width:34vw;font-size:12px;top:23%;padding:5px 8px}
+  #panel[data-section=specimen] {padding:10px 17px;width:min(585px,var(--safe-width) - 30px)}
+  html[data-channel=taptap] #panel[data-section=specimen] {width:min(585px,var(--safe-width) - 140px);margin-right:max(115px,calc(50vw - 292px))}
+  #specimen h1 {font-size:20px;margin:0 0 6px}
+  #sampleBody {grid-template-columns:24% 1fr;gap:12px;padding:7px 0}
+  #specimen figure svg {height:100px}
+  #specimen p {font-size:13px;margin:3px 0}
+  #specimen nav,#sampleReturn {margin-top:6px}
+  #specimen nav button,#sampleReturn {min-height:38px}
+}

@@ -245,6 +245,37 @@
         <button id="labExit">返回驾驶</button>
       </footer>
     </section>
+    <section id="specimen" hidden>
+      <header><small id="sampleKind"></small><h1 id="sampleTitle"></h1></header>
+      <div id="sampleBody">
+        <figure>
+          <svg viewBox="0 0 150 168" aria-hidden="true">
+            <defs>
+              <linearGradient id="vialGlass"><stop stop-color="#c8fcff" stop-opacity=".46"/><stop offset=".2" stop-color="#7ec9ef" stop-opacity=".12"/><stop offset=".76" stop-color="#60a2ba" stop-opacity=".04"/><stop offset="1" stop-color="#a6e4ff" stop-opacity=".42"/></linearGradient>
+              <linearGradient id="vialFill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".82"/><stop offset="1" stop-color="currentColor" stop-opacity=".18"/></linearGradient>
+            </defs>
+            <ellipse cx="75" cy="149" rx="48" ry="8" fill="none" stroke="currentColor" opacity=".45"/>
+            <g transform="rotate(12 75 84)">
+              <path d="M53 32v10L40 54v74q0 15 16 15h38q16 0 16-15V54L97 42V32Z" fill="url(#vialGlass)" stroke="#c4efff" stroke-width="1.6"/>
+              <path d="M44 76l62-13v63q0 12-12 12H56q-12 0-12-12Z" fill="url(#vialFill)"/>
+              <ellipse cx="75" cy="69.5" rx="32" ry="4" transform="rotate(-12 75 69.5)" fill="currentColor"/>
+              <g id="sampleGrains"></g>
+              <path d="M48 58v54M52 58v20" stroke="white" opacity=".65" stroke-linecap="round" stroke-width="2"/>
+              <path d="M95 82h10m-6 9h6m-10 9h10m-6 9h6m-10 9h10" stroke="#defbff"/>
+              <rect x="47" y="18" width="56" height="18" rx="5" fill="#23445c" stroke="#bdddea"/>
+              <path d="M48 30h54" stroke="#ffda92" stroke-width="3"/>
+            </g>
+          </svg>
+          <figcaption>样本示意</figcaption>
+        </figure>
+        <div>
+          <p id="sampleLocation"></p><small id="sampleCoords"></small>
+          <p id="sampleObservation"></p><p id="sampleReading"></p>
+          <p id="sampleExtra" hidden></p><p id="sampleQuestion"></p>
+        </div>
+      </div>
+      <nav><button id="sampleArchive">全部样本</button><button id="sampleScope"></button></nav>
+    </section>
     <section id="book">
       <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
       <div class="bookDoors">
@@ -533,6 +564,7 @@
         <button id="return">返回初始航迹 <kbd>R</kbd></button>
       </div>
     </section>
+    <button id="sampleReturn" hidden>返回驾驶</button>
     <button id="resume">继续飞行</button>
   </dialog>
   <dialog id="originDesk" aria-labelledby="originTitle">
