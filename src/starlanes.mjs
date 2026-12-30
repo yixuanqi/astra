@@ -20,6 +20,7 @@ function tracers(scene, random, span, count, middle) {
   geometry.instanceCount = count;
   const uniforms = {
     uCell:{value:new V()}, uVelocity:{value:new V()}, uLattice:{value:lattice},
+    uTouch:{value:globalThis.matchMedia?.('(pointer:coarse)').matches?1:0},
     uSpan:{value:span}, uMiddle:{value:middle?1:0}, uGain:{value:1}, uPixels:{value:720},
   };
   const material = new T.ShaderMaterial({
@@ -28,7 +29,7 @@ function tracers(scene, random, span, count, middle) {
       attribute vec4 grain;
       uniform vec3 uCell,uVelocity;
       uniform mat3 uLattice;
-      uniform float uSpan,uMiddle,uGain,uPixels;
+      uniform float uSpan,uMiddle,uGain,uPixels,uTouch;
       varying vec4 light;
       varying vec2 shape;
       varying float tail;
@@ -61,7 +62,10 @@ function tracers(scene, random, span, count, middle) {
         float width = mix(.009+.004*z,.10+.0035*z,uMiddle)*(.75+.61*glint);
         width = max(2.2*pixel,min(width,7.5*pixel));
         float exposure = (.011*flow+.029*cruise)*(.48+.52*rim)*(.63+.55*glint);
-        float trail = min(transverse*exposure,pixel*uPixels*.076);
+        // Keep the centre clear and let nearby grains move faster across the rim.
+        float edge = uTouch*rim*flow*(1.-.65*uMiddle);
+        light.a *= 1.+.42*edge;
+        float trail = min(transverse*exposure*(1.+.65*edge),pixel*uPixels*(.076+.03*edge));
         tail = trail/width;
         shape = vec2(mix(-1.,1.+tail,position.x),position.y);
         eye.xy += width*(shape.x*axis+shape.y*perp);

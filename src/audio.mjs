@@ -30,11 +30,12 @@ export function createVolumes(storage=()=>localStorage) {
 }
 
 // Loading a preference must never start a context or download a score.
-export function createAudio(bodies) {
+export function createAudio(bodies,mobile=false) {
   const Context=globalThis.AudioContext??globalThis.webkitAudioContext;
   const available=typeof Context?.prototype?.createStereoPanner==='function';
   const mix=createVolumes(),buses={},live=new Set();
   let ctx,master,music,cabin,mechanics,air,source,pan,lanes,surface,focus;
+  let wind,windBand,hull,hullBand;
   let gearLevel=1,enabled=false,paused=false,disposed=false,freezeAtEnd;
   let lastTick=-1,recoveries,lastPing,nextPing=0,listening=false;
   const pulses=new Map();
@@ -56,7 +57,15 @@ export function createAudio(bodies) {
     ctx.onstatechange=()=>{if(!disposed) notify();};
     master=track(ctx.createGain());
     master.gain.value=0;
-    master.connect(ctx.destination);
+    if(mobile && ctx.createDynamicsCompressor){
+      const peaks=track(ctx.createDynamicsCompressor());
+      peaks.threshold.value=-19;
+      peaks.knee.value=12;
+      peaks.ratio.value=6;
+      peaks.attack.value=.004;
+      peaks.release.value=.32;
+      master.connect(peaks).connect(ctx.destination);
+    }else master.connect(ctx.destination);
     for (const [name,value] of Object.entries(mix.values)) {
       const bus=buses[name]=track(ctx.createGain());
       bus.gain.value=value;
@@ -88,6 +97,21 @@ export function createAudio(bodies) {
     air=track(ctx.createGain());
     air.gain.value=0;
     filter.connect(air).connect(bed);
+    if(mobile){
+      // Two filtered bands of cabin noise, fed from the existing noise loop.
+      // Both follow environment volume, listening ducking and pause fades.
+      function band(hz){
+        const filter=track(ctx.createBiquadFilter()),gain=track(ctx.createGain());
+        filter.type='bandpass';
+        filter.frequency.value=hz;
+        filter.Q.value=.9;
+        gain.gain.value=0;
+        loop.connect(filter).connect(gain).connect(bed);
+        return [filter,gain];
+      }
+      [hullBand,hull]=band(165);
+      [windBand,wind]=band(600);
+    }
     loop.start();
   }
   function setVolume(name,value) {
@@ -166,6 +190,8 @@ export function createAudio(bodies) {
     lanes.reset();
     surface.reset();
     air.gain.setTargetAtTime(0,ctx.currentTime,.025);
+    hull?.gain.setTargetAtTime(0,ctx.currentTime,.025);
+    wind?.gain.setTargetAtTime(0,ctx.currentTime,.025);
     source.level.setTargetAtTime(0,ctx.currentTime,.025);
   }
   function foregroundCue(name) {
@@ -223,7 +249,7 @@ export function createAudio(bodies) {
     pulse('mechanical',hz,now,.072,.006,.105);
     pulse('mechanical',hz*.75,now+delay,.052,.006,.23);
   }
-  function update(state,camera,rover,receiving=false) {
+  function update(state,camera,rover,receiving=false,load=1) {
     listening=!!(enabled && !paused && receiving && mix.values.environment);
     const ping=rover?.echoPing, fresh=ping && ping!==lastPing;
     lastPing=ping;
@@ -235,7 +261,7 @@ export function createAudio(bodies) {
     lastTick=state.tick;
     recoveries=state.recoveries;
     if(fresh)echoPulse(ping);
-    const foreground=mix.values.mechanical>0 ? mechanics.update(state,rover) : 0;
+    const foreground=mix.values.mechanical>0 ? mechanics.update(state,rover,load) : 0;
     const scanning=state.scan && state.focusId && state.scanProgress<1;
     const sampling=rover?.phase==='drive' && rover.progress>0 && rover.progress<1 && !rover.sampled;
     if((scanning || sampling) && !focus.active) focus.hold('mechanical',.26);
@@ -258,7 +284,16 @@ export function createAudio(bodies) {
     const splash=contact && !['manual','land','skim'].includes(contact.kind) ? Math.exp(-age*5) : 0;
     const noise=.065*e.atmosphere*Math.min(1,speed)+.15*e.cloud+.19*state.peaks.ring+
       .1*state.peaks.pressure+.07*e.belt+.11*e.stream+.12*friction;
-    air.gain.setTargetAtTime(noise+.28*splash,t,.05);
+    air.gain.setTargetAtTime(noise+(mobile?.18:.28)*splash,t,mobile?.12:.05);
+    if(mobile){
+      const travel=state.landed||rover||listening?0:Math.min(1,speed/flightConfig.cruiseSpeed);
+      const flow=Math.sqrt(travel);
+      const drive=Math.max(0,state.throttle)*load;
+      hullBand.frequency.setTargetAtTime(155+85*flow+44*drive,t,.22);
+      hull.gain.setTargetAtTime(.18*flow,t,.42);
+      windBand.frequency.setTargetAtTime(440+610*travel+65*Math.sin(t*.51),t,.48);
+      wind.gain.setTargetAtTime((.052+.008*Math.sin(t*.83))*travel,t,.6);
+    }
     let best=0,target;
     for (const b of bodies) {
       if (!(b.audioRange || b.scanRange)) continue;

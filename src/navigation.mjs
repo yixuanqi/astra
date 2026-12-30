@@ -240,7 +240,12 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     for (const b of $('modes').children) b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
     hud.mode = mode; hud.assist = String(mode!=='manual');
     write('pilotLabel',modes[mode][0]+'驾驶');
-    write('modeHelp',modes[mode][1]);
+    const touchHelp={
+      explore:'选好机动后自动点火，靠近天体时自动减速。按推进或制动接管。',
+      guided:'按住点火执行机动。推进到 13 后按巡航可达 32，松手继续滑行。',
+      manual:'自行转向和控制推力。松手不刹车，按减速微调，按制动急停。'
+    };
+    write('modeHelp',document.documentElement.dataset.channel==='taptap'?touchHelp[mode]:modes[mode][1]);
     if ($('panel').dataset.section==='planner') preview();
   }
   const picker=$('landingSite');

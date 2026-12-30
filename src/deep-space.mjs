@@ -103,24 +103,24 @@ export function triangulate(first,last,source=cruiseStops[2].position){
 
 // Passive reception only suggests a measurement. It never awards evidence,
 // changes the heading or interrupts an active flight.
-export function createReceiverAlerts(deep,tell){
+export function createReceiverAlerts(deep,tell,mobile=false){
   let heard=false,next=0,nearby=false,second=false;
   return s=>{
     if(s.tick<next)return;
     next=s.tick+flightConfig.stepHz/2;
     if(deep.fix){
       if(!nearby&&!deep.visited&&deep.nearby(s)){
-        nearby=true;tell('进入回声源近场 · 按 M 在深空星图复测射电');
+        nearby=true;tell(mobile?'进入近场 · 齿轮 → 星图复测射电':'进入回声源近场 · 按 M 在深空星图复测射电');
       }
       return;
     }
     const first=deep.bearings[0];
     if(first){
       if(!second&&triangulate(first,s)){
-        second=true;tell('已拉开测向基线 · 按 M 在深空星图记录第二站');
+        second=true;tell(mobile?'基线已拉开 · 齿轮 → 星图记录第二站':'已拉开测向基线 · 按 M 在深空星图记录第二站');
       }
     }else if(!heard&&!deep.has('signal','radio')&&length(s.position)>60&&length(s.velocity)>4){
-      heard=true;tell('收到重复脉冲 · 按 M 打开深空星图');
+      heard=true;tell(mobile?'收到重复脉冲 · 齿轮 → 星图':'收到重复脉冲 · 按 M 打开深空星图');
     }
   };
 }

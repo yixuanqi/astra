@@ -2,7 +2,7 @@ import * as T from 'three';
 import {flightConfig} from './tuning.mjs';
 import {hasRift,nearRift,riftClearance} from './rift-hull.mjs';
 
-export function createRig(bodies=[]) {
+export function createRig(bodies=[],mobile=false) {
   const rift=hasRift(bodies);
   const camera = new T.PerspectiveCamera(56,1,.006,8000);
   const chase = new T.PerspectiveCamera(39,1,.1,60);
@@ -111,7 +111,7 @@ export function createRig(bodies=[]) {
     // Foreground model has its own artistic scale. Rotate the eye around the
     // local rocket, preserving the world-camera attitude error during turns.
     relative.copy(ship).invert().multiply(camera.quaternion);
-    chase.position.copy(base).applyQuaternion(relative).multiplyScalar(1+travel*.15);
+    chase.position.copy(base).applyQuaternion(relative).multiplyScalar(mobile && !photo && !s.landed ? .89+travel*.06 : 1+travel*.15);
     chase.up.set(0,1,0).applyQuaternion(relative);
     chase.lookAt(0,0,0);
     local.set(0,0,-1).applyQuaternion(relative.invert());

@@ -410,7 +410,7 @@ export function createRocket() {
   nozzleAnchor.position.y = -.885;
   hull.add(nozzleAnchor);
 
-  function update(t, state = {}) {
+  function update(t, state = {},load=1) {
     const {throttle=0, cruise=0, angularVelocity, scan=false} = state;
     jets(t,state);
     gear(t,state);
@@ -433,7 +433,7 @@ export function createRocket() {
     star.material.emissiveIntensity = 1.4 + pulse * 1.15;
 
     // A negative throttle is reverse thrust. The aft engine stays dark.
-    const power = THREE.MathUtils.clamp(throttle, 0, 1);
+    const power = THREE.MathUtils.clamp(throttle, 0, 1)*load;
     const flicker = .9 + .1 * Math.sin(t * 28);
     for (const flame of flames) {
       flame.visible = power > 0;

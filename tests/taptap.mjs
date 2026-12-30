@@ -62,6 +62,49 @@ try {
     assert.deepEqual(await page.evaluate(()=>calls),mode==='manual'?['full']:[]);
     if(mode==='muted')assert.equal(await page.evaluate(()=>!!window.audio),false);
     else if(mode!=='blocked')await page.waitForFunction(()=>window.audio?.state==='running');
+    if(mode==='start'){
+      await page.screenshot({path:folder+'/flight.png'});
+      await page.tap('#pause');
+      for(const [name,ids] of Object.entries({
+        flight:['view','photo','plan','map','log','guideOutposts','hide','modeGuided'],
+        media:['sound','mixToggle','detail','energy'],
+        tools:['openScreen','openSave','openFeedback','instructions']
+      })){
+        await page.tap('#pocketTabs [data-page="'+name+'"]');
+        for(const id of ids)assert.ok(await page.isVisible('#'+id),name+' '+id);
+        await page.screenshot({path:folder+'/'+name+'-menu.png'});
+      }
+      await page.setViewportSize({width:640,height:320});
+      await page.tap('#pocketTabs button[data-page="flight"]');
+      for(const id of ['view','photo','plan','map','log','guideOutposts','hide']){
+        await page.locator('#'+id).scrollIntoViewIfNeeded();
+        assert.ok(await page.locator('#'+id).evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }),id);
+      }
+      await page.screenshot({path:folder+'/small.png'});
+      assert.ok(await page.evaluate(()=>{
+        const panel=document.querySelector('#panel'),resume=document.querySelector('#resume');
+        return resume.getBoundingClientRect().bottom<=panel.getBoundingClientRect().bottom;
+      }),'short landscape resume button clipped');
+      await page.setViewportSize({width:844,height:390});
+      await page.tap('#pocketTabs button[data-page="media"]');
+      await page.tap('#motionToggle');
+      await page.tap('#resume');
+      await page.waitForSelector('#panel',{state:'hidden'});
+      await page.waitForFunction(()=>window.audio.state==='running');
+      for(const [key,limit] of [['w',13],['Shift',32]]){
+        await page.keyboard.down(key);
+        await page.waitForFunction(n=>Number(document.querySelector('#speed').textContent)>=n-.08 &&
+          +document.querySelector('#hud').dataset.engineLoad<.2,limit,{timeout:60000});
+        console.log('limit',limit,await page.innerText('#motion'));
+        await page.keyboard.up(key);
+      }
+      await page.waitForFunction(()=>document.querySelector('#motion').textContent==='高速滑行');
+      assert.ok(Number(await page.innerText('#speed'))>28);
+      await page.screenshot({path:folder+'/coast.png'});
+    }
     assert.deepEqual(errors,[]);
     console.log(mode,await page.evaluate(()=>[window.audio?.state,document.getElementById('hud').dataset.draws,calls]));
     await page.close();

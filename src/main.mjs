@@ -87,14 +87,26 @@ function start() {
   const tapTap=document.documentElement.dataset.channel==='taptap' ||
     ((coarse || navigator.maxTouchPoints>0) &&
       (params.get('channel')==='taptap' || /taptap/i.test(navigator.userAgent)));
-  const antialias = params.get('quality') !== 'low' && !coarse;
+  const mobile=tapTap||coarse;
+  if(tapTap)document.documentElement.dataset.channel='taptap';
+  function guidePage(page){
+    $('guide').dataset.page=page;
+    for(const button of $('pocketTabs').children)
+      button.setAttribute('aria-pressed',String(button.dataset.page===page));
+    panel.scrollTop=0;
+  }
+  if(tapTap){
+    $('pocketTabs').hidden=false;
+    for(const button of $('pocketTabs').children)button.onclick=()=>guidePage(button.dataset.page);
+  }
+  const antialias = params.get('quality') !== 'low' && (!mobile || params.get('pace')!=='eco');
   const context = canvas.getContext('webgl2',{alpha:false,antialias,powerPreference:coarse?'default':'high-performance'});
   if (!context) return fallback('请在支持 WebGL 2 的浏览器中启用硬件加速。');
   const metrics = params.has('metrics');
   const renderer = new THREE.WebGLRenderer({canvas,context});
   renderer.autoClear = false;
   renderer.info.autoReset = false;
-  const world = createWorld(bodies), sky = createSky(), rig = createRig(bodies), cabin = createCabin();
+  const world = createWorld(bodies), sky = createSky(), rig = createRig(bodies,mobile), cabin = createCabin();
   const quality = createQuality(context,renderer,rig,params.get('quality'),params.get('pace'),deviceMode());
   const pacer=createPacer();
   const energy=createEnergy(quality,()=>{resizePending=true; sync();});
@@ -104,7 +116,7 @@ function start() {
     pacer.reset();
     lastDraw=null; lastScene=''; saveCost=0;
   }
-  const sound = createAudio(bodies), ui = instruments(bodies,rig,discovery);
+  const sound = createAudio(bodies,mobile), ui = instruments(bodies,rig,discovery);
   const ship = new THREE.Scene();
   const rocket = createRocket();
   const key = new THREE.DirectionalLight(0xffead6, 1.9);
@@ -161,7 +173,7 @@ function start() {
   network.connect(state,()=>rover.state,outpostAnchor);
   ground.setOutposts(network);
   const desk=createOutpostDesk(network);
-  const signalAlerts=createReceiverAlerts(research.deep,ui.tell);
+  const signalAlerts=createReceiverAlerts(research.deep,ui.tell,mobile);
   recorder={
     enabled:()=>research.has('N2'),
     receive(sample){
@@ -399,6 +411,7 @@ function start() {
     if(section==='routes')routes.open(target);
     if(section==='outposts')desk.open(target??(network.here||undefined));
     if (section==='guide') {
+      if(tapTap)guidePage(opening?.active?'media':'flight');
       $('replayGuide').hidden=!!opening?.active||!!rover.state||navigation.active;
       ui.safe(sim.recentSafe());updateDoor('guide');energy.render();
     }
@@ -732,7 +745,16 @@ function start() {
     if(data.rigPulse!==echo.pulse.toFixed(3))data.rigPulse=echo.pulse.toFixed(3);
     if (!ground.shared) rocket.root.position.y = prefs.motion && !state.landed ? .034*(1-pose.gear)*Math.sin(state.time*1.9):0;
     pose.scan = !rover.state && command.scan;
-    rocket.update(state.time,pose);
+    // Only fade axial thrust at the speed ceiling. Turning, braking and
+    // powered transfers still need their own full manoeuvring cues.
+    const speed=Math.hypot(...state.velocity);
+    const limit=state.cruise ? flightConfig.cruiseSpeed : flightConfig.maxSpeed;
+    const axial=state.forward.reduce((v,x,i)=>v+x*state.velocity[i],0);
+    const hold=mobile && !state.transit && !state.piloting && !state.approachId && state.throttle>0
+      ? THREE.MathUtils.smoothstep(speed,limit*.93,limit*.997)*
+        THREE.MathUtils.smoothstep(axial/Math.max(speed,.01),.90,.995) : 0;
+    const load=1-.91*hold;
+    rocket.update(state.time,pose,load);
     const medium=state.environment;
     const shade=1-.76*medium.dust-.55*medium.eclipse;
     key.intensity=1.9*shade;
@@ -757,12 +779,12 @@ function start() {
       else renderer.render(ship,rig.chase);
     }
     if (!photo) {
-      ui.update(state,rover.state?parked:command,nose,reentry.phase);
+      ui.update(state,rover.state?parked:command,nose,reentry.phase,hold);
       ui.riftMarker(!clean&&!rover.state?navigation.riftTarget:null);
       roverUI.update(state,command);
     }
     flightLab.update(!rover.state && !photo && !clean && !paused && !lost && !opening?.active);
-    if (!photo) sound.update(state,rig.camera,rover.state,flightLab.listening);
+    if (!photo) sound.update(state,rig.camera,rover.state,flightLab.listening,load);
     if (hud.dataset.tp!==String(research.balance)) hud.dataset.tp=research.balance;
     if (metrics) {
       hud.dataset.outposts=network.stations.length;
@@ -782,6 +804,7 @@ function start() {
       hud.dataset.crossings=JSON.stringify(state.fields);
       hud.dataset.attitude=rig.camera.quaternion.toArray().join(',');
       hud.dataset.epoch=state.inputEpoch;
+      hud.dataset.engineLoad=load;
       hud.dataset.accel=Math.hypot(...state.engine);
       hud.dataset.events=state.eventSeq;
       hud.dataset.eye=rig.camera.position.toArray().join(',');

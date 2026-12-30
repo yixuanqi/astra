@@ -100,7 +100,8 @@ export function createQuality(gl,renderer,rig,requested,pace,saved) {
     // Even assigning the same dimensions clears the WebGL backbuffer.
     if (innerWidth<=0 || innerHeight<=0) return;
     const level=tier();
-    const pixels=budgets[level==='low' && software?'software':level];
+    const pixels=mobile && !software && level==='low' && mode==='balanced'
+      ? 1152000 : budgets[level==='low' && software?'software':level];
     const ratio=Math.min(devicePixelRatio,Math.sqrt(pixels/(innerWidth*innerHeight)))*factor();
     if (width===innerWidth && height===innerHeight && pixelRatio===ratio) return;
     width=innerWidth; height=innerHeight; pixelRatio=ratio;

@@ -90,3 +90,63 @@
   #screenBody h2 svg{width:30px;height:30px}
   #screenBody button{font-size:13px;min-height:40px;padding:0 6px}
 }
+
+/* Avoid nested backdrop surfaces while the WebView composites a paused frame. */
+html[data-channel=taptap] dialog,
+html[data-channel=taptap] dialog * {backdrop-filter:none;-webkit-backdrop-filter:none}
+html[data-channel=taptap] dialog {background:linear-gradient(135deg,#12283c,#071322)}
+html[data-channel=taptap] dialog button {touch-action:manipulation}
+html[data-channel=taptap] #panel[data-section=guide] {
+  width:min(650px,var(--safe-width) - 24px);max-height:calc(var(--safe-height) - 14px);
+  padding:10px 16px 12px;overflow-y:auto;overscroll-behavior:contain;border-radius:18px
+}
+#panel #guide[data-page] {display:block}
+#panel #guide[data-page] > small {position:static;display:block;font-size:10px;letter-spacing:.06em}
+#panel #guide[data-page] h1 {font-size:17px;line-height:23px;margin:0 0 7px}
+#panel #guide[data-page] #guideLab {top:9px;right:60px;min-height:36px}
+#pocketTabs {display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;padding:3px;
+  background:#061321;border-radius:12px;margin-bottom:10px}
+#pocketTabs button {padding:0 3px;min-height:36px;color:#b4c9df;background:none;border:none;font-size:13px}
+#pocketTabs [aria-pressed=true] {color:#acf3ef;background:#173e4a;box-shadow:inset 0 0 0 1px #78dedb55}
+#panel #guide[data-page]:not([data-page=flight]) :is(#flightTools,#guideModes,#modeHelp),
+#panel #guide[data-page]:not([data-page=media]) :is(.options,#energy,#mixer),
+#panel #guide[data-page]:not([data-page=tools]) :is(#guideLinks,#instructions,.returnOptions,#screenNotice)
+{display:none}
+#panel #guide[data-page] #guideDetails {display:contents}
+#panel #guide[data-page] :is(#instructions,#energy) {margin:5px 0 9px}
+#panel #guide[data-page] #flightTools {grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:5px;margin:0 0 10px}
+#panel #guide[data-page] #flightTools button {grid-column:auto;min-height:48px;padding:5px 0;flex-direction:column;gap:3px;font-size:12px}
+#panel #guide[data-page] #flightTools svg {height:17px;width:17px}
+#panel #guide[data-page] #modeHelp {min-height:0;font-size:12px;padding:6px 9px;line-height:1.45;margin:6px 0}
+#panel #guide[data-page] #screenNotice {position:static}
+#panel #guide[data-page=tools] #guideLinks {display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
+#panel #guide[data-page] #guideLinks button {min-height:40px}
+html[data-channel=taptap] #panel[data-section=guide] #resume {min-height:40px;margin-top:9px}
+@media(orientation:landscape){
+  html[data-channel=taptap] #wideHint {right:calc(var(--safe-right) + 116px);top:10px}
+  html[data-channel=taptap] #panel[data-section=guide] {width:min(650px,var(--safe-width) - 150px);margin-right:max(116px,calc(50vw - 325px))}
+  html[data-channel=taptap] #hud:not(.roving):not([data-landed]:not([data-landed=""])) #center {left:var(--gap);top:40%;transform:none}
+}
+html[data-channel=taptap] #guide kbd {display:none}
+html[data-channel=taptap] #guide[data-page] #modeHelp {font-size:13px}
+@media(orientation:landscape) and (max-width:689px){
+  #panel #guide[data-page] #flightTools {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #panel #guide[data-page] #flightTools button {flex-direction:row;min-height:39px;gap:4px}
+  #panel:not(.roving) #guide[data-page] #flightTools #hide {grid-column:span 2}
+  #panel #guide[data-page] #modeHelp {font-size:12px}
+}
+@media(orientation:landscape) and (max-height:360px){
+  html[data-channel=taptap] #panel[data-section=guide] {padding-block:5px 7px}
+  #panel #guide[data-page] > small {position:absolute;left:132px;top:15px;letter-spacing:0}
+  #panel #guide[data-page] h1 {line-height:34px;margin:0 0 4px}
+  #panel #guide[data-page] #guideLab {top:4px;min-height:32px}
+  #panel #guide[data-page] #pocketTabs {margin-bottom:5px;padding:1px}
+  #panel #guide[data-page] #flightTools {gap:4px;margin-bottom:5px}
+  #panel #guide[data-page] #flightTools button {min-height:36px;padding-block:3px}
+  #panel #guide[data-page] #modes {padding:1px}
+  #panel #guide[data-page] #modeHelp {padding:3px 6px;margin:4px 0 0;font-size:12px}
+  html[data-channel=taptap] #panel[data-section=guide] #resume {margin-top:5px;min-height:36px}
+}
+@media(orientation:landscape) and (max-height:360px) and (max-width:625px){
+  #panel #guide[data-page] > small {display:none}
+}

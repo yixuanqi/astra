@@ -154,12 +154,12 @@ export function createMechanics(ctx,destination,track,release,onCue=()=>{}) {
       v.rate=rate;
     }
   }
-  function update(state,rover) {
+  function update(state,rover,load=1) {
     if(recovery!==state.recoveries) reset();
     recovery=state.recoveries;
     const {burn,jet,gear,vehicle,scan,sample}=motion.update(state,rover);
     const {lid,rail,roll,turn,transfer,water}=vehicle;
-    texture('exhaust',1.32*burn,.79+.32*burn);
+    texture('exhaust',1.32*burn*load,.79+.32*burn*load);
     texture('jets',.98*jet,.92+.31*jet);
     texture('sleeve',1.8*gear,.82+.31*gear);
     texture('carriage',1.13*lid+1.37*rail,.84+.27*lid+.62*rail);

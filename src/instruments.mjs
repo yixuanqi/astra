@@ -276,7 +276,7 @@ export function instruments(bodies,rig,discovery) {
     data.tick = s.tick; data.throttle = command.throttle;
     data.x = s.position[0]; data.y = s.position[1]; data.z = s.position[2];
   }
-  function update(s,command,nose,reentry) {
+  function update(s,command,nose,reentry,hold=0) {
     reportContact(s);
     environment(s.environment,s.peaks);
     data.sliding = s.sliding ?? '';
@@ -288,6 +288,7 @@ export function instruments(bodies,rig,discovery) {
     write('motion',reentry?'救援回撤中':s.landed?'已着陆':s.braking?'全向制动':s.slowing?'精细减速':
       s.sliding?(capability(byId.get(s.sliding)).surface==='water'?'擦水滑行':capability(byId.get(s.sliding)).surface==='rock'?'岩地滑行':'冰面滑行'):
       s.piloting?(command.mode==='explore'?'自动机动':'引导点火'):s.approachId?'接近辅助':
+      hold>.85?(s.cruise?'巡航稳速 · 32':'推进限速 · 可巡航'):
       s.cruise?'深空巡航':s.throttle>0?'主引擎推进':s.throttle<0?'逆向推进':
       command.lift?'垂直推进':command.strafe?'侧向推进':speed>flightConfig.maxSpeed?'高速滑行':'惯性滑行');
     $('center').hidden = !rig.looking;
