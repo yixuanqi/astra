@@ -1,6 +1,6 @@
 {
   "name": "astra-stellar-roaming",
-  "version": "0.30.2",
+  "version": "0.30.3",
   "private": true,
   "type": "module",
   "description": "ASTRA · 星海漫游 — a free-flight WebGL observatory",
@@ -72,6 +72,7 @@
     "test:echo": "node tests/echo-case-browser.mjs",
     "test:welcome": "node tests/welcome.mjs",
     "test:mobile": "node tests/mobile.mjs",
+    "taptap": "npm run build && node tools/trial.mjs --taptap",
     "trial": "npm run build && node tools/trial.mjs",
     "test:trial": "node tools/trial.mjs && node tests/trial.mjs"
   },

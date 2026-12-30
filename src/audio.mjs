@@ -139,7 +139,19 @@ export function createAudio(bodies) {
   }
   function setEnabled(on,state,rover) {
     if (!available || disposed || (!on && !enabled)) return;
-    if (!ctx) initialize();
+    if (!ctx) {
+      try { initialize(); }
+      catch(error) {
+        // Never reuse an incomplete graph after a WebView audio API fails.
+        if(ctx){
+          ctx.onstatechange=null;
+          try { ctx.close()?.catch(()=>{}); } catch {}
+          ctx=null;
+          live.clear();
+        }
+        throw error;
+      }
+    }
     // Sample before the first input reaches physics. Otherwise the detector
     // sees a running engine on its first frame and misses the ignition.
     if (on && !enabled && mix.values.mechanical>0 && Number.isFinite(state.gear)) mechanics.update(state,rover);

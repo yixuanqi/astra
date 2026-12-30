@@ -68,18 +68,24 @@ export async function packMedia(captures){
   return {name,sha256:digest(data),entries:[...files.keys()]};
 }
 
-async function pack(){
+async function pack(tapTap){
   const files=trialFiles();
+  const name=tapTap?'ASTRA-v'+version+'-taptap.zip':archive;
+  if(tapTap){
+    const html=files.get('index.html').toString('utf8').replace('<html ', '<html data-channel="taptap" ');
+    assert.ok(html.includes('data-channel="taptap"'));
+    files.set('index.html',Buffer.from(html));
+  }
   const bytes=[...files.values()].reduce((sum,data)=>sum+data.length,0);
   assert.ok(bytes<=500_000_000);
   const web=await compress(files);
   const single=readFileSync(join(root,'offline/ASTRA.html'));
   assert.ok(single.includes(files.get('vendor/LICENSE')));
-  const metadata={version,release,archive,entries:files.size,bytes,zipBytes:web.length,
-    offlineBytes:single.length,sha256:{[archive]:digest(web),'offline/ASTRA.html':digest(single)}};
+  const metadata={version,release,archive:name,entries:files.size,bytes,zipBytes:web.length,
+    offlineBytes:single.length,sha256:{[name]:digest(web),'offline/ASTRA.html':digest(single)}};
   mkdirSync(folder,{recursive:true});
-  writeFileSync(join(folder,archive),web);
-  writeFileSync(join(folder,'manifest.json'),JSON.stringify(metadata,null,2)+'\n');
-  console.log('Built reports/trial/'+archive,metadata);
+  writeFileSync(join(folder,name),web);
+  writeFileSync(join(folder,tapTap?'taptap-manifest.json':'manifest.json'),JSON.stringify(metadata,null,2)+'\n');
+  console.log('Built reports/trial/'+name,metadata);
 }
-if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))await pack();
+if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))await pack(process.argv.includes('--taptap'));

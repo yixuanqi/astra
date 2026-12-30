@@ -1,12 +1,12 @@
 import {createDisplay} from './display.mjs';
 
 const $=id=>document.getElementById(id);
-const preference='astra-device-landscape-v1';
 const portrait=()=>innerHeight>innerWidth;
 
 // The flight controls follow the viewport. A keyboard, a collapsing
 // address bar or a split-pane resize must not count as a physical turn.
-export function bindLandscape({release,canPause,pause,tell}){
+export function bindLandscape({release,canPause,pause,tell,tapTap=false}){
+  const preference=tapTap?'astra-taptap-landscape-v1':'astra-device-landscape-v1';
   const mobile=matchMedia('(pointer:coarse)').matches;
   const root=document.documentElement, panel=$('screenOptions');
   const start=$('wideStart'), toggle=$('fullscreen'), enter=$('enterWide'), unlock=$('releaseWide');
@@ -17,8 +17,11 @@ export function bindLandscape({release,canPause,pause,tell}){
     (document.fullscreenEnabled??document.webkitFullscreenEnabled)!==false;
   const apple=/iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-  let enabled=true,turned=false,launching=false,launched=false;
-  try {enabled=localStorage.getItem(preference)!=='off'} catch {/* private window */}
+  let enabled=!tapTap,turned=false,launching=false,launched=false;
+  try {
+    const saved=localStorage.getItem(preference);
+    if(saved==='on'||saved==='off')enabled=saved==='on';
+  } catch {/* private window */}
   const topLevel=window.top===window.self;
   const directionHelp=()=>display.standalone || (!canFull && topLevel);
   const automatic=()=>mobile && topLevel &&

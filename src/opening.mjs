@@ -7,7 +7,7 @@ const duration=9,launchDuration=1.1;
 // A moving observer in the real world and a second, short-range camera
 // for the same rocket used in flight. Neither owns a second scene or model.
 export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
-  audioUI,prefs,discovery,anchor,menu,launch,prepareDisplay}) {
+  audioUI,prefs,discovery,anchor,menu,launch,prepareDisplay,tapTap=false}) {
   const root=$('opening'),nav=$('titleNav'),skip=$('skipIntro'),panel=$('panel');
   const camera=new T.PerspectiveCamera(54,1,.02,8000);
   const portrait=new T.PerspectiveCamera(39,1,.1,120);
@@ -53,11 +53,20 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
   function begin(e,fromSave) {
     if (stage!=='menu') return;
     returning=fromSave;
-    audioUI.engage(e);
-    prepareDisplay();
+    // Commit the launch before invoking optional host APIs inside the gesture.
     show('enter');
+    try { audioUI.engage(e); } catch(error) { console.warn('Audio unavailable',error); }
+    try { prepareDisplay(); } catch(error) { console.warn('Display unavailable',error); }
     document.activeElement?.blur();
   }
+  // Start, skip, replay and the sound toggle already handle their own gesture.
+  function firstTap(e) {
+    if(!e.isTrusted)return;
+    window.removeEventListener('click',firstTap,true);
+    if(e.target.closest?.('#startFlight,#continueFlight,#skipIntro,#replayIntro,#titleSound'))return;
+    audioUI.engage(e);
+  }
+  if(tapTap)window.addEventListener('click',firstTap,true);
   // The buttons become actionable as soon as they fade into view.
   function acceptEarlyChoice() {
     if (stage==='intro' && !nav.inert) finishIntro();
@@ -166,7 +175,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     if (still && !dirty && !prefs.motion) return;
     elapsed+=dt;
     if (stage==='intro' && elapsed>=duration) finishIntro();
-    if (stage==='enter' && (elapsed>=launchDuration || !prefs.motion)) {
+    if (stage==='enter' && (tapTap || elapsed>=launchDuration || !prefs.motion)) {
       root.hidden=true;
       stage=root.dataset.stage='flight';
       dispose();
@@ -208,6 +217,7 @@ export function createOpening({renderer,world,sky,ship,rocket,rig,hole,bodies,qu
     renderer.render(ship,portrait);
   }
   function dispose() {
+    window.removeEventListener('click',firstTap,true);
     window.removeEventListener('keydown',keyboard,true);
     nav.removeEventListener('click',acceptEarlyChoice,true);
     for (const b of choices) b.onpointerenter=b.onfocus=null;

@@ -84,6 +84,9 @@ function fallback(message) {
 
 function start() {
   const coarse=matchMedia('(pointer:coarse)').matches;
+  const tapTap=document.documentElement.dataset.channel==='taptap' ||
+    ((coarse || navigator.maxTouchPoints>0) &&
+      (params.get('channel')==='taptap' || /taptap/i.test(navigator.userAgent)));
   const antialias = params.get('quality') !== 'low' && !coarse;
   const context = canvas.getContext('webgl2',{alpha:false,antialias,powerPreference:coarse?'default':'high-performance'});
   if (!context) return fallback('请在支持 WebGL 2 的浏览器中启用硬件加速。');
@@ -201,13 +204,13 @@ function start() {
 
   const audioUI=createSoundControls(sound,state,rover,ui);
   bindInstall();
-  const landscape=bindLandscape({
+  const landscape=bindLandscape({tapTap,
     release,
     canPause:()=>!paused&&!photo&&!lost&&!opening?.active,
     pause:()=>menu('guide'),
     tell:text=>ui.tell(text)
   });
-  const opening=params.get('start')==='flight' ? null : createOpening({
+  const opening=params.get('start')==='flight' ? null : createOpening({tapTap,
     renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
     audioUI,prefs,discovery,anchor:journal.anchors.length ? sim.recentSafe() : null,menu,launch,prepareDisplay:landscape.prepare,
   });

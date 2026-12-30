@@ -1,10 +1,14 @@
-# ASTRA · 星海漫游　v0.30.2「横屏启航」
+# ASTRA · 星海漫游　v0.30.3「横屏启航」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
 
 驾驶博客首页的小火箭，在星海中自由飞行。越过倾斜的碎星带，找找星光扭曲的地方。靠近时，橙金色的微光逐渐展开成两道弯弧。想去海面看看，可以随时转向、停留、折返。十六个星系、五十九个天体共享同一片连续空间，扫描全部可跳过。
 
 ![从沧蓝星的碎星带出发](docs/flight-040/desktop-after.png)
+
+## TapTap 移动端
+
+运行 `npm run taptap` 生成 `reports/trial/ASTRA-v0.30.3-taptap.zip`，运行 `node tests/taptap.mjs` 验证压缩包。渠道包默认关闭自动全屏与横屏锁定，首次点击尝试开声，保留主动静音选择。点「开始探索」后直接进入驾驶。
 
 ## 横屏启航
 

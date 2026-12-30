@@ -135,10 +135,20 @@ test('S1 / a local comparison can transfer before any water, sand or cross-world
   assert.deepEqual(JSON.parse(target.backup().exportFile()).records,JSON.parse(text).records);
 });
 
+test('S2 / v0.30.2 saves still import after the TapTap patch',()=>{
+  const target=memory(),b=target.backup();
+  const file={...JSON.parse(advance().at(-1)),version:'0.30.2'};
+  assert.equal(b.preview(JSON.stringify(file)).version,file.version);
+  b.confirm();
+  const exported=JSON.parse(target.backup().exportFile());
+  assert.equal(exported.version,version);
+  assert.deepEqual(exported.records,file.records);
+});
+
 test('S2 / pre-origin and unknown releases cannot carry even an internally valid prediction or outcome',()=>{
   const target=memory(),b=target.backup();
   for(const text of [advance()[0],advance().at(-1)]){
-    for(const version of ['0.28.0','0.29.0','0.29.1','0.30.3','0.31.0']){
+    for(const version of ['0.28.0','0.29.0','0.29.1','0.30.4','0.31.0']){
       assert.throws(()=>b.preview(JSON.stringify({...JSON.parse(text),version})));
       assert.throws(()=>b.confirm(),/预览/);
     }
