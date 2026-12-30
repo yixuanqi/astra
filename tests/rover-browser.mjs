@@ -20,7 +20,84 @@ function parked(s,initial){
   for(const k of ['x','y','z','recoveries'])assert.equal(s[k],initial[k]);
   assert.equal(+s.throttle,0);assert.equal(+s.accel,0);
 }
+async function touchControls({page,report,step}){
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>navigator.onLine),false);
+  const tap=async(id,frames=1)=>{
+    const btn=page.locator('#'+id),p=await btn.boundingBox();
+    assert.ok(p,id);
+    const x=p.x+p.width/2,y=p.y+p.height/2;
+    assert.ok(await btn.evaluate((b,[x,y])=>b.contains(document.elementFromPoint(x,y)),[x,y]),id);
+    report.controls.push(['touch',id,frames]);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+    if(frames>1)await step(frames);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await step(2);
+  };
+  return tap;
+}
 const routes={
+  async 'trail-offline'(v){
+    const {page,step,until,shot,state}=v;
+    const tap=await touchControls(v);
+    await tap('pause');await tap('plan');
+    await page.locator('#destinations [data-id="blue"]').click();
+    await tap('autoLand');
+    await until(s=>s.landed==='blue',160,4);
+    await tap('deployRover');
+    await until(s=>s.roverPhase==='drive',60,2);
+    await tap('roverScan',23);
+    await tap('viewFreshSample');
+    const sample=await shot('water');
+    await tap('sampleTrail');
+    assert.match(await page.innerText('#trailWater'),/水温.*盐度/);
+    assert.doesNotMatch(await page.innerText('#trail'),/静夜|层冰台|同源|双圈/);
+    assert.ok(await page.isHidden('#trailLayers'));
+    await shot('question');
+    await tap('trailStop');
+    assert.equal((await state()).roverPhase,'drive');
+    assert.ok(await page.isHidden('#trailGuide'));
+    await tap('roverLog');await tap('sampleTrail');
+    await tap('trailAction');
+    await until(s=>!s.rover,130,2);
+    assert.equal((await state()).tp,sample.tp);
+    await page.setViewportSize({width:844,height:390});await step(3);
+    await tap('liftOff',9);
+    await shot('departure');
+    await tap('trailGuide');
+    assert.equal(await page.getAttribute('#destinations [data-id="drift"]','aria-pressed'),'true');
+    assert.ok(await page.isHidden('#sitePicker'));
+    assert.equal((await state()).plan,'');
+    await tap('autoLand');
+    await until(s=>s.landed==='drift',620,5);await step(3);
+    await shot('arrival');
+    await tap('trailGuide');
+    assert.equal(await page.inputValue('#landingSite'),'层冰台');
+    await tap('autoLand');
+    await until(s=>!s.landed,25);
+    await until(s=>s.landed==='drift',420,5);await step(4);
+    await tap('deployRover');
+    await until(s=>s.roverPhase==='drive',60,2);await step(3);
+    const parked=await shot('table');
+    assert.equal(parked.fieldSite,'drift:4');
+    assert.equal(+parked.recoveries,0);
+    await tap('roverScan',23);await tap('readTerrain');
+    assert.equal((await state()).fieldPaired,'true');
+    await tap('roverLog');
+    await page.locator('#iceTake').scrollIntoViewIfNeeded();
+    await tap('iceTake');
+    assert.equal(await page.getAttribute('#iceDesk','data-cores'),'0');
+    await tap('bookIce');
+    await tap('bookTrail');
+    assert.equal(await page.locator('#trailLayers [data-status="已取样"]').count(),1);
+    await shot('evidence');
+    await page.reload();await step(4);
+    await v.key('l');await step(2);
+    await tap('bookTrail');
+    assert.equal(await page.locator('#trailLayers [data-status="已取样"]').count(),1);
+  },
   async ice(v){
     const {key,hit,state,step,until,down,up,shot,page}=v;
     await page.setViewportSize({width:1040,height:853});
@@ -128,21 +205,7 @@ const routes={
   },
   async 'sea-offline'(v){
     const {key,state,step,until,shot,page,report}=v;
-    const cdp=await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
-    await page.setViewportSize({width:390,height:844});
-    assert.equal(await page.evaluate(()=>navigator.onLine),false);
-    const tap=async(id,frames=1)=>{
-      const btn=page.locator('#'+id),p=await btn.boundingBox();
-      assert.ok(p,id);
-      const x=p.x+p.width/2,y=p.y+p.height/2;
-      assert.ok(await btn.evaluate((b,[x,y])=>b.contains(document.elementFromPoint(x,y)),[x,y]),id);
-      report.controls.push(['touch',id,frames]);
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
-      if(frames>1)await step(frames);
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      await step(2);
-    };
+    const tap=await touchControls(v);
     await tap('pause');
     await tap('plan');
     await page.locator('#destinations [data-id="blue"]').click();

@@ -339,8 +339,8 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     $('landStart').hidden = (!!state.landed && !transfer) || (confirmed && !canLand);
     const here=transfer && Math.hypot(...state.position.map((x,i)=>x-b.position[i]-
       selectedSite.normal[i]*(b.radius+orbitLimits.contact+reliefHeight(b.id,selectedSite.normal))))<.03;
-    $('autoLand').hidden=!!state.landed || $('landStart').hidden;
-    write('autoLand','自动降落 · '+targetName(b)+(confirmed?'':'（尝试）'));
+    $('autoLand').hidden=$('landStart').hidden || !!here;
+    write('autoLand',(transfer?'自动转场':'自动降落')+' · '+(selectedSite?.name??targetName(b))+(confirmed?'':'（尝试）'));
     $('landStart').disabled=!!here;
     write('landStart',here?'已在此处':transfer?prefix+'转场':confirmed ? prefix+'降落' : '尝试降落');
     const hint = !confirmed ? '未扫描，着陆条件未知。' : canLand ? '' : '气态行星仅支持环绕。';
@@ -351,6 +351,7 @@ export function createNavigation(bodies,state,ui,menu,discovery,sim,research,fli
     comparison.close();
     if (section!=='planner') return;
     $('missionModes').append($('modes'));
+    $('autoLand').classList.toggle('fromTrail',!!preferred?.trail);
     selectedSite=null;
     const local=systemAt(state.position);
     $('destinations').classList.toggle('remote',local.id!=='home');

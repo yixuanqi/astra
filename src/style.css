@@ -884,7 +884,7 @@ dialog button{touch-action:manipulation}
 
 .touchUI #instructions :is(dl,.keyboardHelp,summary span),
 .touchUI #flightHelp>p:first-child,.touchUI kbd,
-html:not(.touchUI) #autoLand,#planner.comparing #autoLand {display:none}
+html:not(.touchUI) #autoLand:not(.fromTrail),#planner.comparing #autoLand {display:none}
 #autoLand {
   display:block;width:100%;min-height:46px;margin:0 0 10px;
   border:1px solid var(--ice);color:var(--ice);background:#153946;border-radius:14px

@@ -32,11 +32,11 @@ function route(state,car,known){
 function fieldNote(confirmed,entry,car,at,full){
   if(!confirmed)return '仍可回看旧记录。扫描 ASTR-009 或着陆后可选择落点。';
   if(full)return '同一孔位的五份样本已封存。'+(car?'收车后可在 B1 复查。':'比较各层的暗场，找出内圈和点群一起出现的位置。');
-  if(car?.id!=='drift')return '在层冰台附近放车（E），靠近地标，停稳后从日志分层取样。';
+  if(car?.id!=='drift')return '在层冰台附近放车，靠近地标，停稳后从日志分层取样。';
   if(fieldSite(car.id,car.normal)?.key!==site.key)return '沿指针开到层冰台，或收车后用机动面板转场。';
   if(!at)return '等探测车完全停稳后再打开日志。';
-  if(!entry.paired)return (!entry.sample?'按住采集（F）两秒取得层状冰芯。':'')+
-    (!entry.section?'测地形（N）留下剖面。':'')+'配对后即可选层取样。';
+  if(!entry.paired)return (!entry.sample?'按住采集两秒取得层状冰芯。':'')+
+    (!entry.section?'测地形留下剖面。':'')+'配对后即可选层取样。';
   return '地标样本与剖面已配对。选择深度，分别取样。收车后可进 B1 复查。';
 }
 function cuts(file,depth){
@@ -163,7 +163,9 @@ export function createIceDesk({research,discovery,state,rover,menu,enterLab,rese
   }
   button.onclick=()=>{
     if(root.hidden)return open();
-    close();menu('book');button.focus();
+    close();menu('book');
+    if(!$('bookTrail').hidden)$('bookTrail').focus({preventScroll:true});
+    else button.focus();
   };
   root.onclick=e=>{
     const b=e.target.closest('button');

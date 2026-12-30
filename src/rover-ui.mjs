@@ -250,7 +250,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
   }
   $('roverLog').onclick=()=>{
     // Keep the dedicated geological tools reachable during their field work.
-    if($('roverLog').dataset.field==='true')return actions.book();
+    if($('roverLog').dataset.field==='true')return actions.book($('roverLog').dataset.ice==='true'?'ice':undefined);
     const item=latest??{record:rover.samples.at(-1)};
     if(item.record||item.site)actions.inspect(item);
     else actions.book();
@@ -435,6 +435,7 @@ export function createRoverUI(rover,actions,discovery,research,guide) {
     text($('roverCoords'),coords(s));
     text($('roverSpeed'),(s.speed<-.001?'倒车 ':'')+Math.abs(s.speed).toFixed(2)+' u/s');
     text($('roverDistance'),'行程 '+s.distance.toFixed(2)+' u');
+    $('roverLog').dataset.ice=String(!!(!pendingBore&&status?.paired&&field.key==='drift:4'));
     $('roverLog').dataset.field=String(!!(pendingBore||status?.paired&&(field.id==='ochre'||field.key==='drift:4')));
     text($('roverLog').querySelector('span'),pendingBore?'日志 · 旁孔':field?.id==='ochre'&&status.paired?'样本 · 地层':
       field?.key==='drift:4'&&status.paired?'样本 · 取芯':'样本　'+(rover.samples.length+resourceCount()));

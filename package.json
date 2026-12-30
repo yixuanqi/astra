@@ -1,6 +1,6 @@
 {
   "name": "astra-stellar-roaming",
-  "version": "0.31.1",
+  "version": "0.32.0",
   "private": true,
   "type": "module",
   "description": "ASTRA · 星海漫游 — a free-flight WebGL observatory",

@@ -1,6 +1,8 @@
-# ASTRA · 星海漫游　v0.31.1「顺畅探索」
+# ASTRA · 星海漫游　v0.32.0「跨星球探索」
 
 **[已发布的在线版](https://yixuanqi.github.io/astra/)**　[主分支验证与离线下载](https://github.com/yixuanqi/astra/actions/workflows/astra.yml?query=branch%3Amain) · [驾驶手册](docs/01-game.md) · [探测车与采样](docs/15-surface-survey.md)
+
+**冰海线索**　采到海水后，打开样本详情，看看远方的冰层能否留下同样的微粒。选择追踪后，回舱、按住升空，点「冰层航路」预览目标。抵达后在层冰台放车，采集并测地形，再从「样本 · 取芯」选择深度。随时可以改道，已取得的证据可从观测日志重新打开。
 
 触屏操作时，在设置中打开「机动」，选好目标后点顶部的「自动降落」。途中可按推进或制动接管。放出探测车后，按住「加速」即可前进，松开后滑行。
 
@@ -18,7 +20,7 @@
 
 暂停后可切换「驾驶」「画面与声音」「辅助与存档」。推进到 13 u/s 后可按巡航加速到 32 u/s。稳速时尾焰收短，松手后仍会滑行，星尘和舱内环境声随速度变化。
 
-运行 `npm run taptap` 生成 `reports/trial/ASTRA-v0.31.1-taptap.zip`，运行 `node tests/taptap.mjs` 验证压缩包。渠道包默认关闭自动全屏与横屏锁定，首次点击尝试开声，保留主动静音选择。点「开始探索」后直接进入驾驶。
+运行 `npm run taptap` 生成 `reports/trial/ASTRA-v0.32.0-taptap.zip`，运行 `node tests/taptap.mjs` 验证压缩包。渠道包默认关闭自动全屏与横屏锁定，首次点击尝试开声，保留主动静音选择。点「开始探索」后直接进入驾驶。
 
 ## 横屏启航
 

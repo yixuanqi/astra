@@ -91,3 +91,38 @@
   #iceDesk .iceCuts button{min-height:36px}
   #iceDesk .iceBore{max-height:202px}
 }
+
+/* The trail is optional. Keep its in-flight shortcut out of the steering area. */
+#trailGuide {position:absolute;top:0;left:100%;white-space:nowrap;pointer-events:auto;min-height:40px;margin:0 0 5px 5px;padding:0 10px;
+  border:1px solid #86d7eb80;border-radius:22px;font-size:12px;color:var(--ice);background:#071c30ed}
+#panel .trailDoor {width:100%;margin-top:8px;min-height:42px;font-size:14px;text-align:left;
+  padding:6px 14px;background:linear-gradient(105deg,#17445a,#10223c);color:#99edf0;border-color:#74d7eb66}
+#panel #bookTrail {margin:0 0 12px}
+#panel[data-section=trail]{width:min(590px,var(--safe-width) - 28px);padding:20px;
+  max-height:calc(var(--safe-height) - 16px);overflow:auto;
+  background:radial-gradient(ellipse at top left,#173c52,transparent 64%),#091629}
+#panel[data-section=trail] #resume{display:none}
+#trail small {color:var(--gold);letter-spacing:.12em}
+#trail h1 {font-size:clamp(19px,4vw,25px);margin:7px 0 12px;padding-right:30px}
+.trailPair {display:grid;grid-template-columns:1fr 1.15fr;gap:10px}
+.trailPair>div {background:#0614259c;padding:12px;border:1px solid #91d7ec40;border-radius:12px}
+.trailPair b {font-weight:500;color:#a0eff2;font-size:14px}
+#trail p {font-size:14px;line-height:1.55;margin:10px 0}
+#trail #trailWater,#trail #trailTip {color:#bdcee0;font-size:13px;margin:7px 0}
+#trailLayers {display:flex;gap:3px;margin-top:9px}
+#trailLayers span {flex:1;padding:5px 0;text-align:center;background:#172b43;font-size:12px;color:#c4d5e7}
+#trailLayers span:after{content:attr(data-status);display:block;margin-top:4px;font-size:11px}
+#trailLayers span[data-status="已取样"] {background:#15465a;color:var(--ice)}
+#trailLayers span[data-status="已观察"] {background:#523f25;color:var(--gold)}
+#trailAction {width:100%;color:#082030;background:var(--ice);font-weight:600}
+#trail nav {display:flex;gap:8px}
+#trail nav button {flex:1;font-size:14px}
+@media(max-width:510px){.trailPair{grid-template-columns:1fr}}
+@media(max-height:440px){
+  #panel[data-section=trail]{padding:12px 16px}
+  #trail h1{font-size:18px;margin:3px 0 6px}
+  #trail p{font-size:13px;margin:5px 0}
+  .trailPair>div{padding:6px 9px}
+  #trailLayers{margin-top:4px}
+  #trail button{min-height:40px}
+}

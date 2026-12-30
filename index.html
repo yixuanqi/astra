@@ -146,6 +146,7 @@
         </svg>
         <span id="pilotLabel"></span>
       </button>
+      <button id="trailGuide" hidden></button>
       <small id="motion">惯性滑行</small>
       <div><strong id="speed">0.00</strong> <span>u/s</span></div>
       <div id="bar"><i></i></div>
@@ -274,10 +275,24 @@
           <p id="sampleExtra" hidden></p><p id="sampleQuestion"></p>
         </div>
       </div>
+      <button class="trailDoor" id="sampleTrail" hidden></button>
       <nav><button id="sampleArchive">全部样本</button><button id="sampleScope"></button></nav>
+    </section>
+    <section id="trail" hidden>
+      <small>跨星球探索　 /　 冰海对照</small>
+      <h1>冰里会有同样的微粒吗？</h1>
+      <div class="trailPair">
+        <div><b id="trailSource"></b><p id="trailWater"></p></div>
+        <div><b id="trailTarget"></b><p id="trailUnknown">前往扫描或着陆，确认冰面的位置。</p><div id="trailLayers"></div></div>
+      </div>
+      <p id="trailFinding"></p>
+      <button id="trailAction"></button>
+      <p id="trailTip"></p>
+      <nav><button id="trailIce">冰下世界 ↗</button><button id="trailStop">稍后再看</button></nav>
     </section>
     <section id="book">
       <small>ASTRA　/　LOGBOOK</small><h1>观测日志</h1>
+      <button class="trailDoor" id="bookTrail" hidden></button>
       <div class="bookDoors">
         <button id="bookLab" class="labDoor">进入科研舱 <kbd>K</kbd></button>
         <button id="bookOutposts" class="labDoor" aria-keyshortcuts="1">星际前哨 <kbd>1</kbd></button>

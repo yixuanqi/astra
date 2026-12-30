@@ -59,7 +59,15 @@ try {
       await page.tap('#sampleScope');
       assert.equal(await page.inputValue('#labSpecimen'),'sample:blue:4');
       assert.deepEqual(errors,[]);
-      console.log('archive: exact B1 slide restored');
+      await page.tap('#close');
+      await page.tap('#titleLog');
+      await page.tap('#bookTrail');
+      assert.match(await page.innerText('#trailWater'),/水温.*盐度/);
+      assert.equal(await page.innerText('#trailAction'),'重看跨星比对');
+      await page.tap('#trailAction');
+      assert.equal(await page.getAttribute('#iceDesk','data-linked'),'true');
+      assert.deepEqual(errors,[]);
+      console.log('archive: exact B1 slide and linked ice evidence restored');
       await page.close();
       continue;
     }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {openBackup,needsRecovery,openBackupSession} from './backup.mjs';
 import {createCoach,createDesks} from './welcome.mjs';
 import {createOriginDesk} from './origin-desk.mjs';
+import {createIceTrail} from './ice-trail.mjs';
 import {createIceDesk} from './ice-desk.mjs';
 import {createStrataDesk} from './strata-desk.mjs';
 import {createOpening} from './opening.mjs';
@@ -245,6 +246,8 @@ function start() {
     renderer,world,sky,ship,rocket,rig,hole,bodies,quality,key,rim,ambient,
     audioUI,prefs,discovery,anchor:journal.anchors.length ? sim.recentSafe() : null,menu,launch,prepareDisplay:landscape.prepare,
   });
+  const trail=createIceTrail({state,rover,research,discovery,navigation,menu,ui,dock,deploy,
+    title:()=>!!opening?.active});
   const coach=createCoach({state,bodies,ui,discovery,menu,release,engage:audioUI.engage,clearDeep:()=>research.deep.select('')});
   const desks=createDesks({backup,reopenSave,flush:saveProgress,
     persistent:()=>journal.persistent&&research.persistent&&guide.persistent&&rover.persistent&&flightLab.waypoints.persistent&&riftStudy.persistent,
@@ -316,6 +319,7 @@ function start() {
       pendingSlide=null;
       return openSlide(key);
     }
+    if(trail.tracking)return ui.tell(state.landed==='drift'?'已回舱 · 可选择层冰台转场':'已回舱 · 按住升空，再点冰层航路');
     const remote=state.landed==='amber'||state.landed==='prism';
     ui.tell(remote&&[2,3,4].some(kind=>research.voyage.stock(state.landed+':'+kind)==='raw')?
       '已回舱　·　打开科研舱 → 星际科研，精炼部件':
@@ -395,6 +399,7 @@ function start() {
     ice.refresh();
     chart.book(state);
     roverUI.book();
+    trail.log();
     survey.show();
     lab.summary();
     updateDoor('book');
@@ -431,7 +436,7 @@ function start() {
     $('close').setAttribute('aria-label',opening?.active?'返回主菜单':'继续飞行');
     panel.dataset.section = section;
     $('sampleReturn').hidden=section!=='specimen';
-    for (const name of ['specimen','book','guide','atlas','planner','research','routes','outposts','galactic','riftDesk']) $(name).hidden = name !== section;
+    for (const name of ['specimen','trail','book','guide','atlas','planner','research','routes','outposts','galactic','riftDesk']) $(name).hidden = name !== section;
     navigation.show(section,target);
     if(section==='riftDesk')rift.open();
     if(section==='galactic')galaxyDesk.open(target);
@@ -446,8 +451,10 @@ function start() {
     if (section === 'specimen'){
       ui.tell('');
       roverUI.inspect(target);
+      trail.sample(target);
       $('close').setAttribute('aria-label','返回驾驶');
     }
+    if (section === 'trail') trail.open(target);
     if (section === 'research') lab.open(target);
     panel.setAttribute('aria-label',$(section).querySelector('h1').textContent);
     if (!panel.open) panel.showModal();
@@ -698,7 +705,7 @@ function start() {
         const message=$('message'),view=document.createElement('button');
         view.id='viewFreshSample';
         const action=document.createElement('span');
-        action.textContent='查看样本 ›';
+        action.textContent=sample?.id==='blue'?'查看样本与线索 ›':'查看样本 ›';
         view.append(note,action);
         view.onclick=()=>menu('specimen',item);
         message.append(view);
@@ -826,6 +833,7 @@ function start() {
       ui.update(state,rover.state?parked:command,nose,reentry.phase,hold);
       ui.riftMarker(!clean&&!rover.state?navigation.riftTarget:null);
       roverUI.update(state,command);
+      trail.update();
     }
     flightLab.update(!rover.state && !photo && !clean && !paused && !lost && !opening?.active);
     if (!photo) sound.update(state,rig.camera,rover.state,flightLab.listening,load);

@@ -33,7 +33,7 @@ const assets = new Map([
     'src/atlas.mjs', 'src/atlas-fog.mjs', 'src/stellar-art.mjs', 'src/discovery.mjs', 'src/research.mjs', 'src/field-research.mjs', 'src/laboratory.mjs',
     'src/micro.mjs','src/micro-desk.mjs','src/micro-art.mjs','src/micro.css',
     'src/satellite-material.mjs','src/satellite-science.mjs','src/satellite-desk.mjs','src/satellite.css',
-    'src/ice-core.mjs','src/ice-desk.mjs','src/ice-art.mjs','src/ice.css','src/origin.mjs','src/origin-art.mjs','src/origin-desk.mjs','src/origin.css',
+    'src/ice-core.mjs','src/ice-desk.mjs','src/ice-trail.mjs','src/ice-art.mjs','src/ice.css','src/origin.mjs','src/origin-art.mjs','src/origin-desk.mjs','src/origin.css',
     'src/rift-hull.mjs','src/rift.mjs','src/rift-art.mjs','src/rift-study.mjs','src/rift-desk.mjs','src/rift.css',
     'src/diamond-science.mjs','src/diamond-desk.mjs',
     'src/gold-orbit.mjs','src/gold-science.mjs','src/gold-desk.mjs','src/gold.css',

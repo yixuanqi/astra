@@ -9,7 +9,7 @@
 
 **一枚小火箭，十六个恒星系。你想先去海边，还是去看看那束弯曲的星光？**
 
-免费网页试玩 · v0.31.1「顺畅探索」 · 单人 · 简体中文 · 开发中
+免费网页试玩 · v0.32.0「跨星球探索」 · 单人 · 简体中文 · 开发中
 
 出发时，左边是沧蓝星的海岸，右边是暮光黑洞。轻轻转过船头，看看星尘还在往哪边流。松开推进，小火箭会沿原来的航迹继续滑行。
 
@@ -75,9 +75,9 @@ npm run test:trial
 | 文件 | 用途 |
 | --- | --- |
 | `dist/` | Pages 网页构建清单共 191 个文件，含安装清单和 4 枚主屏幕图标。 |
-| `reports/trial/ASTRA-v0.31.1-itch.zip` | 试玩包清单共 186 个文件。根目录是 `index.html`，不要再包一层文件夹。 |
+| `reports/trial/ASTRA-v0.32.0-itch.zip` | 试玩包清单共 187 个文件。根目录是 `index.html`，不要再包一层文件夹。 |
 | `offline/ASTRA.html` | 独立单文件，断网直接打开，内嵌游戏音乐和 Three.js 许可。 |
-| `reports/trial/ASTRA-v0.31.1-media.zip` | 单独供页面编辑使用的封面、四张游戏截图和 `listing.md`。仅截图可在 `reports/trial/media/` 预览。 |
+| `reports/trial/ASTRA-v0.32.0-media.zip` | 单独供页面编辑使用的封面、四张游戏截图和 `listing.md`。仅截图可在 `reports/trial/media/` 预览。 |
 | `reports/trial/manifest.json` | 网页包与单文件的 SHA-256、版本号、版本名、大小、条目数。 |
 | `reports/browser/trial/report.json` | 此次试飞对应的哈希、设备、航行遥测、嵌入结果与媒体包摘要。失败时保留报错和现场截图，旧媒体不能当成本次结果。 |
 
